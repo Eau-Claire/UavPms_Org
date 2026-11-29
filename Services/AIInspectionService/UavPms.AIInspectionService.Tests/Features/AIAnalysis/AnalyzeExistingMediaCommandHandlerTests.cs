@@ -14,6 +14,8 @@ using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using Xunit;
 
+using UavPms.AIInspectionService.Tests.Common;
+
 namespace UavPms.AIInspectionService.Tests.Features.AIAnalysis;
 
 public class AnalyzeExistingMediaCommandHandlerTests
@@ -33,6 +35,10 @@ public class AnalyzeExistingMediaCommandHandlerTests
         _missionRepoMock = new Mock<IGenericRepository<Mission>>();
         _mediaRepoMock = new Mock<IGenericRepository<InspectionMedia>>();
         _aiRequestRepoMock = new Mock<IGenericRepository<AIAnalysisRun>>();
+        // Mặc định media chưa có lượt phân tích nào (FR-011: được chạy lần đầu / chạy lại khi lượt trước Failed).
+        _aiRequestRepoMock
+            .Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<AIAnalysisRun, bool>>>(), It.IsAny<bool>()))
+            .ReturnsAsync(new List<AIAnalysisRun>());
         _unitOfWorkMock = new Mock<IUnitOfWork>();
         _eventPublisherMock = new Mock<IEventPublisher>();
         _currentUserMock = new Mock<ICurrentUserServices>();
@@ -52,6 +58,7 @@ public class AnalyzeExistingMediaCommandHandlerTests
             _unitOfWorkMock.Object,
             _eventPublisherMock.Object,
             _currentUserMock.Object,
+            AccessPolicyStub.AllowAll(),
             _loggerMock.Object
         );
     }
@@ -131,6 +138,48 @@ public class AnalyzeExistingMediaCommandHandlerTests
         // Assert
         await act.Should().ThrowAsync<BusinessRuleException>()
             .WithMessage("*does not belong*");
+    }
+
+    [Theory]
+    [InlineData(AIAnalysisStatus.Queued, "AI_RUN_ACTIVE")]
+    [InlineData(AIAnalysisStatus.Processing, "AI_RUN_ACTIVE")]
+    [InlineData(AIAnalysisStatus.Completed, "AI_RETRY_ONLY_FAILED")]
+    public async Task Handle_Retry_IsRefusedWhileRunningOrAfterSuccess(AIAnalysisStatus latestStatus, string expectedCode)
+    {
+        // FR-011: chỉ chạy lại khi lượt gần nhất Failed; không chồng lên lượt đang chạy, không chạy lại lượt đã xong.
+        var (command, _) = ArrangeExistingMedia();
+        _aiRequestRepoMock
+            .Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<AIAnalysisRun, bool>>>(), It.IsAny<bool>()))
+            .ReturnsAsync(new List<AIAnalysisRun> { new() { Id = Guid.NewGuid(), MediaId = command.MediaId, Status = latestStatus, CreatedAt = DateTime.UtcNow } });
+
+        var act = () => _handler.Handle(command, CancellationToken.None);
+
+        (await act.Should().ThrowAsync<BusinessRuleException>()).Which.Message.Should().Contain(expectedCode);
+        _aiRequestRepoMock.Verify(r => r.AddAsync(It.IsAny<AIAnalysisRun>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_Retry_IsAllowedAfterAFailedRun()
+    {
+        var (command, _) = ArrangeExistingMedia();
+        _aiRequestRepoMock
+            .Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<AIAnalysisRun, bool>>>(), It.IsAny<bool>()))
+            .ReturnsAsync(new List<AIAnalysisRun> { new() { Id = Guid.NewGuid(), MediaId = command.MediaId, Status = AIAnalysisStatus.Failed, CreatedAt = DateTime.UtcNow } });
+
+        await _handler.Handle(command, CancellationToken.None);
+
+        _aiRequestRepoMock.Verify(r => r.AddAsync(It.Is<AIAnalysisRun>(run => run.Status == AIAnalysisStatus.Queued)), Times.Once);
+    }
+
+    /// <summary>Nhiệm vụ + media hợp lệ để test luật chạy lại (policy đã cho phép ở setup).</summary>
+    private (AnalyzeExistingMediaCommand Command, InspectionMedia Media) ArrangeExistingMedia()
+    {
+        var missionId = Guid.NewGuid();
+        var command = new AnalyzeExistingMediaCommand { MissionId = missionId, MediaId = Guid.NewGuid(), AnalysisType = AnalysisType.DefectDetection, PreferredModel = "SERVER" };
+        var media = new InspectionMedia { Id = command.MediaId, MissionId = missionId, FileUrl = "http://storage/existing.jpg", MediaType = "Image" };
+        _missionRepoMock.Setup(r => r.GetByIdAsync(missionId, false)).ReturnsAsync(new Mission { Id = missionId });
+        _mediaRepoMock.Setup(r => r.GetByIdAsync(command.MediaId, false)).ReturnsAsync(media);
+        return (command, media);
     }
 
     [Fact]

@@ -11,13 +11,14 @@ public interface IMissionRepository : IGenericRepository<Mission>
         string? status,
         string? sortBy = "createdAt",
         bool sortDescending = true,
-        string? priority = null,
-        IReadOnlyList<Guid?>? allowedRegionIds = null);
-    
+        string? priority = null);
+
+    /// <summary>Nhiệm vụ của người gọi: đang được giao hoặc do mình tạo, trong phạm vi người gọi còn được xem.</summary>
     Task<IReadOnlyList<Mission>> GetMissionsByAssignedUserAsync(Guid userId);
     
     Task<Mission?> GetMissionDetailsByIdAsync(Guid id);
-    Task<bool> UserCanAccessAsync(Guid missionId, Guid userId, bool global, CancellationToken cancellationToken);
+    /// <summary>Người gọi hiện tại có được xem nhiệm vụ này không (luật tách theo role, spec §4).</summary>
+    Task<bool> CurrentUserCanViewAsync(Guid missionId, CancellationToken cancellationToken);
     Task<bool> UserCanManageAsync(Guid missionId, Guid userId, bool global, CancellationToken cancellationToken);
 
     /// <summary>Cancels the mission's Active resource bookings (saved with the unit of work).</summary>

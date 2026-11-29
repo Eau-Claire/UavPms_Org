@@ -14,6 +14,8 @@ using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using Xunit;
 
+using UavPms.AIInspectionService.Tests.Common;
+
 namespace UavPms.AIInspectionService.Tests.Features.AIAnalysis;
 
 public class MissionAiDetectionsTests
@@ -90,8 +92,7 @@ public class MissionAiDetectionsTests
             });
 
         var handler = new GetMissionAiDetectionsQueryHandler(
-            repositoryMock.Object, missionRepositoryMock.Object,
-            Mock.Of<IGenericRepository<MissionAssignment>>(), currentUserMock.Object);
+            repositoryMock.Object, missionRepositoryMock.Object, AccessPolicyStub.AllowAll());
 
         var result = await handler.Handle(new GetMissionAiDetectionsQuery(missionId), CancellationToken.None);
 
@@ -161,7 +162,8 @@ public class MissionAiDetectionsTests
         var handler = new ReviewMissionAiDetectionCommandHandler(
             anomalyRepoMock.Object,
             unitOfWorkMock.Object,
-            currentUserMock.Object);
+            currentUserMock.Object,
+            AccessPolicyStub.AllowAll());
 
         var result = await handler.Handle(new ReviewMissionAiDetectionCommand
         {
@@ -207,7 +209,8 @@ public class MissionAiDetectionsTests
         var handler = new ReviewMissionAiDetectionCommandHandler(
             anomalyRepoMock.Object,
             unitOfWorkMock.Object,
-            Mock.Of<ICurrentUserServices>());
+            Mock.Of<ICurrentUserServices>(),
+            AccessPolicyStub.AllowAll());
 
         var act = () => handler.Handle(new ReviewMissionAiDetectionCommand
         {
@@ -222,7 +225,7 @@ public class MissionAiDetectionsTests
     }
 
     [Fact]
-    public async Task ReviewMissionAiDetection_ConfirmEmergency_CreatesEmergencyAlertAndUnassignedTicket_AndRejectDismissesActiveAlert()
+    public async Task ReviewMissionAiDetection_ConfirmEmergency_CreatesUnassignedTicketWithoutLegacyAlert_AndRejectDismissesActiveAlert()
     {
         var missionId = Guid.NewGuid();
         var managerId = Guid.NewGuid();
@@ -280,6 +283,7 @@ public class MissionAiDetectionsTests
             anomalyRepoMock.Object,
             Mock.Of<IUnitOfWork>(),
             currentUserMock.Object,
+            AccessPolicyStub.AllowAll(),
             null!,
             null!,
             alertRepoMock.Object,
@@ -299,10 +303,10 @@ public class MissionAiDetectionsTests
         confirmResult.ValidationStatus.Should().Be("Confirmed");
         confirmResult.TowerId.Should().Be(towerId);
         confirmResult.AnalystFeedback.Should().Be("{\"rootCause\":\"Flashover\"}");
-        confirmResult.EmergencyAlertId.Should().NotBeNullOrEmpty();
+        confirmResult.EmergencyAlertId.Should().BeNull(); // FR-013: không sinh cảnh báo legacy
         confirmResult.MaintenanceTaskId.Should().NotBeNullOrEmpty();
 
-        alerts.Should().ContainSingle(a => a.AnomalyId == anomalyToConfirm.Id && a.Status == "Open" && a.Priority == "Emergency");
+        alerts.Should().NotContain(a => a.AnomalyId == anomalyToConfirm.Id);
         tickets.Should().ContainSingle(t =>
             t.AnomalyId == anomalyToConfirm.Id &&
             t.ManagerId == managerId &&

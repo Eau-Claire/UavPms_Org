@@ -24,6 +24,9 @@ using UavPms.AIInspectionService.Infrastructure.Services;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using Xunit;
+using UavPms.AIInspectionService.Tests.Common;
+
+using UavPms.AIInspectionService.Application.Common.Security;
 
 namespace UavPms.AIInspectionService.Tests.Features.AIAnalysis;
 
@@ -41,6 +44,11 @@ public class AiBottomUpModularIntegrationTests
             .Options;
         return new ApplicationDbContext(options, currentUser ?? Mock.Of<ICurrentUserServices>());
     }
+
+    /// <summary>Policy phân quyền thật trên cùng DbContext của test.</summary>
+    private static IMissionAccessPolicy AccessPolicy(ApplicationDbContext db, ICurrentUserServices user) =>
+        new MissionAccessPolicy(new GenericRepository<MissionAssignment>(db), new GenericRepository<UserGeographicScope>(db),
+            new GenericRepository<Region>(db), user);
 
     private static ICurrentUserServices UserContext(Guid userId, string role)
     {
@@ -61,6 +69,7 @@ public class AiBottomUpModularIntegrationTests
         var managerId = Guid.NewGuid();
         var otherManagerId = Guid.NewGuid();
         var missionId = Guid.NewGuid();
+        var regionId = Guid.NewGuid();
         var mediaId = Guid.NewGuid();
         var towerId = Guid.NewGuid();
 
@@ -88,8 +97,10 @@ public class AiBottomUpModularIntegrationTests
             MissionCode = "MS-AI-PAIR-A",
             Title = "500kV Corridor Inspection",
             ManagerId = managerId,
+            RegionId = regionId,
             Status = "Completed"
         });
+        db.UserGeographicScopes.Add(new UserGeographicScope { UserId = analystId, RegionId = regionId });
         db.MissionAssignments.Add(new MissionAssignment
         {
             Id = Guid.NewGuid(),
@@ -109,7 +120,7 @@ public class AiBottomUpModularIntegrationTests
         });
         await db.SaveChangesAsync();
 
-        // 1. A different Manager who does not manage this mission is blocked by ForbiddenException
+        // 1. Manager không được chạy lại AI (chỉ SystemAdmin hoặc Analyst được giao) -> ForbiddenException
         var otherManagerHandler = new AnalyzeExistingMediaCommandHandler(
             new GenericRepository<Mission>(db),
             new InspectionMediaRepository(db),
@@ -117,6 +128,7 @@ public class AiBottomUpModularIntegrationTests
             new UnitOfWork(db),
             Mock.Of<IEventPublisher>(),
             UserContext(otherManagerId, UserRoles.Manager),
+            AccessPolicy(db, UserContext(otherManagerId, UserRoles.Manager)),
             new GenericRepository<OutboxMessage>(db),
             NullLogger<AnalyzeExistingMediaCommandHandler>.Instance);
 
@@ -137,6 +149,7 @@ public class AiBottomUpModularIntegrationTests
             new UnitOfWork(db),
             Mock.Of<IEventPublisher>(),
             userCtx,
+            AccessPolicy(db, userCtx),
             new GenericRepository<OutboxMessage>(db),
             NullLogger<AnalyzeExistingMediaCommandHandler>.Instance);
 
@@ -201,7 +214,8 @@ public class AiBottomUpModularIntegrationTests
         }, CancellationToken.None);
 
         callbackResult.SavedDetections.Should().Be(1);
-        callbackResult.CreatedAlerts.Should().Be(1);
+        // Human Owner duyệt 29/11 (gỡ cảnh báo legacy bước 1, FR-013): không còn sinh EmergencyAlert mới.
+        callbackResult.CreatedAlerts.Should().Be(0);
 
         var savedRun = await db.AIAnalysisRuns.SingleAsync(r => r.Id == runId);
         savedRun.Status.Should().Be(AIAnalysisStatus.Completed);
@@ -211,9 +225,7 @@ public class AiBottomUpModularIntegrationTests
         anomaly.ValidationStatus.Should().Be(DetectedAnomaly.StatusInReview);
         anomaly.SupersededById.Should().BeNull();
 
-        var alert = await db.EmergencyAlerts.SingleAsync(a => a.AnomalyId == anomaly.Id);
-        alert.Status.Should().Be("Open");
-        alert.Priority.Should().Be("Critical");
+        (await db.EmergencyAlerts.AnyAsync(a => a.AnomalyId == anomaly.Id)).Should().BeFalse();
     }
 
     // =========================================================================================================
@@ -365,16 +377,14 @@ public class AiBottomUpModularIntegrationTests
         var run2Anomaly = await db.DetectedAnomalies.SingleAsync(a => a.AnalysisRunId == run2Id);
         (await db.DetectedAnomalies.SingleAsync(a => a.Id == run1Anomaly.Id)).SupersededById.Should().Be(run2Anomaly.Id);
 
-        var activeAlerts = await db.EmergencyAlerts.ToListAsync();
-        activeAlerts.Should().ContainSingle();
-        activeAlerts[0].AnomalyId.Should().Be(run2Anomaly.Id);
+        // Human Owner duyệt 29/11 (gỡ cảnh báo legacy bước 1, FR-013): không còn sinh EmergencyAlert mới.
+        (await db.EmergencyAlerts.AnyAsync()).Should().BeFalse();
 
         // 3. GetMissionAiDetectionsQueryHandler returns ONLY the active run2Anomaly
         var detectionsQueryHandler = new GetMissionAiDetectionsQueryHandler(
             new InspectionMediaRepository(db),
             new GenericRepository<Mission>(db),
-            new GenericRepository<MissionAssignment>(db),
-            userCtx);
+            AccessPolicyStub.AllowAll());
         var detectionsList = await detectionsQueryHandler.Handle(new GetMissionAiDetectionsQuery(missionId), CancellationToken.None);
         detectionsList.Should().ContainSingle();
         detectionsList[0].Detections.Select(d => d.Id).Should().Equal(run2Anomaly.Id);
@@ -383,12 +393,14 @@ public class AiBottomUpModularIntegrationTests
         var assignTowerHandler = new AssignAnomalyTowerCommandHandler(
             new AnomalyRepository(db),
             new GenericRepository<Tower>(db),
-            new UnitOfWork(db));
+            new UnitOfWork(db),
+            AccessPolicyStub.AllowAll());
 
         var reviewHandler = new ReviewMissionAiDetectionCommandHandler(
             new AnomalyRepository(db),
             new UnitOfWork(db),
             userCtx,
+            AccessPolicyStub.AllowAll(),
             new GenericRepository<OutboxMessage>(db),
             Mock.Of<IEventPublisher>(),
             new GenericRepository<EmergencyAlert>(db),
@@ -436,7 +448,7 @@ public class AiBottomUpModularIntegrationTests
 
         confirmedDto.ValidationStatus.Should().Be("Confirmed");
         confirmedDto.TowerId.Should().Be(towerId);
-        confirmedDto.EmergencyAlertId.Should().Be(activeAlerts[0].Id.ToString());
+        confirmedDto.EmergencyAlertId.Should().BeNull();
         Guid.TryParse(confirmedDto.MaintenanceTaskId, out var ticketId).Should().BeTrue();
 
         var ticket = await db.MaintenanceTickets.SingleAsync(t => t.Id == ticketId);

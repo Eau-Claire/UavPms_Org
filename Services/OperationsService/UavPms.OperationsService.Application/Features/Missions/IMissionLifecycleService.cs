@@ -15,9 +15,8 @@ public interface IMissionLifecycleService
     Task<MissionAssignment> AssignAsync(Guid missionId, Mf01Assignment request, CancellationToken ct);
     Task RemoveAssignmentAsync(Guid missionId, Guid assignmentId, CancellationToken ct);
     Task AssignDroneAsync(Guid missionId, Guid droneId, CancellationToken ct);
-    Task<MissionCheckIn> CheckInAsync(Guid missionId, CancellationToken ct);
-    Task<MissionCheckIn> CheckInAsync(Guid missionId, double? latitude, double? longitude, CancellationToken ct)
-        => CheckInAsync(missionId, ct);
+    /// <summary>FR-007: check-in bắt buộc GPS hữu hạn trong bán kính cột mục tiêu đầu tiên.</summary>
+    Task<MissionCheckIn> CheckInAsync(Guid missionId, double? latitude, double? longitude, CancellationToken ct);
     Task<MissionAssignment> AcceptAssignmentAsync(Guid missionId, CancellationToken ct);
     Task<MissionAssignment> PostponeAssignmentAsync(Guid missionId, string reason, CancellationToken ct);
     Task StartAsync(Guid missionId, CancellationToken ct);

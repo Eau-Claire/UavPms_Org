@@ -5,25 +5,27 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using NetTopologySuite.Geometries;
-using Npgsql;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Common.Options;
 using UavPms.OperationsService.Application.Features.Telemetry.DTOs;
-using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
 using UavPms.OperationsService.Infrastructure.Messaging;
 using UavPms.OperationsService.Infrastructure.Persistence;
-using UavPms.Shared.Contracts.Constants;
 
 namespace UavPms.OperationsService.Infrastructure.Services;
 
+/// <summary>
+/// Telemetry MF03 chỉ trung chuyển trên RAM (spec §2, BR-054): nhận gói MQTT, kiểm tra, giữ gói mới nhất + tích lũy flight log
+/// trong <see cref="TelemetryRamStore"/> rồi phát SignalR. Không INSERT/UPDATE bảng nào theo từng gói; vị trí / pin cuối của UAV
+/// chỉ được lưu một lần khi Drone chuyển Offline.
+/// </summary>
 public sealed class DroneTelemetryService : IDroneTelemetryService
 {
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserServices _currentUser;
     private readonly InMemoryDroneLiveStateService _liveState;
+    private readonly TelemetryRamStore _telemetryStore;
     private readonly ITelemetryRealtimeNotifier? _notifier;
     private readonly MqttOptions _options;
     private readonly ILogger<DroneTelemetryService> _logger;
@@ -32,6 +34,7 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
         ApplicationDbContext db,
         ICurrentUserServices currentUser,
         InMemoryDroneLiveStateService liveState,
+        TelemetryRamStore telemetryStore,
         IOptions<MqttOptions> options,
         ILogger<DroneTelemetryService> logger,
         ITelemetryRealtimeNotifier? notifier = null)
@@ -39,6 +42,7 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
         _db = db;
         _currentUser = currentUser;
         _liveState = liveState;
+        _telemetryStore = telemetryStore;
         _options = options.Value;
         _logger = logger;
         _notifier = notifier;
@@ -58,15 +62,17 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
         }
 
         var droneCode = payload.DroneId!;
-        var uav = await _db.Uavs.FirstOrDefaultAsync(u => u.UavCode == droneCode && !u.IsDeleted, ct);
+        var uav = await _db.Uavs.AsNoTracking()
+            .Where(u => u.UavCode == droneCode && !u.IsDeleted)
+            .Select(u => new { u.Id, u.UavCode })
+            .FirstOrDefaultAsync(ct);
         if (uav == null)
         {
             _logger.LogWarning("Dropped MQTT telemetry message for unknown drone '{DroneCode}' on topic {Topic}.", droneCode, topic);
             return null;
         }
 
-        // TR-04: Find the active mission where Missions.UavId = drone and Status = InProgress.
-        // With no active mission, keep MissionId = null.
+        // TR-04: gói thuộc nhiệm vụ InProgress đang dùng Drone này; không có thì MissionId = null.
         var activeMissionId = await _db.Missions
             .AsNoTracking()
             .Where(m => m.UavId == uav.Id && m.Status == MissionStatus.InProgress && !m.IsDeleted)
@@ -74,82 +80,13 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
             .Select(m => (Guid?)m.Id)
             .FirstOrDefaultAsync(ct);
 
-        // TR-05: Deduplication on (UavId, SourceTimestamp)
-        var alreadyExists = await _db.DroneTelemetry
-            .AsNoTracking()
-            .AnyAsync(t => t.UavId == uav.Id && t.SourceTimestamp == sourceTimestampUtc && !t.IsDeleted, ct);
-        if (alreadyExists)
-        {
-            _logger.LogDebug(
-                "Ignored duplicate telemetry message for drone '{DroneCode}' at {SourceTimestamp:O}.",
-                droneCode, sourceTimestampUtc);
-            return null;
-        }
-
         var receivedAtUtc = DateTime.UtcNow;
-        Point? location = null;
-        if (payload.Lat.HasValue && payload.Lon.HasValue)
-        {
-            location = new Point(payload.Lon.Value, payload.Lat.Value) { SRID = 4326 };
-        }
+        var telemetry = ToDto(payload, uav.Id, uav.UavCode, activeMissionId, sourceTimestampUtc, receivedAtUtc);
 
-        var entity = new DroneTelemetry
+        // TR-05: gói trùng (QoS1 gửi lại) hoặc cũ hơn gói đã nhận thì bỏ, không phát lại.
+        if (!_telemetryStore.TryRecord(telemetry))
         {
-            Id = Guid.NewGuid(),
-            UavId = uav.Id,
-            MissionId = activeMissionId,
-            SourceTimestamp = sourceTimestampUtc,
-            ReceivedAt = receivedAtUtc,
-            FlightMode = payload.FlightMode,
-            Armed = payload.Armed,
-            Location = location,
-            AltRelativeM = payload.AltRelativeM,
-            AltMslM = payload.AltMslM,
-            Satellites = payload.Satellites,
-            GpsFixType = payload.GpsFixType,
-            Hdop = payload.Hdop,
-            RollDeg = payload.RollDeg,
-            PitchDeg = payload.PitchDeg,
-            YawDeg = payload.YawDeg,
-            GroundSpeedMs = payload.GroundSpeedMs,
-            AirSpeedMs = payload.AirSpeedMs,
-            ClimbRateMs = payload.ClimbRateMs,
-            HeadingDeg = payload.HeadingDeg,
-            ThrottlePct = payload.ThrottlePct,
-            BatteryVoltageV = payload.BatteryVoltageV,
-            BatteryCurrentA = payload.BatteryCurrentA,
-            BatteryRemainingPct = payload.BatteryRemainingPct,
-            CreatedAt = receivedAtUtc
-        };
-
-        _db.DroneTelemetry.Add(entity);
-
-        // TR-05: Update latest state on UAV only when SourceTimestamp is strictly newer than LastTelemetryAt.
-        // Never overwrite CurrentLocation with null when lat/lon are null.
-        if (!uav.LastTelemetryAt.HasValue || sourceTimestampUtc > uav.LastTelemetryAt.Value)
-        {
-            uav.LastTelemetryAt = sourceTimestampUtc;
-            if (location != null)
-            {
-                uav.CurrentLocation = location;
-            }
-            if (payload.BatteryRemainingPct.HasValue && payload.BatteryRemainingPct.Value is >= 0 and <= 100)
-            {
-                uav.BatteryLevel = payload.BatteryRemainingPct.Value;
-            }
-            uav.UpdatedAt = receivedAtUtc;
-        }
-
-        try
-        {
-            await _db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
-        {
-            _db.ChangeTracker.Clear();
-            _logger.LogDebug(
-                "Ignored concurrent duplicate telemetry message for drone '{DroneCode}' at {SourceTimestamp:O}.",
-                droneCode, sourceTimestampUtc);
+            _logger.LogDebug("Ignored duplicate or stale telemetry for drone '{DroneCode}' at {SourceTimestamp:O}.", droneCode, sourceTimestampUtc);
             return null;
         }
 
@@ -168,8 +105,6 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
             TimeSpan.FromSeconds(_options.LiveStateTtlSeconds),
             ct);
 
-        var dto = ToDto(entity, uav.UavCode, isOnline: true);
-
         if (_notifier != null)
         {
             if (transitionedToOnline)
@@ -179,10 +114,10 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
                     ct);
             }
 
-            await _notifier.NotifyTelemetryUpdatedAsync(dto, ct);
+            await _notifier.NotifyTelemetryUpdatedAsync(telemetry, ct);
         }
 
-        return dto;
+        return telemetry;
     }
 
     public async Task<DroneTelemetryDto> GetLatestByDroneCodeAsync(string droneCode, CancellationToken ct = default)
@@ -191,88 +126,22 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
             throw new BusinessRuleException("DRONE_CODE_REQUIRED", "Drone code is required.");
 
         var normalizedCode = droneCode.Trim();
-        var uav = await _db.Uavs.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.UavCode == normalizedCode && !u.IsDeleted, ct)
+        var uavId = await _db.Uavs.AsNoTracking()
+            .Where(u => u.UavCode == normalizedCode && !u.IsDeleted)
+            .Select(u => (Guid?)u.Id)
+            .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("Drone", normalizedCode);
 
-        await EnsureCanAccessDroneTelemetryAsync(uav.Id, ct);
+        await EnsureCanAccessDroneTelemetryAsync(uavId, ct);
 
-        var latest = await _db.DroneTelemetry.AsNoTracking()
-            .Where(t => t.UavId == uav.Id && !t.IsDeleted)
-            .OrderByDescending(t => t.SourceTimestamp)
-            .FirstOrDefaultAsync(ct)
+        var latest = _telemetryStore.Latest(normalizedCode)
             ?? throw new NotFoundException("DroneTelemetry", normalizedCode);
 
-        var live = await _liveState.GetAsync(uav.UavCode, ct);
+        var live = await _liveState.GetAsync(normalizedCode, ct);
         var isOnline = live != null
             && live.Online
             && (DateTime.UtcNow - live.LastSeenAt) <= TimeSpan.FromSeconds(_options.OfflineTimeoutSeconds);
-
-        // If the latest row has null GPS (no GPS fix), preserve the last known non-null position from UAVs.CurrentLocation
-        var lat = latest.Location?.Y ?? uav.CurrentLocation?.Y;
-        var lon = latest.Location?.X ?? uav.CurrentLocation?.X;
-
-        return ToDto(latest, uav.UavCode, isOnline) with
-        {
-            Lat = lat,
-            Lon = lon
-        };
-    }
-
-    public async Task<PagedMissionTelemetryResponse> GetMissionTelemetryAsync(
-        Guid missionId,
-        DateTime? from,
-        DateTime? to,
-        int page = 1,
-        int pageSize = 100,
-        CancellationToken ct = default)
-    {
-        if (page < 1) page = 1;
-        if (pageSize < 1) pageSize = 100;
-        if (pageSize > 1000) pageSize = 1000;
-
-        var mission = await _db.Missions.AsNoTracking()
-            .FirstOrDefaultAsync(m => m.Id == missionId && !m.IsDeleted, ct)
-            ?? throw new NotFoundException("Mission", missionId);
-
-        await EnsureCanAccessMissionTelemetryAsync(mission, ct);
-
-        var query = _db.DroneTelemetry.AsNoTracking()
-            .Include(t => t.Uav)
-            .Where(t => t.MissionId == missionId && !t.IsDeleted);
-
-        if (from.HasValue)
-        {
-            var fromUtc = NormalizeUtc(from.Value);
-            query = query.Where(t => t.SourceTimestamp >= fromUtc);
-        }
-
-        if (to.HasValue)
-        {
-            var toUtc = NormalizeUtc(to.Value);
-            query = query.Where(t => t.SourceTimestamp <= toUtc);
-        }
-
-        var totalCount = await query.CountAsync(ct);
-        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling((double)totalCount / pageSize);
-
-        var rows = await query
-            .OrderBy(t => t.SourceTimestamp)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
-
-        var items = rows
-            .Select(r => ToDto(r, r.Uav?.UavCode ?? string.Empty, isOnline: false))
-            .ToList();
-
-        return new PagedMissionTelemetryResponse(
-            missionId,
-            page,
-            pageSize,
-            totalCount,
-            totalPages,
-            items);
+        return latest with { IsOnline = isOnline };
     }
 
     public async Task<int> CheckOfflineDronesAsync(CancellationToken ct = default)
@@ -280,24 +149,30 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
         var timeout = TimeSpan.FromSeconds(Math.Max(1, _options.OfflineTimeoutSeconds));
         var nowUtc = DateTime.UtcNow;
         var timedOut = _liveState.SweepTimedOutDrones(timeout, nowUtc);
+        if (timedOut.Count == 0)
+            return 0;
 
-        if (timedOut.Count > 0 && _notifier != null)
+        foreach (var (droneCode, uavId, missionId, _) in timedOut)
         {
-            foreach (var (droneCode, uavId, missionId, _) in timedOut)
-            {
-                _logger.LogInformation(
-                    "Drone '{DroneCode}' marked Offline after exceeding {TimeoutSeconds}s telemetry timeout.",
-                    droneCode, _options.OfflineTimeoutSeconds);
+            _logger.LogInformation(
+                "Drone '{DroneCode}' marked Offline after exceeding {TimeoutSeconds}s telemetry timeout.",
+                droneCode, _options.OfflineTimeoutSeconds);
 
-                await _notifier.NotifyDroneOfflineAsync(
-                    new DroneConnectionEventDto(droneCode, uavId, missionId, false, nowUtc),
-                    ct);
+            await PersistLastKnownStateAsync(uavId, droneCode, ct);
+            if (_notifier != null)
+            {
+                await _notifier.NotifyDroneOfflineAsync(new DroneConnectionEventDto(droneCode, uavId, missionId, false, nowUtc), ct);
             }
         }
 
+        await _db.SaveChangesAsync(ct);
         return timedOut.Count;
     }
 
+    /// <summary>
+    /// Dọn lịch sử telemetry cũ còn sót trong bảng DroneTelemetry từ trước khi chuyển RAM-only. Không còn gói mới nào được ghi,
+    /// nên job này chỉ chạy cho đến khi bảng rỗng.
+    /// </summary>
     public async Task<int> PurgeExpiredTelemetryAsync(CancellationToken ct = default)
     {
         var retentionDays = Math.Max(1, _options.RetentionDays);
@@ -315,34 +190,22 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
         await _db.SaveChangesAsync(ct);
 
         _logger.LogInformation(
-            "Purged {Count} telemetry history rows older than {RetentionDays} days (before {Threshold:O}).",
+            "Purged {Count} legacy telemetry rows older than {RetentionDays} days (before {Threshold:O}).",
             expired.Count, retentionDays, thresholdUtc);
 
         return expired.Count;
     }
 
-    private async Task EnsureCanAccessMissionTelemetryAsync(Mission mission, CancellationToken ct)
+    /// <summary>Lưu vị trí / pin cuối cùng của UAV một lần khi Drone chuyển Offline (không cập nhật theo từng gói).</summary>
+    private async Task PersistLastKnownStateAsync(Guid uavId, string droneCode, CancellationToken ct)
     {
-        if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty)
-            throw new ForbiddenException("AUTHENTICATION_REQUIRED");
-
-        var roles = _currentUser.Roles ?? Array.Empty<string>();
-        if (roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase))
+        var latest = _telemetryStore.Latest(droneCode);
+        if (latest == null)
             return;
 
-        if (mission.ManagerId == _currentUser.UserId)
-            return;
-
-        var hasActiveAssignment = await _db.MissionAssignments.AsNoTracking()
-            .AnyAsync(a => a.MissionId == mission.Id
-                        && a.UserId == _currentUser.UserId
-                        && a.Status == MissionAssignmentStatus.Active
-                        && !a.IsDeleted, ct);
-
-        if (!hasActiveAssignment)
-        {
-            throw new ForbiddenException("MISSION_TELEMETRY_ACCESS_DENIED");
-        }
+        var uav = await _db.Uavs.FirstOrDefaultAsync(u => u.Id == uavId && !u.IsDeleted, ct);
+        if (uav != null)
+            DroneLastKnownState.Apply(uav, latest);
     }
 
     private async Task EnsureCanAccessDroneTelemetryAsync(Guid uavId, CancellationToken ct)
@@ -350,66 +213,41 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
         if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty)
             throw new ForbiddenException("AUTHENTICATION_REQUIRED");
 
-        var roles = _currentUser.Roles ?? Array.Empty<string>();
-        if (roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase) ||
-            roles.Contains(UserRoles.Manager, StringComparer.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        // Field members may view the drone's latest telemetry if assigned to an active mission flying this drone
-        var hasAssignedMissionForDrone = await _db.Missions.AsNoTracking()
-            .Where(m => m.UavId == uavId && !m.IsDeleted)
-            .AnyAsync(m => m.Assignments.Any(a =>
-                a.UserId == _currentUser.UserId
-                && a.Status == MissionAssignmentStatus.Active
-                && !a.IsDeleted), ct);
-
-        if (!hasAssignedMissionForDrone)
-        {
+        // FR-009: luật telemetry riêng (TelemetryScope), không dùng quyền xem danh mục Drone.
+        var canSeeDrone = await TelemetryScope.Drones(_db, _currentUser.UserId, _currentUser.Roles).AnyAsync(u => u.Id == uavId, ct);
+        if (!canSeeDrone)
             throw new ForbiddenException("DRONE_TELEMETRY_ACCESS_DENIED");
-        }
     }
 
-    private static DateTime NormalizeUtc(DateTime dt) =>
-        dt.Kind switch
-        {
-            DateTimeKind.Utc => dt,
-            DateTimeKind.Local => dt.ToUniversalTime(),
-            _ => DateTime.SpecifyKind(dt, DateTimeKind.Utc)
-        };
-
-    private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>
-        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
-
-    internal static DroneTelemetryDto ToDto(DroneTelemetry e, string droneCode, bool isOnline) => new()
+    private static DroneTelemetryDto ToDto(
+        MqttDroneTelemetryPayload p, Guid uavId, string droneCode, Guid? missionId, DateTime sourceTimestampUtc, DateTime receivedAtUtc) => new()
     {
-        Id = e.Id,
-        UavId = e.UavId,
+        Id = Guid.NewGuid(),
+        UavId = uavId,
         DroneId = droneCode,
-        MissionId = e.MissionId,
-        Timestamp = e.SourceTimestamp,
-        ReceivedAt = e.ReceivedAt,
-        FlightMode = e.FlightMode,
-        Armed = e.Armed,
-        Lat = e.Location?.Y,
-        Lon = e.Location?.X,
-        AltRelativeM = e.AltRelativeM,
-        AltMslM = e.AltMslM,
-        Satellites = e.Satellites,
-        GpsFixType = e.GpsFixType,
-        Hdop = e.Hdop,
-        RollDeg = e.RollDeg,
-        PitchDeg = e.PitchDeg,
-        YawDeg = e.YawDeg,
-        GroundSpeedMs = e.GroundSpeedMs,
-        AirSpeedMs = e.AirSpeedMs,
-        ClimbRateMs = e.ClimbRateMs,
-        HeadingDeg = e.HeadingDeg,
-        ThrottlePct = e.ThrottlePct,
-        BatteryVoltageV = e.BatteryVoltageV,
-        BatteryCurrentA = e.BatteryCurrentA,
-        BatteryRemainingPct = e.BatteryRemainingPct,
-        IsOnline = isOnline
+        MissionId = missionId,
+        Timestamp = sourceTimestampUtc,
+        ReceivedAt = receivedAtUtc,
+        FlightMode = p.FlightMode,
+        Armed = p.Armed,
+        Lat = p.Lat,
+        Lon = p.Lon,
+        AltRelativeM = p.AltRelativeM,
+        AltMslM = p.AltMslM,
+        Satellites = p.Satellites,
+        GpsFixType = p.GpsFixType,
+        Hdop = p.Hdop,
+        RollDeg = p.RollDeg,
+        PitchDeg = p.PitchDeg,
+        YawDeg = p.YawDeg,
+        GroundSpeedMs = p.GroundSpeedMs,
+        AirSpeedMs = p.AirSpeedMs,
+        ClimbRateMs = p.ClimbRateMs,
+        HeadingDeg = p.HeadingDeg,
+        ThrottlePct = p.ThrottlePct,
+        BatteryVoltageV = p.BatteryVoltageV,
+        BatteryCurrentA = p.BatteryCurrentA,
+        BatteryRemainingPct = p.BatteryRemainingPct,
+        IsOnline = true
     };
 }

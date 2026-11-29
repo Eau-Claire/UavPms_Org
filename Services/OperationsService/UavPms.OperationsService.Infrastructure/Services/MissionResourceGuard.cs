@@ -22,7 +22,8 @@ internal static class MissionResourceGuard
     public const int DefaultAssessmentValidityHours = 168; // 7 days
     public const int MaxAssessmentValidityHours = 168; // FR-006: trần 7 ngày, cấu hình dài hơn vẫn bị cắt
     public const int DefaultSchedulePlannedDurationHours = 4;
-    public const double DefaultCheckInGeofenceRadiusMeters = 200.0;
+    // Spec §5 Luồng 3 / FR-007: bán kính check-in mặc định 50 m (SystemSettings có thể đổi).
+    public const double DefaultCheckInGeofenceRadiusMeters = 50.0;
     public const int DefaultEmergencySlaDays = 1;
     public const int DefaultStandardSlaDays = 7;
 

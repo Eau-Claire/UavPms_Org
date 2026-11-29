@@ -91,14 +91,6 @@ public sealed record DroneConnectionEventDto(
     bool IsOnline,
     DateTime Timestamp);
 
-public sealed record PagedMissionTelemetryResponse(
-    Guid MissionId,
-    int Page,
-    int PageSize,
-    int TotalCount,
-    int TotalPages,
-    IReadOnlyList<DroneTelemetryDto> Items);
-
 public interface ITelemetryRealtimeNotifier
 {
     Task NotifyTelemetryUpdatedAsync(DroneTelemetryDto telemetry, CancellationToken ct = default);
@@ -110,13 +102,6 @@ public interface IDroneTelemetryService
 {
     Task<DroneTelemetryDto?> IngestAsync(string topic, string rawJsonPayload, CancellationToken ct = default);
     Task<DroneTelemetryDto> GetLatestByDroneCodeAsync(string droneCode, CancellationToken ct = default);
-    Task<PagedMissionTelemetryResponse> GetMissionTelemetryAsync(
-        Guid missionId,
-        DateTime? from,
-        DateTime? to,
-        int page = 1,
-        int pageSize = 100,
-        CancellationToken ct = default);
     Task<int> CheckOfflineDronesAsync(CancellationToken ct = default);
     Task<int> PurgeExpiredTelemetryAsync(CancellationToken ct = default);
 }

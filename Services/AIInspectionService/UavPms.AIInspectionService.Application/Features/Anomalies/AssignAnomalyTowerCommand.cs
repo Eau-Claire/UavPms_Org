@@ -1,5 +1,6 @@
 using MediatR;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
+using UavPms.AIInspectionService.Application.Common.Security;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 
@@ -13,15 +14,18 @@ public class AssignAnomalyTowerCommandHandler : IRequestHandler<AssignAnomalyTow
     private readonly IAnomalyRepository _anomalyRepository;
     private readonly IGenericRepository<Tower> _towerRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IMissionAccessPolicy _accessPolicy;
 
     public AssignAnomalyTowerCommandHandler(
         IAnomalyRepository anomalyRepository,
         IGenericRepository<Tower> towerRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IMissionAccessPolicy accessPolicy)
     {
         _anomalyRepository = anomalyRepository;
         _towerRepository = towerRepository;
         _unitOfWork = unitOfWork;
+        _accessPolicy = accessPolicy;
     }
 
     public async Task<AnomalyTowerAssignmentDto> Handle(AssignAnomalyTowerCommand request, CancellationToken cancellationToken)
@@ -33,15 +37,20 @@ public class AssignAnomalyTowerCommandHandler : IRequestHandler<AssignAnomalyTow
 
         var anomaly = await _anomalyRepository.GetByIdWithDetailAsync(request.AnomalyId)
             ?? throw new NotFoundException(nameof(DetectedAnomaly), request.AnomalyId);
+        // Đổi cột thủ công đi cùng quyền duyệt defect (spec §4).
+        if (!await _accessPolicy.CanReviewAsync(anomaly.Media?.Mission))
+        {
+            throw new ForbiddenException("DEFECT_REVIEW_DENIED");
+        }
         if (anomaly.SupersededById.HasValue)
         {
             throw new BusinessRuleException("ANOMALY_SUPERSEDED",
                 $"The anomaly was superseded by {anomaly.SupersededById}; assign the tower on that anomaly instead.");
         }
-        // A resolved anomaly is closed maintenance history: moving it would rewrite another tower's history.
-        if (string.Equals(anomaly.ValidationStatus, "Resolved", StringComparison.OrdinalIgnoreCase))
+        // FR-011: TowerId chỉ đổi được khi defect còn chờ duyệt; sau Approve/Reject (và khi đã Resolved) cột bị khóa cùng kết quả duyệt.
+        if (!anomaly.IsAwaitingReview)
         {
-            throw new BusinessRuleException("ANOMALY_RESOLVED", "The tower of a resolved anomaly cannot be changed.");
+            throw new BusinessRuleException("ANOMALY_REVIEW_FINALIZED", "The tower cannot be changed after the anomaly has been reviewed.");
         }
 
         var tower = await _towerRepository.GetByIdAsync(request.TowerId, false, cancellationToken);

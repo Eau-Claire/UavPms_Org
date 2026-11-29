@@ -13,3 +13,30 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be101AuditF
 
 # BE-REQ-101 Fix vòng 2 (Codex Auditor), RED verified 2026-11-27
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be101AuditFixR2Tests.cs
+
+# BE-REQ-005 AI policy, Human BD-02 approved; RED 11 cases, 2 fail (2026-11-28)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/Security/MissionAccessPolicyTests.cs
+# BE-REQ-005 list/detail parity RED: 5 cases, 1 fail (2026-11-28)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/Security/AnomalyVisibilityParityTests.cs
+# BE-REQ-005 approved obsolete role and fixture corrections; full-suite RED 88 cases, 2 fail (2026-11-29)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/AiRbacAuthorizationAuditTests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/AiBottomUpModularIntegrationTests.cs
+# BE-REQ-005 Slice A Gate 5 PostgreSQL + API/JWT (AC-AI01..10); RED vs HEAD policy 4/5 fail, GREEN 5/5 (2026-11-29)
+Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/AiPostgresApiFixture.cs
+Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/AiAccessAcceptanceTests.cs
+# BE-REQ-005 Ops/SignalR batch (FR-001/002/009/010); mutation RED 2/5 fail (child-region + analyst telemetry), GREEN 5/5 (2026-11-29)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005OpsAccessTests.cs
+# BE-REQ-005 report scope + standalone ticket guard (FR-005/FR-015); RED: standalone approval hit NRE / would create ticket, GREEN 2/2 (2026-11-29)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005ReportScopeTests.cs
+# 2026-11-29: Human Owner duyệt mở GET /ai-analysis/{id} cho Technician; đổi hẹp 1 assertion trong AiRbacAuthorizationAuditTests.cs (file vẫn khóa)
+# 2026-11-29: Human Owner duyệt gỡ cảnh báo legacy bước 1 (FR-013); đổi hẹp các assertion EmergencyAlert/CreatedAlerts trong AiBottomUpModularIntegrationTests.cs (file vẫn khóa)
+# BE-REQ-005 FR-007/008/011/013/014 (2026-11-29): GPS check-in 49/51m, start from Ready only, reject reason, lead technician ticket, before/after proofs, rework reason, AI retry only after Failed
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Be005WorkflowRulesTests.cs
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005MissionFlowTests.cs
+# FR-015 notification (2026-11-29): accept/check-in báo Manager 1 lần, phiếu tự sinh báo Technician + Manager, tiến độ phiếu 2 chiều
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/NotificationRecipientsTests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MaintenanceNotificationRecipientsTests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/ReviewTicketNotificationTests.cs
+# Spec §5.6 nhắc hạn (2026-11-29): quá hạn check-in, nhắc duyệt defect khẩn, nhắc hạn/quá hạn phiếu, mỗi mốc một lần (mutation bỏ cờ *NotifiedAt → 3/3 fail)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/DeadlineReminderJobTests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/OutboxDispatcherRoutingTests.cs

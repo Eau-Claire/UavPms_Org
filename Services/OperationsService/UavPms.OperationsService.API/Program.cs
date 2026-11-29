@@ -49,6 +49,9 @@ builder.Services.AddControllers(options =>
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<ITelemetryRealtimeNotifier, TelemetryRealtimeNotifier>();
+// FR-009: kiểm tra lại quyền telemetry của kết nối SignalR đang mở để thu hồi vùng/assignment có hiệu lực.
+builder.Services.AddSingleton<TelemetrySubscriptionRegistry>();
+builder.Services.AddHostedService<TelemetryAccessRevalidator>();
 builder.Services.AddApiVersioning(options =>
     {
         options.DefaultApiVersion = new ApiVersion(1, 0);

@@ -63,6 +63,16 @@ public class MqttDroneHandlersTests
         return new ApplicationDbContext(options, currentUser);
     }
 
+    /// <summary>Dịch vụ telemetry dùng kho RAM truyền vào (spec RAM-only: không ghi bảng DroneTelemetry).</summary>
+    private static DroneTelemetryService TelemetryService(
+        ApplicationDbContext db,
+        ICurrentUserServices user,
+        TelemetryRamStore store,
+        InMemoryDroneLiveStateService liveState,
+        MqttOptions? options = null,
+        ITelemetryRealtimeNotifier? notifier = null) =>
+        new(db, user, liveState, store, Options.Create(options ?? new MqttOptions()), NullLogger<DroneTelemetryService>.Instance, notifier);
+
     private static ICurrentUserServices MockUser(Guid userId, params string[] roles)
     {
         var mock = new Mock<ICurrentUserServices>();
@@ -124,7 +134,7 @@ public class MqttDroneHandlersTests
     }
 
     [Fact]
-    public async Task IngestAsync_WithActiveInProgressMission_SavesTelemetry_UpdatesUav_AndBroadcastsOnlineAndTelemetry()
+    public async Task IngestAsync_WithActiveInProgressMission_KeepsTelemetryInRamOnly_AndBroadcastsOnlineAndTelemetry()
     {
         var managerId = Guid.NewGuid();
         var currentUser = MockUser(managerId, UserRoles.Manager);
@@ -160,14 +170,9 @@ public class MqttDroneHandlersTests
         await db.SaveChangesAsync();
 
         var liveState = new InMemoryDroneLiveStateService();
+        var store = new TelemetryRamStore();
         var notifierMock = new Mock<ITelemetryRealtimeNotifier>();
-        var service = new DroneTelemetryService(
-            db,
-            currentUser,
-            liveState,
-            Options.Create(new MqttOptions { OfflineTimeoutSeconds = 30, RetentionDays = 30 }),
-            NullLogger<DroneTelemetryService>.Instance,
-            notifierMock.Object);
+        var service = TelemetryService(db, currentUser, store, liveState, new MqttOptions { OfflineTimeoutSeconds = 30, RetentionDays = 30 }, notifierMock.Object);
 
         var dto = await service.IngestAsync("drone/UAV-HCM-01/telemetry", SampleValidPayload);
 
@@ -179,17 +184,10 @@ public class MqttDroneHandlersTests
         dto.BatteryRemainingPct.Should().Be(99);
         dto.IsOnline.Should().BeTrue();
 
-        var savedRow = await db.DroneTelemetry.SingleAsync();
-        savedRow.UavId.Should().Be(uav.Id);
-        savedRow.MissionId.Should().Be(inProgressMission.Id);
-        savedRow.Location.Should().NotBeNull();
-        savedRow.Location!.Y.Should().Be(10.7770369);
-        savedRow.Location.X.Should().Be(106.705548);
-
-        var updatedUav = await db.Uavs.SingleAsync(x => x.Id == uav.Id);
-        updatedUav.BatteryLevel.Should().Be(99);
-        updatedUav.CurrentLocation.Should().NotBeNull();
-        updatedUav.CurrentLocation!.Y.Should().Be(10.7770369);
+        // Spec RAM-only (BR-054): không ghi bảng DroneTelemetry, không UPDATE UAV theo từng gói; gói mới nhất nằm trên RAM.
+        (await db.DroneTelemetry.CountAsync()).Should().Be(0);
+        (await db.Uavs.SingleAsync(x => x.Id == uav.Id)).BatteryLevel.Should().Be(80);
+        store.Latest("UAV-HCM-01")!.Lat.Should().Be(10.7770369);
 
         notifierMock.Verify(n => n.NotifyDroneOnlineAsync(
             It.Is<DroneConnectionEventDto>(e => e.DroneCode == "UAV-HCM-01" && e.MissionId == inProgressMission.Id && e.IsOnline),
@@ -200,7 +198,7 @@ public class MqttDroneHandlersTests
     }
 
     [Fact]
-    public async Task IngestAsync_DeduplicatesQoS1Retries_PreventsOutOfOrderOverwrite_AndPreservesGpsWhenNull()
+    public async Task IngestAsync_DropsQoS1RetriesAndStalePackets_AndLatestKeepsLastKnownGps()
     {
         var adminUser = MockUser(Guid.NewGuid(), UserRoles.SystemAdmin);
         await using var db = CreateDbContext(adminUser);
@@ -216,12 +214,8 @@ public class MqttDroneHandlersTests
         await db.SaveChangesAsync();
 
         var liveState = new InMemoryDroneLiveStateService();
-        var service = new DroneTelemetryService(
-            db,
-            adminUser,
-            liveState,
-            Options.Create(new MqttOptions { OfflineTimeoutSeconds = 30, RetentionDays = 30 }),
-            NullLogger<DroneTelemetryService>.Instance);
+        var store = new TelemetryRamStore();
+        var service = TelemetryService(db, adminUser, store, liveState, new MqttOptions { OfflineTimeoutSeconds = 30, RetentionDays = 30 });
 
         // 1. Newer message with valid GPS at T = 04:26:48Z
         var first = await service.IngestAsync("drone/UAV-HCM-01/telemetry", SampleValidPayload);
@@ -231,9 +225,8 @@ public class MqttDroneHandlersTests
         // 2. Duplicate QoS 1 message with identical timestamp -> ignored
         var duplicate = await service.IngestAsync("drone/UAV-HCM-01/telemetry", SampleValidPayload);
         duplicate.Should().BeNull();
-        (await db.DroneTelemetry.CountAsync()).Should().Be(1);
 
-        // 3. Out-of-order older message (T = 04:25:00Z) with different GPS & battery -> saved to history, but does NOT overwrite latest state
+        // 3. Out-of-order older message (T = 04:25:00Z): RAM-only không có lịch sử nên gói cũ bị bỏ, không ghi đè gói mới nhất
         const string olderPayload = """
         {
           "drone_id": "UAV-HCM-01",
@@ -244,14 +237,10 @@ public class MqttDroneHandlersTests
         }
         """;
         var older = await service.IngestAsync("drone/UAV-HCM-01/telemetry", olderPayload);
-        older.Should().NotBeNull();
-        (await db.DroneTelemetry.CountAsync()).Should().Be(2);
+        older.Should().BeNull();
+        store.Latest("UAV-HCM-01")!.BatteryRemainingPct.Should().Be(99);
 
-        var uavAfterOlder = await db.Uavs.SingleAsync(x => x.Id == uav.Id);
-        uavAfterOlder.BatteryLevel.Should().Be(99);
-        uavAfterOlder.CurrentLocation!.Y.Should().Be(10.7770369);
-
-        // 4. Newer message with null GPS (no GPS fix at T = 04:27:00Z) -> history row has Location = null, but UAVs.CurrentLocation is preserved
+        // 4. Newer message with null GPS (no GPS fix at T = 04:27:00Z): gói được phát nguyên trạng, gói mới nhất giữ vị trí biết gần nhất
         const string noGpsPayload = """
         {
           "drone_id": "UAV-HCM-01",
@@ -265,13 +254,9 @@ public class MqttDroneHandlersTests
         noGps.Should().NotBeNull();
         noGps!.Lat.Should().BeNull();
         noGps.Lon.Should().BeNull();
+        (await db.DroneTelemetry.CountAsync()).Should().Be(0);
 
-        var uavAfterNoGps = await db.Uavs.SingleAsync(x => x.Id == uav.Id);
-        uavAfterNoGps.BatteryLevel.Should().Be(97);
-        uavAfterNoGps.CurrentLocation.Should().NotBeNull();
-        uavAfterNoGps.CurrentLocation!.Y.Should().Be(10.7770369);
-
-        // Latest REST endpoint returns the latest row while preserving the last known GPS coordinates
+        // Latest REST endpoint trả gói mới nhất từ RAM, giữ tọa độ biết gần nhất
         var latestDto = await service.GetLatestByDroneCodeAsync("UAV-HCM-01");
         latestDto.BatteryRemainingPct.Should().Be(97);
         latestDto.Lat.Should().Be(10.7770369);
@@ -279,7 +264,7 @@ public class MqttDroneHandlersTests
     }
 
     [Fact]
-    public async Task OfflineDetection_AndRetentionPurge_ShouldEmitDroneOfflineAndDeleteExpiredHistory()
+    public async Task OfflineDetection_PersistsLastKnownStateOnce_AndPurgesLegacyHistory()
     {
         var adminUser = MockUser(Guid.NewGuid(), UserRoles.SystemAdmin);
         await using var db = CreateDbContext(adminUser);
@@ -296,14 +281,9 @@ public class MqttDroneHandlersTests
         await db.SaveChangesAsync();
 
         var liveState = new InMemoryDroneLiveStateService();
+        var store = new TelemetryRamStore();
         var notifierMock = new Mock<ITelemetryRealtimeNotifier>();
-        var service = new DroneTelemetryService(
-            db,
-            adminUser,
-            liveState,
-            Options.Create(new MqttOptions { OfflineTimeoutSeconds = 1, RetentionDays = 30 }),
-            NullLogger<DroneTelemetryService>.Instance,
-            notifierMock.Object);
+        var service = TelemetryService(db, adminUser, store, liveState, new MqttOptions { OfflineTimeoutSeconds = 1, RetentionDays = 30 }, notifierMock.Object);
 
         await service.IngestAsync("drone/UAV-HCM-01/telemetry", SampleValidPayload);
         liveState.MarkMessageReceived("UAV-HCM-01", uav.Id, null, DateTime.UtcNow.AddSeconds(-5));
@@ -314,9 +294,15 @@ public class MqttDroneHandlersTests
             It.Is<DroneConnectionEventDto>(e => e.DroneCode == "UAV-HCM-01" && !e.IsOnline),
             It.IsAny<CancellationToken>()), Times.Once);
 
+        // Chuyển Offline: lưu vị trí / pin cuối của UAV đúng một lần từ RAM.
+        var offlineUav = await db.Uavs.SingleAsync(x => x.Id == uav.Id);
+        offlineUav.BatteryLevel.Should().Be(99);
+        offlineUav.CurrentLocation!.Y.Should().Be(10.7770369);
+
+        // Job dọn chỉ còn xóa lịch sử legacy; gói mới không bao giờ được ghi.
         var purgedCount = await service.PurgeExpiredTelemetryAsync();
         purgedCount.Should().Be(1);
-        (await db.DroneTelemetry.CountAsync()).Should().Be(1);
+        (await db.DroneTelemetry.CountAsync()).Should().Be(0);
     }
 
     [Fact]
@@ -328,16 +314,20 @@ public class MqttDroneHandlersTests
 
         await using var db = CreateDbContext(MockUser(outsiderInspectorId, UserRoles.Inspector));
 
-        var uav = new Uav { Id = Guid.NewGuid(), UavCode = "UAV-HCM-01", Model = "DJI M300" };
+        // FR-009: Inspector xem telemetry khi được giao VÀ có vùng của nhiệm vụ.
+        var regionId = Guid.NewGuid();
+        var uav = new Uav { Id = Guid.NewGuid(), UavCode = "UAV-HCM-01", Model = "DJI M300", AssignedRegionId = regionId };
         var mission = new Mission
         {
             Id = Guid.NewGuid(),
             MissionCode = "MS-SEC-01",
             Title = "Secured Mission",
             ManagerId = managerId,
+            RegionId = regionId,
             UavId = uav.Id,
             Status = MissionStatus.InProgress
         };
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = assignedInspectorId, RegionId = regionId });
         db.Uavs.Add(uav);
         db.Missions.Add(mission);
         db.MissionAssignments.Add(new MissionAssignment
@@ -351,36 +341,29 @@ public class MqttDroneHandlersTests
         await db.SaveChangesAsync();
 
         var liveState = new InMemoryDroneLiveStateService();
-        var outsiderService = new DroneTelemetryService(
-            db,
-            MockUser(outsiderInspectorId, UserRoles.Inspector),
-            liveState,
-            Options.Create(new MqttOptions()),
-            NullLogger<DroneTelemetryService>.Instance);
+        var store = new TelemetryRamStore();
+        var outsiderService = TelemetryService(db, MockUser(outsiderInspectorId, UserRoles.Inspector), store, liveState);
 
         await outsiderService.IngestAsync("drone/UAV-HCM-01/telemetry", SampleValidPayload);
 
-        // Outsider inspector -> 403 ForbiddenException on both mission playback and drone latest telemetry
-        var actMission = () => outsiderService.GetMissionTelemetryAsync(mission.Id, null, null);
-        await actMission.Should().ThrowAsync<ForbiddenException>();
-
+        // Inspector ngoài nhiệm vụ -> 403 với telemetry mới nhất của Drone (API phát lại đường bay đã gỡ theo spec RAM-only)
         var actDrone = () => outsiderService.GetLatestByDroneCodeAsync("UAV-HCM-01");
         await actDrone.Should().ThrowAsync<ForbiddenException>();
 
-        // Assigned inspector -> allowed
-        var assignedService = new DroneTelemetryService(
-            db,
-            MockUser(assignedInspectorId, UserRoles.Inspector),
-            liveState,
-            Options.Create(new MqttOptions()),
-            NullLogger<DroneTelemetryService>.Instance);
+        // Manager không có vùng của Drone (và không được giao nhiệm vụ) -> cũng bị chặn, không còn thấy mọi vùng
+        var otherRegionManagerService = TelemetryService(db, MockUser(Guid.NewGuid(), UserRoles.Manager), store, liveState);
+        var actManager = () => otherRegionManagerService.GetLatestByDroneCodeAsync("UAV-HCM-01");
+        await actManager.Should().ThrowAsync<ForbiddenException>().WithMessage("DRONE_TELEMETRY_ACCESS_DENIED");
 
-        var playback = await assignedService.GetMissionTelemetryAsync(mission.Id, null, null);
-        playback.TotalCount.Should().Be(1);
+        // Assigned inspector -> allowed
+        var assignedService = TelemetryService(db, MockUser(assignedInspectorId, UserRoles.Inspector), store, liveState);
+
+        var latest = await assignedService.GetLatestByDroneCodeAsync("UAV-HCM-01");
+        latest.MissionId.Should().Be(mission.Id);
     }
 
     [Fact]
-    public async Task CompleteMission_WithPeriodicDroneTelemetry_ShouldAutoAggregateMissionFlightLog()
+    public async Task CompleteMission_SavesFlightLogFromTelemetryAccumulatedInRam()
     {
         var managerId = Guid.NewGuid();
         var currentUser = MockUser(managerId, UserRoles.Manager);
@@ -411,17 +394,15 @@ public class MqttDroneHandlersTests
 
         db.Users.Add(new User { Id = managerId, FullName = "Manager", Email = "mgr@uavpms.local", Status = "Active", IsEmailVerified = true });
         db.Regions.Add(region);
+        // Manager hoàn thành nhiệm vụ trong vùng mình được gán (FR-001).
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = managerId, RegionId = region.Id });
         db.Uavs.Add(uav);
         db.Missions.Add(mission);
         await db.SaveChangesAsync();
 
         var liveState = new InMemoryDroneLiveStateService();
-        var telemetryService = new DroneTelemetryService(
-            db,
-            currentUser,
-            liveState,
-            Options.Create(new MqttOptions()),
-            NullLogger<DroneTelemetryService>.Instance);
+        var store = new TelemetryRamStore();
+        var telemetryService = TelemetryService(db, currentUser, store, liveState, new MqttOptions());
 
         const string frame1 = """
         {
@@ -447,7 +428,7 @@ public class MqttDroneHandlersTests
         await telemetryService.IngestAsync("drone/UAV-HCM-01/telemetry", frame1);
         await telemetryService.IngestAsync("drone/UAV-HCM-01/telemetry", frame2);
 
-        var lifecycleService = new MissionLifecycleService(db, currentUser);
+        var lifecycleService = new MissionLifecycleService(db, currentUser, notifier: null, telemetryStore: store);
         await lifecycleService.CompleteAsync(mission.Id, CancellationToken.None);
 
         var flightLog = await db.MissionFlightLogs.SingleOrDefaultAsync(l => l.MissionId == mission.Id);
@@ -457,6 +438,7 @@ public class MqttDroneHandlersTests
         flightLog.FlightDurationSeconds.Should().Be(150);
         flightLog.ConnectionStatus.Should().Be("Normal");
         flightLog.GpsTrack.Should().Contain("10.777").And.Contain("10.778");
+        (await db.DroneTelemetry.CountAsync()).Should().Be(0);
     }
 
     [Fact]

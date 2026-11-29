@@ -18,12 +18,17 @@ using UavPms.NotificationService.Domain.Interfaces.Repositories;
 using UavPms.NotificationService.Domain.Interfaces.Services;
 using UavPms.NotificationService.Domain.Models.Monitor;
 using UavPms.NotificationService.Infrastructure.Persistence;
+using UavPms.Shared.Contracts.Constants;
 using Xunit;
 
 namespace UavPms.NotificationService.Tests.Features.Jobs;
 
 public class NotificationJobsTests
 {
+    // Email chỉ gửi cho loại khẩn (spec §5.6), nên các ca gửi email dùng loại khẩn thật.
+    private static readonly string EmergencyType =
+        NotificationTypes.WithUrgency(NotificationTypes.MaintenanceAssigned, isEmergency: true);
+
     private readonly Mock<IServiceScopeFactory> _scopeFactoryMock;
     private readonly Mock<IServiceScope> _scopeMock;
     private readonly Mock<IServiceProvider> _serviceProviderMock;
@@ -60,7 +65,7 @@ public class NotificationJobsTests
             User = user,
             Title = "Thông báo kiểm tra",
             Body = "Nhiệm vụ kiểm tra hoàn tất.",
-            PushedAt = null
+            Type = EmergencyType, PushedAt = null
         };
 
         var notifRepoMock = new Mock<INotificationRepository>();
@@ -88,6 +93,56 @@ public class NotificationJobsTests
         uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Theory]
+    [InlineData("MISSION_CHECKIN_OVERDUE")]
+    [InlineData("EMERGENCY_DEFECT_REVIEW_OVERDUE")]
+    [InlineData("MAINTENANCE_OVERDUE")]
+    [InlineData("MAINTENANCE_DUE_SOON_EMERGENCY")]
+    public void NOTIF_JOB_021_OverdueAndEmergencyTypes_SendEmail(string type)
+    {
+        // Spec §5.6: các mốc quá hạn và nhắc hạn phiếu Emergency gửi kèm email.
+        NotificationTypes.SendsEmail(type).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("MAINTENANCE_DUE_SOON")]
+    [InlineData("MISSION_CONFIRMATION_OVERDUE")]
+    [InlineData(null)]
+    public void NOTIF_JOB_022_NormalReminderTypes_DoNotSendEmail(string? type)
+    {
+        NotificationTypes.SendsEmail(type).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("MISSION_READY")]
+    [InlineData("MAINTENANCE_ASSIGNED")]
+    [InlineData("MISSION_CONFIRMATION_OVERDUE")]
+    public async Task NOTIF_JOB_020_PushNotificationsJob_NonEmergencyType_ShouldNotEmailButMarkPushed(string type)
+    {
+        // Arrange: loại không khẩn chỉ đi SignalR + DB, job chỉ đánh dấu để không quét lại.
+        var user = new User { Id = Guid.NewGuid(), Email = "manager@example.com" };
+        var notification = new Notification { Id = Guid.NewGuid(), UserId = user.Id, User = user, Title = "T", Body = "B", Type = type };
+
+        var notifRepoMock = new Mock<INotificationRepository>();
+        var emailServiceMock = new Mock<IEmailService>();
+        var uowMock = new Mock<IUnitOfWork>();
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync())
+            .ReturnsAsync(new List<Notification> { notification });
+        _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
+        _serviceProviderMock.Setup(sp => sp.GetService(typeof(IEmailService))).Returns(emailServiceMock.Object);
+        _serviceProviderMock.Setup(sp => sp.GetService(typeof(IUnitOfWork))).Returns(uowMock.Object);
+
+        var job = new PushNotificationsJob(new Mock<ILogger<PushNotificationsJob>>().Object, _scopeFactoryMock.Object);
+
+        // Act
+        await job.Execute();
+
+        // Assert
+        emailServiceMock.Verify(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        notification.PushedAt.Should().NotBeNull();
+        uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task NOTIF_JOB_002_PushNotificationsJob_MissingUserEmail_ShouldLogWarningAndMarkPushedToAvoidInfiniteRetry()
     {
@@ -100,7 +155,7 @@ public class NotificationJobsTests
             User = user,
             Title = "Cảnh báo khẩn cấp",
             Body = "Nội dung cảnh báo.",
-            PushedAt = null
+            Type = EmergencyType, PushedAt = null
         };
 
         var notifRepoMock = new Mock<INotificationRepository>();
@@ -161,9 +216,9 @@ public class NotificationJobsTests
         var user2 = new User { Id = Guid.NewGuid(), Email = "user2@example.com" };
         var user3 = new User { Id = Guid.NewGuid(), Email = "user3@example.com" };
 
-        var notif1 = new Notification { Id = Guid.NewGuid(), UserId = user1.Id, User = user1, Title = "T1", Body = "B1", PushedAt = null };
-        var notif2 = new Notification { Id = Guid.NewGuid(), UserId = user2.Id, User = user2, Title = "T2", Body = "B2", PushedAt = null };
-        var notif3 = new Notification { Id = Guid.NewGuid(), UserId = user3.Id, User = user3, Title = "T3", Body = "B3", PushedAt = null };
+        var notif1 = new Notification { Id = Guid.NewGuid(), UserId = user1.Id, User = user1, Title = "T1", Body = "B1", Type = EmergencyType, PushedAt = null };
+        var notif2 = new Notification { Id = Guid.NewGuid(), UserId = user2.Id, User = user2, Title = "T2", Body = "B2", Type = EmergencyType, PushedAt = null };
+        var notif3 = new Notification { Id = Guid.NewGuid(), UserId = user3.Id, User = user3, Title = "T3", Body = "B3", Type = EmergencyType, PushedAt = null };
 
         var notifRepoMock = new Mock<INotificationRepository>();
         var emailServiceMock = new Mock<IEmailService>();
@@ -205,7 +260,7 @@ public class NotificationJobsTests
             User = null, // Deleted user filtered out by query filter
             Title = "Thông báo người dùng đã xóa",
             Body = "Nội dung",
-            PushedAt = null
+            Type = EmergencyType, PushedAt = null
         };
 
         var notifRepoMock = new Mock<INotificationRepository>();
@@ -246,7 +301,7 @@ public class NotificationJobsTests
                 User = user,
                 Title = $"Title {i}",
                 Body = $"Body {i}",
-                PushedAt = null
+                Type = EmergencyType, PushedAt = null
             });
         }
 
@@ -277,7 +332,7 @@ public class NotificationJobsTests
     {
         // Arrange
         var user = new User { Id = Guid.NewGuid(), Email = "user@test.com" };
-        var notif = new Notification { Id = Guid.NewGuid(), UserId = user.Id, User = user, Title = "T", Body = "B", PushedAt = null };
+        var notif = new Notification { Id = Guid.NewGuid(), UserId = user.Id, User = user, Title = "T", Body = "B", Type = EmergencyType, PushedAt = null };
 
         var notifRepoMock = new Mock<INotificationRepository>();
         var emailServiceMock = new Mock<IEmailService>();
@@ -309,7 +364,7 @@ public class NotificationJobsTests
         var title = "⚠️ Cảnh báo khẩn cấp: Kiểm tra đường dây 500kV";
         var body = "Phát hiện khuyết tật cách điện tại cột điện #105 cung đoạn Thạnh Mỹ - Pleiku.";
         var user = new User { Id = Guid.NewGuid(), Email = "inspector@test.com" };
-        var notif = new Notification { Id = Guid.NewGuid(), UserId = user.Id, User = user, Title = title, Body = body, PushedAt = null };
+        var notif = new Notification { Id = Guid.NewGuid(), UserId = user.Id, User = user, Title = title, Body = body, Type = EmergencyType, PushedAt = null };
 
         var notifRepoMock = new Mock<INotificationRepository>();
         var emailServiceMock = new Mock<IEmailService>();

@@ -22,6 +22,7 @@ using UavPms.AIInspectionService.Infrastructure.Persistence;
 using UavPms.AIInspectionService.Infrastructure.Repositories;
 using UavPms.Shared.Contracts.Events;
 using Xunit;
+using UavPms.AIInspectionService.Tests.Common;
 
 namespace UavPms.AIInspectionService.Tests.Features.AIAnalysis;
 
@@ -140,8 +141,7 @@ public class AiInspectionPipelineTests
         var queryHandler = new GetMissionAiDetectionsQueryHandler(
             new InspectionMediaRepository(context),
             new GenericRepository<Mission>(context),
-            new GenericRepository<MissionAssignment>(context),
-            Mock.Of<ICurrentUserServices>());
+            AccessPolicyStub.AllowAll());
         var mediaResults = await queryHandler.Handle(
             new GetMissionAiDetectionsQuery(missionId),
             CancellationToken.None);
@@ -177,7 +177,7 @@ public class AiInspectionPipelineTests
     }
 
     [Fact]
-    public async Task EmergencyDefectDetection_ShouldAutoCreateActiveEmergencyAlert_InCloudFlow()
+    public async Task EmergencyDefectDetection_ShouldSaveDetectionWithoutLegacyEmergencyAlert_InCloudFlow()
     {
         await using var context = CreateContext();
         var uavId = Guid.NewGuid();
@@ -246,12 +246,11 @@ public class AiInspectionPipelineTests
         }, CancellationToken.None);
 
         callbackResult.SavedDetections.Should().Be(1);
-        callbackResult.CreatedAlerts.Should().Be(1);
+        // Human Owner duyệt 29/11 (gỡ cảnh báo legacy bước 1, FR-013): không còn sinh EmergencyAlert mới.
+        callbackResult.CreatedAlerts.Should().Be(0);
 
         var cloudAnomaly = await context.DetectedAnomalies.SingleAsync(a => a.AnalysisRunId == runId);
-        var cloudAlert = await context.EmergencyAlerts.SingleAsync(a => a.AnomalyId == cloudAnomaly.Id);
-        cloudAlert.Status.Should().Be("Open");
-        cloudAlert.Priority.Should().Be("Critical");
+        (await context.EmergencyAlerts.AnyAsync(a => a.AnomalyId == cloudAnomaly.Id)).Should().BeFalse();
     }
 
     [Fact]
@@ -275,6 +274,7 @@ public class AiInspectionPipelineTests
             fileStorage.Object,
             Mock.Of<IEventPublisher>(),
             currentUser.Object,
+            AccessPolicyStub.AllowAll(),
             new UnitOfWork(context),
             Mock.Of<ILogger<UploadStandaloneAnalysisCommandHandler>>(),
             new GenericRepository<OutboxMessage>(context));
@@ -442,7 +442,7 @@ public class AiInspectionPipelineTests
         }, CancellationToken.None);
 
         firstResult.SavedDetections.Should().Be(2);
-        firstResult.CreatedAlerts.Should().Be(1);
+        firstResult.CreatedAlerts.Should().Be(0); // FR-013: không sinh cảnh báo legacy
 
         var run1Anomalies = await context.DetectedAnomalies.Where(a => a.AnalysisRunId == run1Id).ToListAsync();
         var run1Wf = run1Anomalies.Single(a => a.CategoryId == 4001);
@@ -508,18 +508,14 @@ public class AiInspectionPipelineTests
         reloadedRun1Ci.SupersededById.Should().BeNull();
         reloadedRun1Ci.ValidationStatus.Should().Be(DetectedAnomaly.StatusConfirmed);
 
-        // The existing Open EmergencyAlert is moved to the new WF detection instead of creating a duplicate alert.
-        var alerts = await context.EmergencyAlerts.ToListAsync();
-        alerts.Should().ContainSingle();
-        alerts[0].AnomalyId.Should().Be(run2Wf.Id);
-        alerts[0].Status.Should().Be("Open");
+        // FR-013: không có cảnh báo legacy nào được tạo qua hai lượt phân tích.
+        (await context.EmergencyAlerts.AnyAsync()).Should().BeFalse();
 
         // GET /api/v1/missions/{missionId}/ai-analysis/detections returns only the 2 active detections (SupersededById == null).
         var queryHandler = new GetMissionAiDetectionsQueryHandler(
             new InspectionMediaRepository(context),
             new GenericRepository<Mission>(context),
-            new GenericRepository<MissionAssignment>(context),
-            Mock.Of<ICurrentUserServices>());
+            AccessPolicyStub.AllowAll());
         var mediaDetections = await queryHandler.Handle(new GetMissionAiDetectionsQuery(missionId), CancellationToken.None);
 
         mediaDetections.Should().ContainSingle();

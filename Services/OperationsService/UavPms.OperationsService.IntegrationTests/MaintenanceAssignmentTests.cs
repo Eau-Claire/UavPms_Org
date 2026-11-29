@@ -90,6 +90,8 @@ public class MaintenanceAssignmentTests
             var ticket = await db.MaintenanceTickets.SingleAsync(t => t.Id == ticketId);
             ticket.TechnicianId = technicianId;
             ticket.Status = TicketStatus.InProgress;
+            // FR-014: gửi nghiệm thu cần đủ ảnh trước và sau khi sửa.
+            db.MaintenanceProofs.Add(new MaintenanceProof { TicketId = ticketId, UploadedBy = technicianId, ProofType = MaintenanceProof.ProofTypeBefore, FileUrl = "uav-media/before.jpg", TechnicianNotes = "" });
             db.MaintenanceProofs.Add(new MaintenanceProof { TicketId = ticketId, UploadedBy = technicianId, FileUrl = "uav-media/proof.jpg", TechnicianNotes = "" });
             await db.SaveChangesAsync();
         }
@@ -114,8 +116,12 @@ public class MaintenanceAssignmentTests
             var manager = new MaintenanceTicketService(db, Current(managerId, UserRoles.Manager));
             (await manager.UpdateTicketStatusAsync(ticketId, "Closed")).Status.Should().Be("Closed");
 
-            var lateMaterial = () => manager.LogMaterialAsync(ticketId, new LogMaterialRequest { ComponentName = "Insulator", Unit = "pcs", QuantityUsed = 1 });
+            // Vật tư do Technician được giao ghi (spec §4); phiếu đã đóng thì bị khóa.
+            var technician = new MaintenanceTicketService(db, Current(technicianId, UserRoles.Technician));
+            var lateMaterial = () => technician.LogMaterialAsync(ticketId, new LogMaterialRequest { ComponentName = "Insulator", Unit = "pcs", QuantityUsed = 1 });
             await lateMaterial.Should().ThrowAsync<BusinessRuleException>().WithMessage("TICKET_CLOSED*");
+            var managerMaterial = () => manager.LogMaterialAsync(ticketId, new LogMaterialRequest { ComponentName = "Insulator", Unit = "pcs", QuantityUsed = 1 });
+            await managerMaterial.Should().ThrowAsync<ForbiddenException>();
 
             var list = await manager.GetTicketsAsync(0, 50, "Closed", null);
             var row = list.Items.Single(t => t.Id == ticketId);
@@ -146,6 +152,8 @@ public class MaintenanceAssignmentTests
         var mission = new Mission { Id = Guid.NewGuid(), MissionCode = $"M-{tag}", Title = "Mission", ManagerId = managerId, Status = MissionStatus.InProgress, RegionId = region.Id };
         var category = new DefectCategory { CategoryCode = $"C-{tag}", CategoryName = "Insulator crack", Description = "", SeverityWeight = 1 };
         db.AddRange(region, tower, mission, category);
+        // Manager thao tác phiếu vì có vùng của phiếu, không phải vì đứng tên phụ trách (FR-001).
+        db.UserGeographicScopes.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
         await db.SaveChangesAsync();
 
         var media = new InspectionMedia { Id = Guid.NewGuid(), MissionId = mission.Id, TowerId = tower.Id, MediaType = "Image", ValidationStatus = "PendingReview", FileUrl = "uav-media/it.jpg", CapturedAt = DateTime.UtcNow };

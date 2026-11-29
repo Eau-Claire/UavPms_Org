@@ -79,6 +79,12 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             throw new NotFoundException("Anomaly not found");
         }
 
+        // Manager chỉ tạo phiếu cho defect trong vùng của mình (SystemAdmin mọi vùng).
+        if (!await RegionScope.IsGrantedAsync(_db, _currentUser, await AnomalyRegionIdAsync(anomaly.Id, ct), ct))
+        {
+            throw new ForbiddenException("TICKET_REGION_SCOPE_REQUIRED");
+        }
+
         // 7. Generate TicketCode
         var today = DateTime.UtcNow.Date;
         var countToday = await _db.MaintenanceTickets.CountAsync(t => t.CreatedAt >= today, ct);
@@ -122,17 +128,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             CreatedAt = now
         });
 
-        _db.Notifications.Add(new Notification
-        {
-            UserId = tech.Id,
-            Title = "Phiếu bảo trì mới",
-            Body = $"Bạn được giao phiếu bảo trì {ticket.TicketCode}.",
-            Type = "MAINTENANCE_ASSIGNED",
-            ReferenceType = "MaintenanceTicket",
-            ReferenceId = ticket.Id,
-        });
-
-        QueueMaintenanceTicketAssignedEvent(ticket, tech.Id, anomaly.TowerId, now);
+        MaintenanceTicketNotifications.NotifyTechnicianAssigned(_db, ticket, tech.Id, anomaly.TowerId, now);
 
         await _db.SaveChangesAsync(ct);
 
@@ -149,6 +145,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 .ThenInclude(a => a!.Tower)
             .FirstOrDefaultAsync(t => t.Id == ticketId && !t.IsDeleted, ct)
             ?? throw new NotFoundException("Maintenance ticket not found");
+
+        await EnsureManagerTicketScopeAsync(ticket, ct);
 
         if (ticket.Status is not (TicketStatus.Open or TicketStatus.Assigned))
         {
@@ -167,7 +165,13 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         ticket.TechnicianId = tech.Id;
         ticket.Technician = tech;
         ticket.Status = TicketStatus.Assigned;
-        ticket.DueDate = request.DueDate ?? ticket.DueDate;
+        if (request.DueDate.HasValue && request.DueDate != ticket.DueDate)
+        {
+            // Hạn mới thì các mốc nhắc / quá hạn tính lại từ đầu (spec §5.6).
+            ticket.DueDate = request.DueDate;
+            ticket.DueReminderNotifiedAt = null;
+            ticket.OverdueNotifiedAt = null;
+        }
         ticket.AssignedAt = now;
         ticket.UpdatedAt = now;
 
@@ -185,44 +189,10 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             CreatedAt = now
         });
 
-        _db.Notifications.Add(new Notification
-        {
-            UserId = tech.Id,
-            Title = "Phiếu bảo trì mới",
-            Body = $"Bạn được giao phiếu bảo trì {ticket.TicketCode}.",
-            Type = "MAINTENANCE_ASSIGNED",
-            ReferenceType = "MaintenanceTicket",
-            ReferenceId = ticket.Id,
-        });
-
-        QueueMaintenanceTicketAssignedEvent(ticket, tech.Id, ticket.Anomaly?.TowerId, now);
+        MaintenanceTicketNotifications.NotifyTechnicianAssigned(_db, ticket, tech.Id, ticket.Anomaly?.TowerId, now);
 
         await _db.SaveChangesAsync(ct);
         return MapToDto(ticket);
-    }
-
-    private void QueueMaintenanceTicketAssignedEvent(MaintenanceTicket ticket, Guid technicianId, Guid? towerId, DateTime assignedAt)
-    {
-        var ticketAssignedEvent = new MaintenanceTicketAssignedEvent
-        {
-            EventId = Guid.NewGuid(),
-            TicketId = ticket.Id,
-            TicketCode = ticket.TicketCode,
-            Title = $"Phiếu bảo trì {ticket.TicketCode}",
-            TowerId = towerId ?? Guid.Empty,
-            AssignedToUserId = technicianId,
-            Priority = ticket.Priority.ToString(),
-            AnomalyDescription = ticket.Description,
-            AssignedAt = assignedAt
-        };
-
-        _db.OutboxMessages.Add(new OutboxMessage
-        {
-            Id = ticketAssignedEvent.EventId,
-            MessageType = nameof(MaintenanceTicketAssignedEvent),
-            Payload = JsonSerializer.Serialize(ticketAssignedEvent),
-            OccurredAt = assignedAt
-        });
     }
 
     /// <summary>Kỹ thuật viên đang hoạt động kèm số phiếu chưa đóng, để chọn khi giao phiếu.</summary>
@@ -264,7 +234,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         return tech;
     }
 
-    public async Task<MaintenanceTicketDto> UpdateTicketStatusAsync(Guid ticketId, string newStatus, CancellationToken ct = default)
+    public async Task<MaintenanceTicketDto> UpdateTicketStatusAsync(Guid ticketId, string newStatus, string? reason = null, CancellationToken ct = default)
     {
         var ticket = await _db.MaintenanceTickets
             .Include(t => t.MaintenanceProofs)
@@ -277,7 +247,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         }
 
         // IDOR Guard
-        EnsureTechnicianOrAdminAccess(ticket);
+        await EnsureTicketAccessAsync(ticket, ct);
 
         // Terminal State Guard (Closed / Cancelled)
         if (ticket.Status is TicketStatus.Closed or TicketStatus.Cancelled)
@@ -294,6 +264,11 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 {
                     throw new ForbiddenException("TICKET_REJECT_REQUIRES_MANAGER: Only a Manager or SystemAdmin can reject repair proofs for rework.");
                 }
+                // FR-014: trả về làm lại phải có lý do để Technician biết cần sửa gì.
+                if (string.IsNullOrWhiteSpace(reason))
+                {
+                    throw new BusinessRuleException("REWORK_REASON_REQUIRED", "A reason is required to return the ticket for rework.");
+                }
                 ticket.Status = TicketStatus.InProgress;
                 if (ticket.TechnicianId.HasValue)
                 {
@@ -301,7 +276,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                     {
                         UserId = ticket.TechnicianId.Value,
                         Title = "Yêu cầu sửa chữa lại",
-                        Body = $"Minh chứng cho phiếu bảo trì {ticket.TicketCode} bị từ chối. Vui lòng thực hiện và tải lại minh chứng.",
+                        Body = $"Minh chứng cho phiếu bảo trì {ticket.TicketCode} bị từ chối: {reason.Trim()}. Vui lòng thực hiện và tải lại minh chứng.",
                         Type = "MAINTENANCE_REWORK_REQUIRED",
                         ReferenceType = "MaintenanceTicket",
                         ReferenceId = ticket.Id,
@@ -316,6 +291,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 }
                 ticket.Status = TicketStatus.InProgress;
                 ticket.StartedAt = DateTime.UtcNow;
+                NotifyTicketParty(ticket.ManagerId, ticket, "MAINTENANCE_STARTED", "Phiếu bảo trì đang thực hiện",
+                    $"Kỹ thuật viên đã bắt đầu xử lý phiếu {ticket.TicketCode}.");
             }
             else
             {
@@ -328,12 +305,19 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             {
                 throw new BusinessRuleException($"Cannot transition ticket directly from {ticket.Status} to PendingVerification");
             }
-            var hasProof = await _db.MaintenanceProofs.AnyAsync(p => p.TicketId == ticketId && !p.IsDeleted, ct);
-            if (!hasProof)
+            // FR-014: gửi nghiệm thu cần đủ ảnh trước và sau khi sửa.
+            var proofTypes = await _db.MaintenanceProofs
+                .Where(p => p.TicketId == ticketId && !p.IsDeleted)
+                .Select(p => p.ProofType)
+                .Distinct()
+                .ToListAsync(ct);
+            if (!proofTypes.Contains(MaintenanceProof.ProofTypeBefore) || !proofTypes.Contains(MaintenanceProof.ProofTypeAfter))
             {
-                throw new BusinessRuleException("Cannot submit ticket for verification without repair proof photo");
+                throw new BusinessRuleException("REPAIR_PROOF_BEFORE_AFTER_REQUIRED", "Both before-repair and after-repair photos are required before verification.");
             }
             ticket.Status = TicketStatus.PendingVerification;
+            NotifyTicketParty(ticket.ManagerId, ticket, "MAINTENANCE_PENDING_VERIFICATION", "Phiếu bảo trì chờ nghiệm thu",
+                $"Phiếu {ticket.TicketCode} đã có minh chứng trước/sau, chờ bạn nghiệm thu.");
         }
         else if (string.Equals(newStatus, "Closed", StringComparison.OrdinalIgnoreCase))
         {
@@ -394,7 +378,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         return MapToDto(ticket);
     }
 
-    public async Task<MaintenanceProofDto> UploadProofAsync(Guid ticketId, IFormFile file, string? technicianNotes, CancellationToken ct = default)
+    public async Task<MaintenanceProofDto> UploadProofAsync(Guid ticketId, IFormFile file, string? technicianNotes, string? proofType = null, CancellationToken ct = default)
     {
         var ticket = await _db.MaintenanceTickets.FirstOrDefaultAsync(t => t.Id == ticketId && !t.IsDeleted, ct);
         if (ticket == null)
@@ -402,7 +386,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             throw new NotFoundException("Maintenance ticket not found");
         }
 
-        EnsureTechnicianOrAdminAccess(ticket);
+        EnsureAssignedTechnicianOrAdmin(ticket);
         EnsureTicketEditable(ticket);
 
         if (file == null || file.Length == 0 || file.Length > 50 * 1024 * 1024)
@@ -444,7 +428,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             Id = Guid.NewGuid(),
             TicketId = ticket.Id,
             UploadedBy = _currentUser.UserId != Guid.Empty ? _currentUser.UserId : ticket.TechnicianId ?? ticket.ManagerId,
-            ProofType = "After",
+            ProofType = NormalizeProofType(proofType),
             FileUrl = fileUrl,
             TechnicianNotes = technicianNotes ?? "",
             UploadedAt = DateTime.UtcNow,
@@ -461,7 +445,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             TicketId = proof.TicketId,
             UploadedBy = proof.UploadedBy,
             FileUrl = proof.FileUrl,
-            AfterRepairImageUrl = proof.ProofType == "After" ? proof.FileUrl : string.Empty,
+            AfterRepairImageUrl = proof.ProofType == MaintenanceProof.ProofTypeAfter ? proof.FileUrl : string.Empty,
             TechnicianNotes = proof.TechnicianNotes,
             UploadedAt = proof.UploadedAt
         };
@@ -475,7 +459,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             throw new NotFoundException("Maintenance ticket not found");
         }
 
-        EnsureTechnicianOrAdminAccess(ticket);
+        EnsureAssignedTechnicianOrAdmin(ticket);
         EnsureTicketEditable(ticket);
 
         if (string.IsNullOrWhiteSpace(request.ComponentName) || string.IsNullOrWhiteSpace(request.Unit))
@@ -532,6 +516,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             throw new NotFoundException("Maintenance ticket not found");
         }
 
+        await EnsureManagerTicketScopeAsync(ticket, ct);
+
         if (ticket.Status != TicketStatus.PendingVerification)
         {
             throw new BusinessRuleException("TICKET_NOT_PENDING_VERIFICATION", $"Cannot close ticket from status '{ticket.Status}'. Must be in PendingVerification.");
@@ -545,6 +531,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
 
         var oldStatus = ticket.Status.ToString();
         ticket.Status = TicketStatus.Closed;
+        NotifyTicketParty(ticket.TechnicianId, ticket, "MAINTENANCE_CLOSED", "Phiếu bảo trì đã đóng",
+            $"Phiếu {ticket.TicketCode} đã được nghiệm thu và đóng.");
         ticket.ResolvedAt = DateTime.UtcNow;
         ticket.UpdatedAt = DateTime.UtcNow;
 
@@ -638,6 +626,19 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             .AsSplitQuery()
             .Where(t => !t.IsDeleted);
 
+        // Spec §4 v2.1: SystemAdmin thấy mọi phiếu; Technician thấy phiếu được giao; Manager thấy phiếu trong vùng
+        // (vùng theo cột điện của defect, defect chưa gắn cột thì theo vùng nhiệm vụ). Manager phụ trách không được ngoại lệ.
+        if (!RegionScope.IsSystemAdmin(_currentUser))
+        {
+            var uid = _currentUser.UserId;
+            var isManager = RegionScope.HasRole(_currentUser, UserRoles.Manager);
+            var regionIds = RegionScope.RegionIds(_db, uid);
+            query = query.Where(t => t.TechnicianId == uid || (isManager && (
+                (t.Anomaly!.TowerId != null && regionIds.Contains(t.Anomaly.Tower!.RegionId)) ||
+                (t.Anomaly!.TowerId == null && t.Anomaly.Media!.Mission!.RegionId != null
+                    && regionIds.Contains(t.Anomaly.Media.Mission.RegionId.Value)))));
+        }
+
         if (!string.IsNullOrWhiteSpace(status))
         {
             if (Enum.TryParse<TicketStatus>(status, true, out var s))
@@ -687,6 +688,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         {
             throw new NotFoundException("Maintenance ticket not found");
         }
+
+        await EnsureTicketAccessAsync(ticket, ct);
 
         var dto = MapToDto(ticket);
         if (ticket.Anomaly?.Tower != null)
@@ -739,17 +742,48 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         }
     }
 
-    private void EnsureTechnicianOrAdminAccess(MaintenanceTicket ticket)
+    /// <summary>Minh chứng và vật tư: chỉ Technician được giao phiếu (và SystemAdmin) ghi (spec §4).</summary>
+    private void EnsureAssignedTechnicianOrAdmin(MaintenanceTicket ticket)
     {
-        if (IsManagerOrAdmin())
-        {
+        if (RegionScope.IsSystemAdmin(_currentUser) || ticket.TechnicianId == _currentUser.UserId)
             return;
-        }
+        throw new ForbiddenException("Technician is not assigned to this ticket");
+    }
 
-        if (ticket.TechnicianId != _currentUser.UserId)
-        {
-            throw new ForbiddenException("Technician is not assigned to this ticket");
-        }
+    /// <summary>Vùng của phiếu: theo cột điện của defect; defect chưa gắn cột thì theo vùng của nhiệm vụ.</summary>
+    private Task<Guid?> AnomalyRegionIdAsync(Guid anomalyId, CancellationToken ct) =>
+        _db.DetectedAnomalies
+            .Where(a => a.Id == anomalyId)
+            .Select(a => a.Tower != null ? (Guid?)a.Tower.RegionId : a.Media!.Mission!.RegionId)
+            .FirstOrDefaultAsync(ct);
+
+    /// <summary>Manager chỉ thao tác phiếu trong vùng của mình, kể cả phiếu mình phụ trách (spec §4 v2.1).</summary>
+    private async Task<bool> IsManagerOfTicketAsync(MaintenanceTicket ticket, CancellationToken ct)
+    {
+        if (!RegionScope.HasRole(_currentUser, UserRoles.Manager))
+            return false;
+        return await RegionScope.IsGrantedAsync(_db, _currentUser, await AnomalyRegionIdAsync(ticket.AnomalyId, ct), ct);
+    }
+
+    /// <summary>Giao / đóng phiếu: SystemAdmin hoặc Manager của vùng.</summary>
+    private async Task EnsureManagerTicketScopeAsync(MaintenanceTicket ticket, CancellationToken ct)
+    {
+        if (RegionScope.IsSystemAdmin(_currentUser) || await IsManagerOfTicketAsync(ticket, ct))
+            return;
+        throw new ForbiddenException("TICKET_REGION_SCOPE_REQUIRED");
+    }
+
+    /// <summary>
+    /// Xem / xử lý phiếu: SystemAdmin, Technician được giao phiếu, hoặc Manager của vùng.
+    /// Quyền theo trạng thái (trả lại, đóng, hủy) vẫn kiểm tra riêng trong UpdateTicketStatusAsync.
+    /// </summary>
+    private async Task EnsureTicketAccessAsync(MaintenanceTicket ticket, CancellationToken ct)
+    {
+        if (RegionScope.IsSystemAdmin(_currentUser) || ticket.TechnicianId == _currentUser.UserId)
+            return;
+        if (await IsManagerOfTicketAsync(ticket, ct))
+            return;
+        throw new ForbiddenException("Technician is not assigned to this ticket");
     }
 
     private static MaintenanceTicketDto MapToDto(MaintenanceTicket t)
@@ -780,7 +814,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 UploadedBy = p.UploadedBy,
                 ProofType = p.ProofType,
                 FileUrl = p.FileUrl,
-                AfterRepairImageUrl = p.ProofType == "After" ? p.FileUrl : string.Empty,
+                AfterRepairImageUrl = p.ProofType == MaintenanceProof.ProofTypeAfter ? p.FileUrl : string.Empty,
                 TechnicianNotes = p.TechnicianNotes,
                 UploadedAt = p.UploadedAt
             }).ToList() ?? new(),
@@ -797,5 +831,37 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 LoggedAt = m.LoggedAt
             }).ToList() ?? new()
         };
+    }
+
+    /// <summary>
+    /// Thông báo 2 chiều Technician ↔ Manager của phiếu (spec Luồng 5 mục 3): một bản ghi DB cho đúng một người nhận.
+    /// Bỏ qua khi không có người nhận hoặc người nhận chính là người vừa thao tác (tự thao tác thì không cần tự báo).
+    /// </summary>
+    private void NotifyTicketParty(Guid? recipientId, MaintenanceTicket ticket, string type, string title, string body)
+    {
+        if (recipientId is not Guid userId || userId == Guid.Empty || userId == _currentUser.UserId)
+            return;
+
+        _db.Notifications.Add(new Notification
+        {
+            UserId = userId,
+            Title = title,
+            Body = body,
+            Type = type,
+            ReferenceType = NotificationTypes.MaintenanceTicketReference,
+            ReferenceId = ticket.Id,
+        });
+    }
+
+    /// <summary>Loại minh chứng hợp lệ: Before / After (không gửi thì After để tương thích client cũ).</summary>
+    private static string NormalizeProofType(string? proofType)
+    {
+        if (string.IsNullOrWhiteSpace(proofType))
+            return MaintenanceProof.ProofTypeAfter;
+        if (string.Equals(proofType.Trim(), MaintenanceProof.ProofTypeBefore, StringComparison.OrdinalIgnoreCase))
+            return MaintenanceProof.ProofTypeBefore;
+        if (string.Equals(proofType.Trim(), MaintenanceProof.ProofTypeAfter, StringComparison.OrdinalIgnoreCase))
+            return MaintenanceProof.ProofTypeAfter;
+        throw new BusinessRuleException("INVALID_PROOF_TYPE", "proofType must be Before or After.");
     }
 }

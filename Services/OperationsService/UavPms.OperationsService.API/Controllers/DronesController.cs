@@ -99,7 +99,8 @@ public class DronesController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = UserRoles.AdminManagerTechnician)]
+    // BD-06: dữ liệu gốc UAV chỉ SystemAdmin và Manager của vùng; Technician làm BIST/FC.
+    [Authorize(Roles = UserRoles.AdminAndManager)]
     public async Task<ActionResult<UavDetailsDto>> CreateDrone(
         [FromBody] CreateUavRequest request,
         CancellationToken ct)
@@ -109,7 +110,7 @@ public class DronesController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = UserRoles.AdminManagerTechnician)]
+    [Authorize(Roles = UserRoles.AdminAndManager)]
     public async Task<ActionResult<UavDetailsDto>> UpdateDrone(
         Guid id,
         [FromBody] UpdateUavRequest request,
@@ -120,7 +121,7 @@ public class DronesController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = $"{UserRoles.Manager},{UserRoles.SystemAdmin}")]
+    [Authorize(Roles = UserRoles.AdminAndManager)]
     public async Task<IActionResult> DeleteDrone(Guid id, CancellationToken ct)
     {
         await _uavManagementService.DeleteDroneAsync(id, ct);

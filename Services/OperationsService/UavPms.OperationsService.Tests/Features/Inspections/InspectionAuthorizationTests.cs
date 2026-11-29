@@ -38,7 +38,7 @@ public class InspectionAuthorizationTests
     {
         // Arrange
         var missionId = Guid.NewGuid();
-        _missionRepoMock.Setup(m => m.UserCanAccessAsync(missionId, _userId, false, It.IsAny<CancellationToken>()))
+        _missionRepoMock.Setup(m => m.CurrentUserCanViewAsync(missionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var handler = new GetInspectionsByMissionQueryHandler(
@@ -59,7 +59,7 @@ public class InspectionAuthorizationTests
     {
         // Arrange
         var missionId = Guid.NewGuid();
-        _missionRepoMock.Setup(m => m.UserCanAccessAsync(missionId, _userId, false, It.IsAny<CancellationToken>()))
+        _missionRepoMock.Setup(m => m.CurrentUserCanViewAsync(missionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         _mediaRepoMock.Setup(m => m.GetByMissionIdWithDetailsAsync(missionId))
@@ -107,7 +107,7 @@ public class InspectionAuthorizationTests
                 FileUrl = "/images/secure.jpg"
             });
 
-        _missionRepoMock.Setup(m => m.UserCanAccessAsync(missionId, _userId, false, It.IsAny<CancellationToken>()))
+        _missionRepoMock.Setup(m => m.CurrentUserCanViewAsync(missionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var handler = new GetInspectionReportByIdQueryHandler(
@@ -141,7 +141,7 @@ public class InspectionAuthorizationTests
                 FileUrl = "/images/allowed.jpg"
             });
 
-        _missionRepoMock.Setup(m => m.UserCanAccessAsync(missionId, _userId, false, It.IsAny<CancellationToken>()))
+        _missionRepoMock.Setup(m => m.CurrentUserCanViewAsync(missionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var handler = new GetInspectionReportByIdQueryHandler(

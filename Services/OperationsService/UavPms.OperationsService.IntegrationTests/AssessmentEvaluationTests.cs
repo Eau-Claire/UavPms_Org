@@ -450,7 +450,7 @@ public class AssessmentEvaluationTests
     }
 
     [Fact]
-    public async Task WriteActions_RequireCurrentRegionScope_ReadsStayOpenToFieldStaff()
+    public async Task WriteActions_RequireCurrentRegionScope_FieldStaffReadOnlyInRegion()
     {
         if (!_pg.Available) return;
 
@@ -473,9 +473,12 @@ public class AssessmentEvaluationTests
             var cancel = () => service.CancelAsync(assessmentId, null, CancellationToken.None);
             await cancel.Should().ThrowAsync<ForbiddenException>().WithMessage("REGION_MANAGEMENT_SCOPE_REQUIRED");
 
-            (await service.GetAsync(assessmentId, CancellationToken.None)).Id.Should().Be(assessmentId);
+            // BD-07 thay kỳ vọng cũ: người tạo đã mất vùng cũng không còn đọc được.
+            var read = () => service.GetAsync(assessmentId, CancellationToken.None);
+            await read.Should().ThrowAsync<ForbiddenException>().WithMessage("ASSESSMENT_ACCESS_DENIED");
         }
 
+        // BD-07: Technician/Inspector có vùng được ĐỌC Pre-Mission nhưng không được ghi.
         var technician = Current(site.TechnicianId, UserRoles.Technician);
         await using (var db = _pg.CreateContext(technician))
         {

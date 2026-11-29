@@ -1,0 +1,53 @@
+namespace UavPms.Shared.Contracts.Constants;
+
+/// <summary>
+/// Loại thông báo dùng chung giữa service tạo thông báo (Operations, AI) và NotificationService (kênh email).
+/// </summary>
+public static class NotificationTypes
+{
+    public const string MissionReference = "Mission";
+    public const string MaintenanceTicketReference = "MaintenanceTicket";
+    public const string DetectedAnomalyReference = "DetectedAnomaly";
+
+    /// <summary>Technician được giao phiếu bảo trì.</summary>
+    public const string MaintenanceAssigned = "MAINTENANCE_ASSIGNED";
+
+    /// <summary>Manager của nhiệm vụ được báo phiếu bảo trì vừa tự sinh khi duyệt defect.</summary>
+    public const string MaintenanceTicketCreated = "MAINTENANCE_TICKET_CREATED";
+
+    // Mốc quá hạn tự động (spec §5.6). Ba loại này gửi kèm email; nhắc trước hạn chỉ gửi email khi phiếu Emergency.
+    /// <summary>Quá giờ bắt đầu + ngưỡng mà Inspector chưa check-in (Inspector chưa check-in + Manager).</summary>
+    public const string MissionCheckInOverdue = "MISSION_CHECKIN_OVERDUE";
+
+    /// <summary>Defect khẩn chờ duyệt quá ngưỡng (Analyst được giao của nhiệm vụ).</summary>
+    public const string EmergencyDefectReviewOverdue = "EMERGENCY_DEFECT_REVIEW_OVERDUE";
+
+    /// <summary>Phiếu bảo trì sắp đến hạn (Technician được gán + Manager).</summary>
+    public const string MaintenanceDueSoon = "MAINTENANCE_DUE_SOON";
+
+    /// <summary>Phiếu bảo trì đã quá hạn (Technician được gán + Manager).</summary>
+    public const string MaintenanceOverdue = "MAINTENANCE_OVERDUE";
+
+    private static readonly string[] OverdueEmailTypes =
+    {
+        MissionCheckInOverdue,
+        EmergencyDefectReviewOverdue,
+        MaintenanceOverdue
+    };
+
+    /// <summary>
+    /// Hậu tố của loại thông báo khẩn. Spec Luồng 5 mục 3 / §5.6: email chỉ gửi cho việc khẩn hoặc quá hạn,
+    /// mọi loại khác chỉ đi SignalR + DB.
+    /// </summary>
+    public const string EmergencySuffix = "_EMERGENCY";
+
+    public static string WithUrgency(string type, bool isEmergency) => isEmergency ? type + EmergencySuffix : type;
+
+    public static bool SendsEmail(string? type)
+    {
+        if (type == null)
+            return false;
+        return type.EndsWith(EmergencySuffix, System.StringComparison.Ordinal)
+            || System.Array.IndexOf(OverdueEmailTypes, type) >= 0;
+    }
+}

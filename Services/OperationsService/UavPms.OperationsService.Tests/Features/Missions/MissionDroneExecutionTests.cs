@@ -102,6 +102,8 @@ public class MissionDroneExecutionTests
             RegionId = _regionId,
             ManagerId = _managerId,
             Assignments = { new MissionAssignment { UserId = _userId, AssignmentRole = "INSPECTOR", ResponseStatus = MissionAssignmentResponse.Accepted } },
+            // FR-008: Inspector bấm bay phải đã check-in (nhiệm vụ Ready).
+            CheckIns = { new MissionCheckIn { UserId = _userId, Status = MissionCheckInStatus.CheckedIn, CheckedInAt = DateTime.UtcNow } },
             UavId = _droneId,
             Status = MissionStatus.Ready
         };
@@ -241,7 +243,7 @@ public class MissionDroneExecutionTests
 
         // Assert
         await act.Should().ThrowAsync<ForbiddenException>()
-            .WithMessage("USER_NOT_ASSIGNED_TO_MISSION");
+            .WithMessage("MISSION_ACCESS_DENIED"); // FR-001: Inspector không được giao thì không thấy nhiệm vụ, kể cả cùng vùng
     }
 
     [Fact]
@@ -276,6 +278,6 @@ public class MissionDroneExecutionTests
 
         // Assert
         await act.Should().ThrowAsync<ForbiddenException>()
-            .WithMessage("USER_NOT_ASSIGNED_TO_MISSION");
+            .WithMessage("MISSION_ACCESS_DENIED"); // FR-001: Inspector không được giao thì không thấy nhiệm vụ, kể cả cùng vùng
     }
 }

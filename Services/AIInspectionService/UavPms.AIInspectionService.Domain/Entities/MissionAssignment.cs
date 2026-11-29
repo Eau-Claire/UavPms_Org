@@ -11,6 +11,8 @@ public class MissionAssignment : BaseEntity
 {
     public const string ActiveStatus = "Active";
     public const string InspectorRole = "INSPECTOR";
+    public const string AnalystRole = "ANALYST";
+    public const string TechnicianRole = "TECHNICIAN";
 
     public Guid MissionId { get; set; }
     public Guid UserId { get; set; }
@@ -20,6 +22,9 @@ public class MissionAssignment : BaseEntity
 
     /// <summary>Active/Unavailable/Revoked</summary>
     public string Status { get; set; } = ActiveStatus;
+
+    /// <summary>Thời điểm phân công; thứ tự bất biến để chọn Technician nhận phiếu bảo trì (FR-013).</summary>
+    public DateTime AssignedAt { get; set; }
 
     public virtual Mission? Mission { get; set; }
     public virtual User? User { get; set; }

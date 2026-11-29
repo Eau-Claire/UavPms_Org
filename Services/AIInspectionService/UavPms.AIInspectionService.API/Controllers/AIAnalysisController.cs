@@ -32,7 +32,8 @@ public class AIAnalysisController : ControllerBase
     /// Lấy kết quả phân tích AI theo ID.
     /// </summary>
     [HttpGet("{id:guid}")]
-    [Authorize(Roles = UserRoles.AdminManagerInspectorAnalyst)]
+    // Cùng luật xem defect (FR-001): mọi role; handler kiểm tra vùng + assignment qua MissionAccessPolicy.
+    [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(new GetAIAnalysisByIdQuery(id), cancellationToken);
@@ -43,7 +44,8 @@ public class AIAnalysisController : ControllerBase
     /// List mission media that have AI detections, including bounding boxes for FE overlays.
     /// </summary>
     [HttpGet("/api/v{version:apiVersion}/missions/{missionId:guid}/ai-analysis/detections")]
-    [Authorize(Roles = UserRoles.AdminManagerInspectorAnalyst)]
+    // Mọi thành viên nhiệm vụ xem defect (spec §4); handler kiểm tra phân công.
+    [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
     public async Task<IActionResult> GetMissionAiDetections(Guid missionId, CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(new GetMissionAiDetectionsQuery(missionId), cancellationToken);
@@ -55,7 +57,8 @@ public class AIAnalysisController : ControllerBase
     /// Accept or reject one AI detection and optionally save analyst notes for that bounding box.
     /// </summary>
     [HttpPut("/api/v{version:apiVersion}/missions/{missionId:guid}/ai-analysis/detections/{detectionId:guid}/review")]
-    [Authorize(Roles = UserRoles.Analyst)]
+    // Duyệt defect: Analyst và SystemAdmin (spec §4).
+    [Authorize(Roles = UserRoles.AdminAnalyst)]
     public async Task<IActionResult> ReviewMissionAiDetection(
         Guid missionId,
         Guid detectionId,
@@ -80,7 +83,7 @@ public class AIAnalysisController : ControllerBase
     /// Phân tích AI sử dụng file InspectionMedia đã tồn tại trong mission.
     /// </summary>
     [HttpPost("/api/v{version:apiVersion}/missions/{missionId:guid}/ai-analysis/from-media/{mediaId:guid}")]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
+    [Authorize(Roles = UserRoles.AdminAnalyst)]
     public async Task<IActionResult> AnalyzeExistingMedia(
         Guid missionId,
         Guid mediaId,
@@ -107,7 +110,8 @@ public class AIAnalysisController : ControllerBase
     /// Tải lên ảnh/video trực tiếp lên MinIO và đưa vào hàng đợi phân tích AI (AI Studio Standalone Upload).
     /// </summary>
     [HttpPost("upload")]
-    [Authorize(Roles = UserRoles.AdminManagerInspectorAnalyst)]
+    // Manager không upload (spec §4); handler kiểm tra phân công / standalone qua IMissionAccessPolicy.
+    [Authorize(Roles = UserRoles.AdminInspectorAnalyst)]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> UploadStandaloneAnalysis(
         List<IFormFile>? files,

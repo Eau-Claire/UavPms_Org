@@ -19,6 +19,10 @@ public class MaintenanceTicket : BaseEntity
     public DateTime? AssignedAt { get; set; }
     public DateTime? StartedAt { get; set; }
     public DateTime? ResolvedAt { get; set; }
+    /// <summary>NULL = chưa nhắc sắp đến hạn; đặt lại khi đổi hạn (spec §5.6)</summary>
+    public DateTime? DueReminderNotifiedAt { get; set; }
+    /// <summary>NULL = chưa báo quá hạn; đặt lại khi đổi hạn (spec §5.6)</summary>
+    public DateTime? OverdueNotifiedAt { get; set; }
 
     public virtual DetectedAnomaly? Anomaly { get; set; }
     public virtual User? Manager { get; set; }

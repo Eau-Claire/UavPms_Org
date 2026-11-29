@@ -304,6 +304,9 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("EmergencyReviewNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("FrameIndex")
                         .HasColumnType("integer");
 
@@ -1056,11 +1059,17 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Property<DateTime?>("DueDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DueReminderNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
                     b.Property<Guid>("ManagerId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("OverdueNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Priority")
                         .IsRequired()
@@ -1181,6 +1190,9 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
 
                     b.Property<Geometry>("Boundary")
                         .HasColumnType("geometry(Geometry,4326)");
+
+                    b.Property<DateTime?>("CheckInOverdueNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("ConfirmationDeadline")
                         .HasColumnType("timestamp with time zone");

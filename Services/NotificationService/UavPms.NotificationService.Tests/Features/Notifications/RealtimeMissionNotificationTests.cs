@@ -80,6 +80,27 @@ public class RealtimeMissionNotificationTests
 
     [Fact]
     [Trait("Gate5", "P0-3")]
+    public async Task HttpFallback_MissionEvent_ShouldEmitSingleEventLikeRabbitMqConsumer()
+    {
+        // Arrange: người nhận vừa ở nhóm nhiệm vụ vừa ở nhóm cá nhân (cùng một connection).
+        var missionId = Guid.NewGuid().ToString();
+        var managerId = Guid.NewGuid().ToString();
+        var evt = new MissionLifecycleEventDto { MissionId = missionId, Type = "CHECKED_IN", ManagerId = managerId };
+        var controller = new UavPms.NotificationService.API.Controllers.RealtimeMissionBroadcastController(_service);
+
+        // Act
+        var result = await controller.BroadcastMissionEvent(evt);
+
+        // Assert: spec Luồng 5 mục 4 — đường dự phòng HTTP cũng chỉ phát đúng 1 sự kiện, không thêm NotificationReceived.
+        result.Should().BeOfType<Microsoft.AspNetCore.Mvc.OkObjectResult>();
+        _clientProxyMock.Verify(p => p.SendCoreAsync(
+            "MissionLifecycleEvent", It.IsAny<object[]>(), It.IsAny<CancellationToken>()), Times.Once);
+        _clientProxyMock.Verify(p => p.SendCoreAsync(
+            It.IsAny<string>(), It.IsAny<object[]>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    [Trait("Gate5", "P0-3")]
     public void NotificationHub_ShouldNotExposeClientCallableSendMethods()
     {
         var methods = typeof(NotificationHub).GetMethods(System.Reflection.BindingFlags.Public |
@@ -364,11 +385,20 @@ public class RealtimeMissionNotificationTests
             AssignmentRole = "INSPECTOR",
             Status = "Active"
         });
+        db.MissionAssignments.Add(new MissionAssignment
+        {
+            Id = Guid.NewGuid(),
+            MissionId = missionId,
+            UserId = Guid.NewGuid(),
+            AssignmentRole = "ANALYST",
+            Status = "Active",
+            ResponseStatus = "Accepted"
+        });
         await db.SaveChangesAsync();
 
         var serviceProviderMock = new Mock<IServiceProvider>();
         serviceProviderMock.Setup(sp => sp.GetService(typeof(ApplicationDbContext))).Returns(db);
-        serviceProviderMock.Setup(sp => sp.GetService(typeof(IHubContext<NotificationHub>))).Returns(_hubContextMock.Object);
+        serviceProviderMock.Setup(sp => sp.GetService(typeof(IRealtimeNotificationService))).Returns(_service);
 
         var scopeMock = new Mock<IServiceScope>();
         scopeMock.Setup(s => s.ServiceProvider).Returns(serviceProviderMock.Object);
@@ -386,10 +416,10 @@ public class RealtimeMissionNotificationTests
         var updatedMission = await db.Missions.FirstAsync(m => m.Id == missionId);
         updatedMission.OverdueNotifiedAt.Should().NotBeNull();
 
+        // Spec §5.6: Manager + thành viên chưa Accept; thành viên đã Accept không bị nhắc.
         var notifications = await db.Notifications.ToListAsync();
-        notifications.Should().ContainSingle();
-        notifications[0].UserId.Should().Be(managerId);
-        notifications[0].Type.Should().Be("MISSION_CONFIRMATION_OVERDUE");
+        notifications.Select(n => n.UserId).Should().BeEquivalentTo(new[] { managerId, inspectorId });
+        notifications.Should().OnlyContain(n => n.Type == "MISSION_CONFIRMATION_OVERDUE");
 
         var logs = await db.MissionCommunicationLogs.ToListAsync();
         logs.Should().ContainSingle();
@@ -403,5 +433,8 @@ public class RealtimeMissionNotificationTests
                 && ((MissionLifecycleEventDto)args[0]).InspectorId == inspectorId.ToString()
                 && ((MissionLifecycleEventDto)args[0]).Log!.SenderName == "Hệ Thống"),
             It.IsAny<CancellationToken>()), Times.Once);
+        // Spec Luồng 5 mục 4: không phát thêm "MissionConfirmationOverdue" hay sự kiện nào khác cho cùng lần quá hạn.
+        _clientProxyMock.Verify(p => p.SendCoreAsync(
+            It.IsAny<string>(), It.IsAny<object[]>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -93,24 +93,3 @@ public class ReviewEmergencyAlertRequest
     public string? Notes { get; set; }
 }
 
-public class EscalateEmergencyAlertRequest
-{
-    public Guid EscalatedToUserId { get; set; }
-    public string Reason { get; set; } = string.Empty;
-}
-
-public class TriggerEmergencyAlertRequest
-{
-    public Guid? MissionId { get; set; }
-    public Guid? TowerId { get; set; }
-    public Guid? AnomalyId { get; set; }
-    public string? AlertType { get; set; } = "Wildfire / Flashover";
-    public string? Priority { get; set; } = "Critical";
-    public int DeliveryLatencySeconds { get; set; } = 3;
-    public double? Latitude { get; set; }
-    public double? Longitude { get; set; }
-    public string? TowerCode { get; set; }
-    public string? MediaUrl { get; set; }
-    public string? BoundingBox { get; set; }
-    public double? ConfidenceScore { get; set; }
-}

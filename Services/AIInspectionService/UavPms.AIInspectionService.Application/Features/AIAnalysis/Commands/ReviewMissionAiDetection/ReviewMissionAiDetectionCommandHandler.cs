@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
+using UavPms.AIInspectionService.Application.Common.Security;
 using UavPms.AIInspectionService.Application.Features.AIAnalysis.Queries.GetMissionAiDetections;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
@@ -24,41 +25,51 @@ public class ReviewMissionAiDetectionCommandHandler
     private readonly IAnomalyRepository _anomalyRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserServices _currentUser;
+    private readonly IMissionAccessPolicy _accessPolicy;
     private readonly IGenericRepository<OutboxMessage>? _outboxRepository;
     private readonly IEventPublisher? _eventPublisher;
     private readonly IGenericRepository<EmergencyAlert>? _alertRepository;
     private readonly IGenericRepository<MaintenanceTicket>? _ticketRepository;
     private readonly IGenericRepository<Mission>? _missionRepository;
     private readonly ISystemSettingService? _systemSettingService;
+    private readonly IGenericRepository<MissionAssignment>? _assignmentRepository;
+    private readonly IGenericRepository<Notification>? _notificationRepository;
 
     [ActivatorUtilitiesConstructor]
     public ReviewMissionAiDetectionCommandHandler(
         IAnomalyRepository anomalyRepository,
         IUnitOfWork unitOfWork,
         ICurrentUserServices currentUser,
+        IMissionAccessPolicy accessPolicy,
         IGenericRepository<OutboxMessage> outboxRepository,
         IEventPublisher eventPublisher,
         IGenericRepository<EmergencyAlert>? alertRepository = null,
         IGenericRepository<MaintenanceTicket>? ticketRepository = null,
         IGenericRepository<Mission>? missionRepository = null,
-        ISystemSettingService? systemSettingService = null)
+        ISystemSettingService? systemSettingService = null,
+        IGenericRepository<MissionAssignment>? assignmentRepository = null,
+        IGenericRepository<Notification>? notificationRepository = null)
     {
         _anomalyRepository = anomalyRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
+        _accessPolicy = accessPolicy;
         _outboxRepository = outboxRepository;
         _eventPublisher = eventPublisher;
         _alertRepository = alertRepository;
         _ticketRepository = ticketRepository;
         _missionRepository = missionRepository;
         _systemSettingService = systemSettingService;
+        _assignmentRepository = assignmentRepository;
+        _notificationRepository = notificationRepository;
     }
 
     public ReviewMissionAiDetectionCommandHandler(
         IAnomalyRepository anomalyRepository,
         IUnitOfWork unitOfWork,
-        ICurrentUserServices currentUser)
-        : this(anomalyRepository, unitOfWork, currentUser, null!, null!, null, null, null) { }
+        ICurrentUserServices currentUser,
+        IMissionAccessPolicy accessPolicy)
+        : this(anomalyRepository, unitOfWork, currentUser, accessPolicy, null!, null!, null, null, null) { }
 
     public async Task<MissionAiDetectionDto> Handle(
         ReviewMissionAiDetectionCommand request,
@@ -73,6 +84,12 @@ public class ReviewMissionAiDetectionCommandHandler
         if (request.MissionId != Guid.Empty && (anomaly.Media == null || anomaly.Media.MissionId != request.MissionId))
         {
             throw new KeyNotFoundException($"Detected anomaly with ID '{request.DetectionId}' was not found in mission '{request.MissionId}'.");
+        }
+
+        // Duyệt defect: SystemAdmin, Analyst được giao hoặc Analyst của vùng nhiệm vụ (spec §4).
+        if (!await _accessPolicy.CanReviewAsync(anomaly.Media?.Mission))
+        {
+            throw new ForbiddenException("DEFECT_REVIEW_DENIED");
         }
 
         if (anomaly.SupersededById.HasValue)
@@ -95,7 +112,6 @@ public class ReviewMissionAiDetectionCommandHandler
 
         var publishConfirmed = isApproved && anomaly.ValidationStatus != DetectedAnomaly.StatusConfirmed;
         string? createdTaskId = null;
-        string? emergencyAlertId = null;
 
         if (isApproved)
         {
@@ -109,36 +125,13 @@ public class ReviewMissionAiDetectionCommandHandler
             var isEmergency = anomaly.IsEmergencySeverity(request.OverrideSeverity);
             var now = DateTime.UtcNow;
 
-            // 1. Ensure Open EmergencyAlert exists when emergency
-            if (isEmergency && _alertRepository != null)
-            {
-                var existingAlerts = await _alertRepository.FindAsync(
-                    a => a.AnomalyId == anomaly.Id && a.Status == "Open" && !a.IsDeleted);
-                var existingAlert = existingAlerts?.FirstOrDefault();
-                if (existingAlert == null)
-                {
-                    var alert = new EmergencyAlert
-                    {
-                        Id = Guid.NewGuid(),
-                        AnomalyId = anomaly.Id,
-                        Status = "Open",
-                        Priority = "Emergency",
-                        TriggeredAt = now,
-                        ReceivedAt = now,
-                        Notes = $"Auto-generated on anomaly review: {request.Notes ?? anomaly.AnalystNotes}",
-                        CreatedAt = now
-                    };
-                    await _alertRepository.AddAsync(alert);
-                    emergencyAlertId = alert.Id.ToString();
-                }
-                else
-                {
-                    emergencyAlertId = existingAlert.Id.ToString();
-                }
-            }
+            // FR-005: defect của nhiệm vụ standalone không sinh cảnh báo hay phiếu bảo trì vận hành.
+            var isOperational = !MissionCodes.IsStandalone(anomaly.Media?.Mission?.MissionCode);
 
-            // 2. Ensure Open MaintenanceTicket exists (unassigned technician; Manager assigns later in MF04)
-            if (_ticketRepository != null)
+            // Spec §2 / FR-013: không sinh EmergencyAlert legacy; mức khẩn là thuộc tính của defect và phiếu bảo trì.
+
+            // Ensure Open MaintenanceTicket exists (unassigned technician; Manager assigns later in MF04)
+            if (isOperational && _ticketRepository != null)
             {
                 var existingTickets = await _ticketRepository.FindAsync(
                     t => t.AnomalyId == anomaly.Id && !t.IsDeleted);
@@ -168,21 +161,24 @@ public class ReviewMissionAiDetectionCommandHandler
                         : defaultSlaDays;
                     var slaDays = configuredSlaDays > 0 ? configuredSlaDays : defaultSlaDays;
 
+                    // FR-013: giao ngay cho Technician hợp lệ đầu tiên của nhiệm vụ; không có thì để Open cho Manager giao.
+                    var leadTechnicianId = await LeadTechnicianIdAsync(missionId);
                     var ticket = new MaintenanceTicket
                     {
                         Id = Guid.NewGuid(),
                         TicketCode = $"TKT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
                         AnomalyId = anomaly.Id,
                         ManagerId = managerId,
-                        TechnicianId = null,
-                        AssignedAt = null,
-                        Status = MaintenanceTicket.StatusOpen,
+                        TechnicianId = leadTechnicianId,
+                        AssignedAt = leadTechnicianId.HasValue ? now : null,
+                        Status = leadTechnicianId.HasValue ? MaintenanceTicket.StatusAssigned : MaintenanceTicket.StatusOpen,
                         Priority = priority,
                         Description = $"[AI Review] {anomaly.Category?.CategoryName ?? "Defect"}: {request.Notes ?? anomaly.AnalystNotes}",
                         DueDate = now.AddDays(slaDays),
                         CreatedAt = now
                     };
                     await _ticketRepository.AddAsync(ticket);
+                    await NotifyTicketCreatedAsync(ticket, anomaly.TowerId, now);
                     createdTaskId = ticket.Id.ToString();
                 }
                 else
@@ -205,6 +201,9 @@ public class ReviewMissionAiDetectionCommandHandler
         }
         else
         {
+            // FR-011: từ chối phải có lý do để kết quả duyệt bất biến còn truy vết được.
+            if (string.IsNullOrWhiteSpace(request.Notes))
+                throw new BusinessRuleException("REJECT_REASON_REQUIRED", "A reason is required to reject an anomaly.");
             anomaly.Reject(_currentUser.UserId, request.Notes, request.AnalystFeedbackJson);
 
             // Resolve any Open EmergencyAlert for a rejected false-positive anomaly
@@ -239,7 +238,6 @@ public class ReviewMissionAiDetectionCommandHandler
 
         var dto = MissionAiDetectionMapper.MapDetection(anomaly);
         dto.MaintenanceTaskId = createdTaskId;
-        dto.EmergencyAlertId = emergencyAlertId;
         return dto;
     }
 
@@ -253,4 +251,83 @@ public class ReviewMissionAiDetectionCommandHandler
         DefectType = anomaly.Category?.CategoryName ?? anomaly.CategoryId.ToString(),
         DetectedAt = anomaly.ValidatedAt ?? DateTime.UtcNow
     };
+
+    /// <summary>
+    /// FR-013 (BRL-09): Technician đầu tiên của nhiệm vụ theo thứ tự phân công bất biến (AssignedAt, rồi Id),
+    /// chỉ xét assignment Active vai trò TECHNICIAN. Cùng luật với OperationsService.
+    /// </summary>
+    /// <summary>
+    /// Spec Luồng 5 mục 3: phiếu tự sinh khi duyệt defect báo Technician được gán và Manager của nhiệm vụ, cùng transaction
+    /// với phiếu. Sự kiện outbox của Technician do OperationsService dispatch để NotificationService đẩy SignalR cho đúng
+    /// thông báo này (giống luồng duyệt phía Operations).
+    /// </summary>
+    private async Task NotifyTicketCreatedAsync(MaintenanceTicket ticket, Guid? towerId, DateTime now)
+    {
+        if (_notificationRepository == null)
+            return;
+
+        var isEmergency = ticket.Priority == MaintenanceTicket.PriorityEmergency;
+        if (ticket.TechnicianId is Guid technicianId)
+        {
+            await _notificationRepository.AddAsync(new Notification
+            {
+                UserId = technicianId,
+                Title = "Phiếu bảo trì mới",
+                Body = $"Bạn được giao phiếu bảo trì {ticket.TicketCode}.",
+                Type = NotificationTypes.WithUrgency(NotificationTypes.MaintenanceAssigned, isEmergency),
+                ReferenceType = NotificationTypes.MaintenanceTicketReference,
+                ReferenceId = ticket.Id
+            });
+
+            if (_outboxRepository != null)
+            {
+                var assignedEvent = new MaintenanceTicketAssignedEvent
+                {
+                    EventId = Guid.NewGuid(),
+                    TicketId = ticket.Id,
+                    TicketCode = ticket.TicketCode,
+                    Title = $"Phiếu bảo trì {ticket.TicketCode}",
+                    TowerId = towerId ?? Guid.Empty,
+                    AssignedToUserId = technicianId,
+                    Priority = ticket.Priority,
+                    AnomalyDescription = ticket.Description,
+                    AssignedAt = now
+                };
+                await _outboxRepository.AddAsync(assignedEvent.ToOutboxMessage());
+            }
+        }
+
+        // Không có nhiệm vụ thì ManagerId rơi về người duyệt; không tự báo cho chính người vừa thao tác.
+        if (ticket.ManagerId == _currentUser.UserId)
+            return;
+
+        var assignment = ticket.TechnicianId.HasValue
+            ? "đã tự giao cho kỹ thuật viên của nhiệm vụ"
+            : "chưa có kỹ thuật viên, cần giao phiếu";
+        await _notificationRepository.AddAsync(new Notification
+        {
+            UserId = ticket.ManagerId,
+            Title = "Phiếu bảo trì tự sinh",
+            Body = $"Phiếu bảo trì {ticket.TicketCode} được tạo từ khuyết tật đã duyệt, {assignment}.",
+            Type = NotificationTypes.WithUrgency(NotificationTypes.MaintenanceTicketCreated, isEmergency),
+            ReferenceType = NotificationTypes.MaintenanceTicketReference,
+            ReferenceId = ticket.Id
+        });
+    }
+
+    private async Task<Guid?> LeadTechnicianIdAsync(Guid missionId)
+    {
+        if (_assignmentRepository == null || missionId == Guid.Empty)
+            return null;
+
+        var technicians = await _assignmentRepository.FindAsync(a =>
+            a.MissionId == missionId &&
+            a.Status == MissionAssignment.ActiveStatus &&
+            a.AssignmentRole.ToUpper() == MissionAssignment.TechnicianRole);
+        return technicians
+            .OrderBy(a => a.AssignedAt)
+            .ThenBy(a => a.Id)
+            .Select(a => (Guid?)a.UserId)
+            .FirstOrDefault();
+    }
 }

@@ -1,12 +1,11 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using UavPms.NotificationService.API.Hubs;
 using UavPms.NotificationService.Domain.Entities;
+using UavPms.NotificationService.Domain.Interfaces.Services;
 using UavPms.NotificationService.Infrastructure.Persistence;
 using UavPms.Shared.Contracts.Events;
 
@@ -17,6 +16,7 @@ public class MissionConfirmationOverdueJob
     private const string SystemSenderName = "Hệ Thống";
     private const string SystemSenderRole = "SYSTEM";
     private const string ActiveAssignmentStatus = "Active";
+    private const string AcceptedResponse = "Accepted";
 
     private readonly ILogger<MissionConfirmationOverdueJob> _logger;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -37,7 +37,7 @@ public class MissionConfirmationOverdueJob
         {
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var hubContext = scope.ServiceProvider.GetRequiredService<IHubContext<NotificationHub>>();
+            var realtime = scope.ServiceProvider.GetRequiredService<IRealtimeNotificationService>();
 
             var now = DateTime.UtcNow;
 
@@ -57,35 +57,40 @@ public class MissionConfirmationOverdueJob
 
             _logger.LogWarning("Found {Count} overdue missions requiring notification.", overdueMissions.Count);
 
-            // Missions no longer store InspectorId: derive the inspector from the active
-            // INSPECTOR assignment (earliest assignment first).
+            // Spec §5.6: người nhận là thành viên đang được giao mà chưa Accept + Manager.
             var missionIds = overdueMissions.Select(m => m.Id).ToList();
-            var inspectorAssignments = await db.MissionAssignments
+            var activeAssignments = await db.MissionAssignments
                 .AsNoTracking()
                 .Where(a => missionIds.Contains(a.MissionId)
                     && !a.IsDeleted
-                    && a.Status == ActiveAssignmentStatus
-                    && a.AssignmentRole.ToUpper() == "INSPECTOR")
-                .Select(a => new { a.MissionId, a.UserId, a.AssignmentRole, a.AssignedAt })
+                    && a.Status == ActiveAssignmentStatus)
+                .Select(a => new { a.MissionId, a.UserId, a.AssignmentRole, a.ResponseStatus, a.AssignedAt })
                 .ToListAsync();
-            var inspectorIds = inspectorAssignments
-                .GroupBy(a => a.MissionId)
-                .ToDictionary(
-                    g => g.Key,
-                    g => g.OrderBy(a => a.AssignedAt)
-                          .First().UserId);
 
-            var eventsToBroadcast =new System.Collections.Generic.List<(string MissionGroup, Guid ManagerId, MissionLifecycleEventDto EventDto)>();
+            var eventsToBroadcast = new System.Collections.Generic.List<MissionLifecycleEventDto>();
 
             foreach (var mission in overdueMissions)
             {
                 mission.OverdueNotifiedAt = now;
                 mission.UpdatedAt = now;
 
-                // 1. Create urgent Notification for Manager
+                var assignments = activeAssignments.Where(a => a.MissionId == mission.Id).ToList();
+                var pendingMemberIds = assignments
+                    .Where(a => a.ResponseStatus != AcceptedResponse)
+                    .Select(a => a.UserId)
+                    .Where(id => id != Guid.Empty && id != mission.ManagerId)
+                    .Distinct()
+                    .ToList();
+                // Missions không còn lưu InspectorId: lấy Inspector được giao sớm nhất (FE đọc trường này).
+                var inspectorId = assignments
+                    .Where(a => a.AssignmentRole.ToUpper() == "INSPECTOR")
+                    .OrderBy(a => a.AssignedAt)
+                    .Select(a => (Guid?)a.UserId)
+                    .FirstOrDefault();
+
                 if (mission.ManagerId != Guid.Empty)
                 {
-                    var notification = new Notification
+                    db.Notifications.Add(new Notification
                     {
                         Id = Guid.NewGuid(),
                         UserId = mission.ManagerId,
@@ -93,13 +98,26 @@ public class MissionConfirmationOverdueJob
                         ReferenceType = "Mission",
                         ReferenceId = mission.Id,
                         Title = $"[MF02] Nhiệm vụ {mission.MissionCode} quá hạn tiếp nhận",
-                        Body = $"Phi công chưa xác nhận tiếp nhận nhiệm vụ '{mission.Title}' trước thời hạn ({mission.ConfirmationDeadline:yyyy-MM-dd HH:mm} UTC).",
+                        Body = $"Còn thành viên chưa xác nhận tiếp nhận nhiệm vụ '{mission.Title}' trước thời hạn ({mission.ConfirmationDeadline:yyyy-MM-dd HH:mm} UTC).",
                         SentAt = now
-                    };
-                    db.Notifications.Add(notification);
+                    });
                 }
 
-                // 2. Add Communication Log record
+                foreach (var memberId in pendingMemberIds)
+                {
+                    db.Notifications.Add(new Notification
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = memberId,
+                        Type = "MISSION_CONFIRMATION_OVERDUE",
+                        ReferenceType = "Mission",
+                        ReferenceId = mission.Id,
+                        Title = $"[MF02] Bạn chưa xác nhận nhiệm vụ {mission.MissionCode}",
+                        Body = $"Nhiệm vụ '{mission.Title}' đã quá hạn xác nhận ({mission.ConfirmationDeadline:yyyy-MM-dd HH:mm} UTC). Vui lòng nhận hoặc xin hoãn.",
+                        SentAt = now
+                    });
+                }
+
                 var commLog = new MissionCommunicationLog
                 {
                     Id = Guid.NewGuid(),
@@ -110,8 +128,7 @@ public class MissionConfirmationOverdueJob
                 };
                 db.MissionCommunicationLogs.Add(commLog);
 
-                // Prepare SignalR Real-time Event
-                var eventDto = new MissionLifecycleEventDto
+                eventsToBroadcast.Add(new MissionLifecycleEventDto
                 {
                     MissionId = mission.Id.ToString(),
                     Type = "OVERDUE",
@@ -121,7 +138,8 @@ public class MissionConfirmationOverdueJob
                     ActorName = SystemSenderName,
                     Timestamp = now,
                     ManagerId = mission.ManagerId.ToString(),
-                    InspectorId = inspectorIds.TryGetValue(mission.Id, out var inspectorId) ? inspectorId.ToString() : null,
+                    InspectorId = inspectorId?.ToString(),
+                    AssignedUserIds = pendingMemberIds.Select(id => id.ToString()).ToList(),
                     Log = new MissionCommunicationLogDto
                     {
                         Id = commLog.Id.ToString(),
@@ -131,33 +149,17 @@ public class MissionConfirmationOverdueJob
                         Content = commLog.Content,
                         Timestamp = commLog.CreatedAt
                     }
-                };
-
-                eventsToBroadcast.Add((NotificationHub.MissionGroupName(mission.Id.ToString()), mission.ManagerId, eventDto));
+                });
             }
 
-            // Save database changes BEFORE broadcasting realtime events
+            // Lưu DB trước rồi mới phát realtime, để client tải lại thấy đúng dữ liệu.
             await db.SaveChangesAsync();
-            _logger.LogInformation("Successfully processed {Count} overdue missions in database. Now broadcasting realtime notifications...", overdueMissions.Count);
 
-            // 3. Broadcast SignalR Real-time Events after DB commit
-            foreach (var (missionGroup, mgrId, eventDto) in eventsToBroadcast)
+            // Spec Luồng 5 mục 4: mỗi lần quá hạn chỉ phát 1 sự kiện MissionLifecycleEvent (type OVERDUE) tới các kết nối đã
+            // gộp của nhóm nhiệm vụ + Manager + thành viên chưa nhận; không phát thêm tên sự kiện riêng gây trùng.
+            foreach (var eventDto in eventsToBroadcast)
             {
-                try
-                {
-                    await hubContext.Clients.Group(missionGroup).SendAsync("MissionConfirmationOverdue", eventDto);
-                    await hubContext.Clients.Group(missionGroup).SendAsync("MissionLifecycleEvent", eventDto);
-
-                    if (mgrId != Guid.Empty)
-                    {
-                        await hubContext.Clients.Group(NotificationHub.UserGroupName(mgrId))
-                            .SendAsync("MissionConfirmationOverdue", eventDto);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to broadcast overdue notification via SignalR for mission {MissionId}", eventDto.MissionId);
-                }
+                await realtime.SendMissionEventAsync(eventDto);
             }
             _logger.LogInformation("Successfully processed {Count} overdue missions.", overdueMissions.Count);
         }

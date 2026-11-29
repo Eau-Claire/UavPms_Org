@@ -454,12 +454,14 @@ public class BottomUpModularIntegrationTests
 
         // 3. Ingest periodic MQTT telemetry frames while mission is InProgress
         var liveState = new InMemoryDroneLiveStateService();
+        var telemetryStore = new TelemetryRamStore();
         await using (var db = scope.CreateContext(UserContext(inspectorId, UserRoles.Inspector)))
         {
             var telemetryService = new DroneTelemetryService(
                 db,
                 UserContext(inspectorId, UserRoles.Inspector),
                 liveState,
+                telemetryStore,
                 Options.Create(new MqttOptions()),
                 NullLogger<DroneTelemetryService>.Instance);
 
@@ -495,7 +497,7 @@ public class BottomUpModularIntegrationTests
         // 4. Complete Mission -> InProgress -> Completed, UAV -> Idle, Booking -> Released, MissionFlightLog auto-created
         await using (var db = scope.CreateContext(UserContext(inspectorId, UserRoles.Inspector)))
         {
-            var lifecycle = new MissionLifecycleService(db, UserContext(inspectorId, UserRoles.Inspector));
+            var lifecycle = new MissionLifecycleService(db, UserContext(inspectorId, UserRoles.Inspector), notifier: null, telemetryStore: telemetryStore);
             await lifecycle.CompleteAsync(missionId, CancellationToken.None);
         }
 
@@ -522,7 +524,7 @@ public class BottomUpModularIntegrationTests
     // LEVEL 4 (MF03 -> MF04): AI Detection Review + EmergencyAlertService + MaintenanceTicketService + SLA Settings
     // =========================================================================================================
     [Fact]
-    public async Task Level4_Mf03ToMf04_ConfirmEmergencyAnomaly_ShouldCreateOpenAlertAndSlaTicket_AndCloseResolvesAnomaly()
+    public async Task Level4_Mf03ToMf04_ConfirmEmergencyAnomaly_ShouldCreateSlaTicketWithoutLegacyAlert_AndCloseResolvesAnomaly()
     {
         await using var scope = new TestDatabaseScope(_pg);
         var tag = Mf01Seed.Tag();
@@ -620,8 +622,8 @@ public class BottomUpModularIntegrationTests
             anomalyId = anomaly.Id;
         }
 
-        // 1. Assigned Analyst confirms the emergency anomaly -> creates Open EmergencyAlert + Open MaintenanceTicket with 2-day SLA
-        Guid ticketId, alertId;
+        // 1. Assigned Analyst confirms the emergency anomaly -> Open MaintenanceTicket with 2-day SLA (no legacy EmergencyAlert, FR-013)
+        Guid ticketId;
         await using (var db = scope.CreateContext(UserContext(analystId, UserRoles.Analyst)))
         {
             var lifecycle = new MissionLifecycleService(db, UserContext(analystId, UserRoles.Analyst));
@@ -636,13 +638,12 @@ public class BottomUpModularIntegrationTests
 
             reviewResult.Status.Should().Be("Confirmed");
             Guid.TryParse(reviewResult.MaintenanceTaskId, out ticketId).Should().BeTrue();
-            Guid.TryParse(reviewResult.EmergencyAlertId, out alertId).Should().BeTrue();
+            reviewResult.EmergencyAlertId.Should().BeNull();
         }
 
         await using (var db = scope.CreateContext())
         {
-            var alert = await db.EmergencyAlerts.SingleAsync(a => a.Id == alertId);
-            alert.Status.Should().Be("Open");
+            (await db.EmergencyAlerts.AnyAsync(a => a.AnomalyId == anomalyId)).Should().BeFalse();
 
             var ticket = await db.MaintenanceTickets.SingleAsync(t => t.Id == ticketId);
             ticket.Status.Should().Be(TicketStatus.Open);
@@ -650,17 +651,9 @@ public class BottomUpModularIntegrationTests
             ticket.DueDate.Should().BeCloseTo(DateTime.UtcNow.AddDays(2), TimeSpan.FromMinutes(2));
         }
 
-        // 2. Manager reviews EmergencyAlert (Open -> Acknowledged) and assigns MaintenanceTicket to Technician (Open -> Assigned)
+        // 2. Manager assigns MaintenanceTicket to Technician (Open -> Assigned)
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
-            var alertService = new EmergencyAlertService(db, Mock.Of<IEventPublisher>(), NullLogger<EmergencyAlertService>.Instance);
-            var reviewed = await alertService.ReviewAlertAsync(
-                alertId,
-                managerId,
-                new ReviewEmergencyAlertRequest { Status = "Acknowledged", Notes = "Dispatched technician immediately" },
-                CancellationToken.None);
-            reviewed.Should().BeTrue();
-
             var ticketService = new MaintenanceTicketService(db, UserContext(managerId, UserRoles.Manager));
             var assignedDto = await ticketService.AssignTechnicianAsync(
                 ticketId,
@@ -683,6 +676,16 @@ public class BottomUpModularIntegrationTests
                 FileUrl = $"uav-media/proof-{tag}.jpg",
                 TechnicianNotes = "Replaced damaged insulator"
             });
+            // FR-014: gửi nghiệm thu cần đủ ảnh trước và sau khi sửa.
+            db.MaintenanceProofs.Add(new MaintenanceProof
+            {
+                Id = Guid.NewGuid(),
+                TicketId = ticketId,
+                UploadedBy = technicianId,
+                ProofType = MaintenanceProof.ProofTypeBefore,
+                FileUrl = $"uav-media/before-{tag}.jpg",
+                TechnicianNotes = "Damaged insulator before repair"
+            });
             await db.SaveChangesAsync();
 
             (await ticketService.UpdateTicketStatusAsync(ticketId, "PendingVerification")).Status.Should().Be("PendingVerification");
@@ -700,9 +703,6 @@ public class BottomUpModularIntegrationTests
         {
             var resolvedAnomaly = await db.DetectedAnomalies.SingleAsync(a => a.Id == anomalyId);
             resolvedAnomaly.ValidationStatus.Should().Be("Resolved");
-
-            var closedAlert = await db.EmergencyAlerts.SingleAsync(a => a.Id == alertId);
-            closedAlert.Status.Should().Be("Acknowledged");
         }
     }
 
@@ -1155,6 +1155,7 @@ public class BottomUpModularIntegrationTests
 
         // 1. Burst-ingest 120 telemetry frames (simulating 10Hz stream over 12 seconds) + 1 expired frame (45 days old)
         var liveState = new InMemoryDroneLiveStateService();
+        var telemetryStore = new TelemetryRamStore();
         var mqttOptions = Options.Create(new MqttOptions
         {
             RetentionDays = 30,
@@ -1168,6 +1169,7 @@ public class BottomUpModularIntegrationTests
                 db,
                 UserContext(inspectorId, UserRoles.Inspector),
                 liveState,
+                telemetryStore,
                 mqttOptions,
                 NullLogger<DroneTelemetryService>.Instance);
 
@@ -1219,13 +1221,14 @@ public class BottomUpModularIntegrationTests
         cachedLive.Battery.Should().Be(89);
         cachedLive.Altitude.Should().BeApproximately(84.5, 0.01);
 
-        // 3. Execute PurgeExpiredTelemetryAsync (RetentionDays = 30) -> deletes the 45-day-old row and keeps all 120 active frames
+        // 3. Execute PurgeExpiredTelemetryAsync (RetentionDays = 30) -> deletes the 45-day-old legacy row; live frames were never stored
         await using (var db = scope.CreateContext(UserContext(inspectorId, UserRoles.Inspector)))
         {
             var telemetryService = new DroneTelemetryService(
                 db,
                 UserContext(inspectorId, UserRoles.Inspector),
                 liveState,
+                telemetryStore,
                 mqttOptions,
                 NullLogger<DroneTelemetryService>.Instance);
 
@@ -1236,8 +1239,8 @@ public class BottomUpModularIntegrationTests
             var deletedCount = await telemetryService.PurgeExpiredTelemetryAsync(CancellationToken.None);
             deletedCount.Should().BeGreaterThanOrEqualTo(1);
 
-            var page = await telemetryService.GetMissionTelemetryAsync(missionId, null, null, 1, 200, CancellationToken.None);
-            page.TotalCount.Should().Be(120);
+            // RAM-only: 120 gói vừa nhận không có dòng nào trong bảng DroneTelemetry; job chỉ dọn dữ liệu legacy.
+            (await db.DroneTelemetry.CountAsync(t => t.MissionId == missionId)).Should().Be(0);
         }
     }
 }

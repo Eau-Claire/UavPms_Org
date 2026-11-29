@@ -36,12 +36,7 @@ public class GetInspectionsByMissionQueryHandler
     {
         if (_currentUser is { IsAuthenticated: true } && _missionRepository != null)
         {
-            var isGlobal = _currentUser.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase);
-            var canAccess = await _missionRepository.UserCanAccessAsync(
-                request.MissionId,
-                _currentUser.UserId,
-                isGlobal,
-                cancellationToken);
+            var canAccess = await _missionRepository.CurrentUserCanViewAsync(request.MissionId, cancellationToken);
 
             if (!canAccess)
             {

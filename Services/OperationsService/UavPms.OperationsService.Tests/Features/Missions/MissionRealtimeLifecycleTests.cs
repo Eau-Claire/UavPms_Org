@@ -15,6 +15,8 @@ using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using Xunit;
 
+using UavPms.OperationsService.Tests.Common;
+
 namespace UavPms.OperationsService.Tests.Features.Missions;
 
 public class MissionRealtimeLifecycleTests
@@ -68,6 +70,7 @@ public class MissionRealtimeLifecycleTests
             IsRequired = true
         });
         db.Missions.Add(mission);
+        TestRegion.PlaceWithMembers(db, mission);
         await db.SaveChangesAsync();
 
         var notifierMock = new Mock<IMissionRealtimeNotifier>();
@@ -306,6 +309,7 @@ public class MissionRealtimeLifecycleTests
             Status = MissionAssignmentStatus.Active
         });
         db.Missions.Add(mission);
+        TestRegion.PlaceWithMembers(db, mission);
         await db.SaveChangesAsync();
 
         var notifierMock = new Mock<IMissionRealtimeNotifier>();

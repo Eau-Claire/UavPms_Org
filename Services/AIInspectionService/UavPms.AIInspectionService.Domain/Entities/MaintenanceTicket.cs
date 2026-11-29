@@ -6,6 +6,7 @@ namespace UavPms.AIInspectionService.Domain.Entities;
 public class MaintenanceTicket : BaseEntity
 {
     public const string StatusOpen = "Open";
+    public const string StatusAssigned = "Assigned";
     public const string PriorityEmergency = "Emergency";
     public const string PriorityHigh = "High";
     public const string PriorityMedium = "Medium";

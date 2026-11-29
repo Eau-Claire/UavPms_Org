@@ -19,22 +19,34 @@ namespace UavPms.OperationsService.Infrastructure.Services;
 public class EmergencyAlertService : IEmergencyAlertService
 {
     private readonly ApplicationDbContext _db;
-    private readonly IEventPublisher _eventPublisher;
     private readonly ILogger<EmergencyAlertService> _logger;
+    private readonly ICurrentUserServices _currentUser;
 
     public EmergencyAlertService(
         ApplicationDbContext db,
-        IEventPublisher eventPublisher,
-        ILogger<EmergencyAlertService> logger)
+        ILogger<EmergencyAlertService> logger,
+        ICurrentUserServices currentUser)
     {
         _db = db;
-        _eventPublisher = eventPublisher;
         _logger = logger;
+        _currentUser = currentUser;
+    }
+
+    /// <summary>Cảnh báo của các nhiệm vụ người gọi được xem (spec §4, lọc trong SQL).</summary>
+    private IQueryable<EmergencyAlert> VisibleAlerts
+    {
+        get
+        {
+            if (RegionScope.IsSystemAdmin(_currentUser))
+                return _db.EmergencyAlerts;
+            var missionIds = MissionScope.VisibleIds(_db, _currentUser);
+            return _db.EmergencyAlerts.Where(a => missionIds.Contains(a.Anomaly!.Media!.MissionId));
+        }
     }
 
     public async Task<List<ActiveEmergencyAlertDto>> GetActiveAlertsAsync(CancellationToken ct = default)
     {
-        var alerts = await _db.EmergencyAlerts
+        var alerts = await VisibleAlerts
             .AsNoTracking()
             .Include(a => a.Anomaly!)
                 .ThenInclude(an => an.Tower)
@@ -55,7 +67,7 @@ public class EmergencyAlertService : IEmergencyAlertService
         if (pageSize < 1) pageSize = 10;
         if (pageSize > 100) pageSize = 100;
 
-        var query = _db.EmergencyAlerts
+        var query = VisibleAlerts
             .AsNoTracking()
             .Include(a => a.Anomaly!)
                 .ThenInclude(an => an.Tower)
@@ -103,7 +115,7 @@ public class EmergencyAlertService : IEmergencyAlertService
 
     public async Task<EmergencyAlertDetailDto?> GetAlertByIdAsync(Guid id, CancellationToken ct = default)
     {
-        var alert = await _db.EmergencyAlerts
+        var alert = await VisibleAlerts
             .AsNoTracking()
             .Include(a => a.Anomaly!)
                 .ThenInclude(an => an.Tower)
@@ -125,7 +137,7 @@ public class EmergencyAlertService : IEmergencyAlertService
 
     public async Task<bool> ReviewAlertAsync(Guid id, Guid reviewerId, ReviewEmergencyAlertRequest request, CancellationToken ct = default)
     {
-        var alert = await _db.EmergencyAlerts.FirstOrDefaultAsync(a => a.Id == id, ct);
+        var alert = await VisibleAlerts.FirstOrDefaultAsync(a => a.Id == id, ct);
         if (alert == null) return false;
 
         if (string.Equals(alert.Status, "Resolved", StringComparison.OrdinalIgnoreCase))
@@ -157,249 +169,6 @@ public class EmergencyAlertService : IEmergencyAlertService
         await _db.SaveChangesAsync(ct);
         _logger.LogInformation("EmergencyAlert {AlertId} reviewed by {UserId}: Status = {Status}", id, reviewerId, normalizedStatus);
         return true;
-    }
-
-    public async Task<AlertEscalationDto> EscalateAlertAsync(Guid id, Guid currentUserId, EscalateEmergencyAlertRequest request, CancellationToken ct = default)
-    {
-        if (request.EscalatedToUserId == Guid.Empty)
-            throw new BusinessRuleException("INVALID_ESCALATION_TARGET", "Escalation target user ID is required.");
-
-        if (string.IsNullOrWhiteSpace(request.Reason))
-            throw new BusinessRuleException("ESCALATION_REASON_REQUIRED", "Escalation reason is required.");
-
-        var alert = await _db.EmergencyAlerts
-            .Include(a => a.Anomaly!)
-                .ThenInclude(an => an.Tower)
-            .Include(a => a.Anomaly!)
-                .ThenInclude(an => an.Media)
-            .Include(a => a.Anomaly)
-                .ThenInclude(an => an!.Category)
-            .FirstOrDefaultAsync(a => a.Id == id, ct);
-
-        if (alert == null)
-            throw new NotFoundException("EmergencyAlert", id);
-
-        if (string.Equals(alert.Status, "Resolved", StringComparison.OrdinalIgnoreCase))
-            throw new BusinessRuleException("ALERT_ALREADY_RESOLVED", "Cannot escalate an emergency alert that has already been resolved.");
-
-        // CK_AlertEscalations_DifferentUsers
-        if (request.EscalatedToUserId == currentUserId)
-            throw new BusinessRuleException("INVALID_ESCALATION_TARGET", "An alert cannot be escalated to the user escalating it.");
-
-        var manager = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.EscalatedToUserId && !u.IsDeleted, ct);
-        if (manager == null)
-            throw new NotFoundException("User", request.EscalatedToUserId);
-        if (!string.Equals(manager.Status, "Active", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(manager.Status, "Enabled", StringComparison.OrdinalIgnoreCase))
-            throw new BusinessRuleException("ESCALATION_TARGET_INACTIVE", "Escalation target user is not active.");
-
-        alert.Status = "Acknowledged";
-        alert.UpdatedAt = DateTime.UtcNow;
-
-        var escalation = new AlertEscalation
-        {
-            Id = Guid.NewGuid(),
-            AlertId = id,
-            EscalatedBy = currentUserId,
-            EscalatedTo = request.EscalatedToUserId,
-            Reason = request.Reason,
-            EscalatedAt = DateTime.UtcNow,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-
-        _db.AlertEscalations.Add(escalation);
-        await _db.SaveChangesAsync(ct);
-
-        var escalater = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
-
-        var alertTypeName = alert.Anomaly?.Category?.CategoryName ?? "Sự cố khẩn cấp";
-        var towerCode = alert.Anomaly?.Tower?.TowerCode ?? "vị trí kiểm tra";
-
-        try
-        {
-            await _eventPublisher.PublishAsync(new NotificationPushEvent
-            {
-                NotificationId = Guid.NewGuid(),
-                UserId = request.EscalatedToUserId,
-                Type = "EmergencyAlert",
-                ReferenceType = "EmergencyAlert",
-                ReferenceId = alert.Id,
-                Title = $"⚡ Cảnh báo khẩn cấp được chuyển cấp: {alertTypeName}",
-                Body = $"Analyst {(escalater?.FullName ?? "hệ thống")} đã chuyển cấp cảnh báo sự cố tại {towerCode} đến bạn. Lý do: {request.Reason}",
-                SentAt = DateTime.UtcNow
-            });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to publish NotificationPushEvent for alert escalation {AlertId}", id);
-        }
-
-        return new AlertEscalationDto
-        {
-            Id = escalation.Id,
-            EscalatedBy = escalation.EscalatedBy,
-            EscalatedByName = !string.IsNullOrWhiteSpace(escalater?.FullName) ? escalater.FullName : (escalater?.Email ?? "Analyst"),
-            EscalatedTo = escalation.EscalatedTo,
-            EscalatedToName = !string.IsNullOrWhiteSpace(manager?.FullName) ? manager.FullName : (manager?.Email ?? "Manager"),
-            Reason = escalation.Reason,
-            EscalatedAt = escalation.EscalatedAt
-        };
-    }
-
-    public async Task<EmergencyAlertDetailDto> TriggerAlertAsync(TriggerEmergencyAlertRequest request, CancellationToken ct = default)
-    {
-        var missionId = request.MissionId ?? Guid.Empty;
-        if (missionId == Guid.Empty)
-        {
-            var latestMission = await _db.Missions.OrderByDescending(m => m.CreatedAt).FirstOrDefaultAsync(ct);
-            if (latestMission != null)
-            {
-                missionId = latestMission.Id;
-            }
-        }
-
-        Guid anomalyId;
-        if (request.AnomalyId.HasValue && request.AnomalyId.Value != Guid.Empty)
-        {
-            anomalyId = request.AnomalyId.Value;
-        }
-        else
-        {
-            if (missionId == Guid.Empty)
-                throw new InvalidOperationException("An emergency alert without an existing anomaly requires a mission to attach its media to.");
-
-            var defaultCategory = await _db.DefectCategories.FirstOrDefaultAsync(c => c.IsEmergencyClass, ct)
-                ?? await _db.DefectCategories.FirstOrDefaultAsync(ct);
-            var mission = await _db.Missions.AsNoTracking().FirstOrDefaultAsync(m => m.Id == missionId, ct);
-            var towerId = request.TowerId;
-            if (!towerId.HasValue && !string.IsNullOrWhiteSpace(request.TowerCode))
-            {
-                towerId = await _db.Towers.Where(t => t.TowerCode == request.TowerCode)
-                    .Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
-            }
-
-            var now = DateTime.UtcNow;
-            var media = new InspectionMedia
-            {
-                Id = Guid.NewGuid(),
-                MissionId = missionId,
-                TowerId = towerId,
-                MediaType = "Image",
-                FileUrl = request.MediaUrl ?? "/storage/alerts/sample_emergency.jpg",
-                ValidationStatus = "Pending",
-                CapturedAt = now
-            };
-            var run = new AIAnalysisRun
-            {
-                Id = Guid.NewGuid(),
-                MediaId = media.Id,
-                ExecutionLocation = AIAnalysisRun.Cloud,
-                UavId = mission?.UavId,
-                AnalysisType = AnalysisType.DefectDetection,
-                ModelName = "SERVER",
-                Status = AIAnalysisStatus.Completed,
-                StartedAt = now,
-                CompletedAt = now
-            };
-            var newAnomaly = new DetectedAnomaly
-            {
-                Id = Guid.NewGuid(),
-                MediaId = media.Id,
-                AnalysisRunId = run.Id,
-                TowerId = towerId,
-                CategoryId = defaultCategory?.Id ?? 1,
-                BoundingBox = request.BoundingBox ?? "{\"x\": 100, \"y\": 100, \"w\": 150, \"h\": 150}",
-                ImageUrl = media.FileUrl,
-                ConfidenceScore = request.ConfidenceScore ?? 0.94,
-                ValidationStatus = "Pending"
-            };
-
-            _db.InspectionMedia.Add(media);
-            _db.AIAnalysisRuns.Add(run);
-            _db.DetectedAnomalies.Add(newAnomaly);
-            anomalyId = newAnomaly.Id;
-        }
-
-        // UX_EmergencyAlerts_ActivePerAnomaly: at most one Open alert per anomaly.
-        var activeAlertId = await _db.EmergencyAlerts
-            .Where(a => a.AnomalyId == anomalyId && a.Status == "Open")
-            .Select(a => (Guid?)a.Id)
-            .FirstOrDefaultAsync(ct);
-        if (activeAlertId.HasValue)
-            throw new BusinessRuleException("ALERT_ALREADY_ACTIVE",
-                $"Anomaly {anomalyId} already has an open emergency alert ({activeAlertId}).");
-
-        var alert = new EmergencyAlert
-        {
-            Id = Guid.NewGuid(),
-            AnomalyId = anomalyId,
-            Status = "Open",
-            Priority = string.IsNullOrWhiteSpace(request.Priority) ? "Critical" : request.Priority,
-            TriggeredAt = DateTime.UtcNow,
-            ReceivedAt = request.DeliveryLatencySeconds > 0 ? DateTime.UtcNow.AddSeconds(request.DeliveryLatencySeconds) : null
-        };
-
-        _db.EmergencyAlerts.Add(alert);
-        await _db.SaveChangesAsync(ct);
-
-        _logger.LogInformation("EmergencyAlert {AlertId} triggered successfully by Cloud AI / Drone", alert.Id);
-
-        // Fail-Safe: Record safety warning communication log on the active flight mission
-        if (missionId != Guid.Empty)
-        {
-            var activeMission = await _db.Missions.FirstOrDefaultAsync(m => m.Id == missionId, ct);
-            if (activeMission != null)
-            {
-                var commLog = new MissionCommunicationLog
-                {
-                    Id = Guid.NewGuid(),
-                    MissionId = activeMission.Id,
-                    SenderId = null,
-                    Type = "EMERGENCY_ALERT",
-                    Content = $"[CẢNH BÁO NGUY HIỂM] {request.AlertType ?? "Sự cố khẩn cấp"} tại {request.TowerCode ?? "vùng bay"}. Khuyến nghị phi công rà soát an toàn hoặc kích hoạt chế độ RTH quay về.",
-                    CreatedAt = DateTime.UtcNow
-                };
-                _db.MissionCommunicationLogs.Add(commLog);
-                await _db.SaveChangesAsync(ct);
-            }
-        }
-
-        // Notify all online Analysts & Managers
-        try
-        {
-            var targetUsers = await _db.UserRoles
-                .Include(ur => ur.Role)
-                .Where(ur => ur.Role != null && (ur.Role.RoleName == "Analyst" || ur.Role.RoleName == "Manager" || ur.Role.RoleName == "SystemAdmin"))
-                .Select(ur => ur.UserId)
-                .Distinct()
-                .ToListAsync(ct);
-
-            var title = $"🚨 CẢNH BÁO KHẨN CẤP: {request.AlertType ?? "Sự cố nghiêm trọng"}";
-            var body = $"Hệ thống AI phát hiện sự cố khẩn cấp tại {request.TowerCode ?? "khu vực bay"}. Độ trễ truyền tin {request.DeliveryLatencySeconds}s. Yêu cầu kiểm tra ngay!";
-
-            foreach (var userId in targetUsers)
-            {
-                await _eventPublisher.PublishAsync(new NotificationPushEvent
-                {
-                    NotificationId = Guid.NewGuid(),
-                    UserId = userId,
-                    Type = "EmergencyAlert",
-                    ReferenceType = "EmergencyAlert",
-                    ReferenceId = alert.Id,
-                    Title = title,
-                    Body = body,
-                    SentAt = DateTime.UtcNow
-                });
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to publish broadcast notifications for new emergency alert {AlertId}", alert.Id);
-        }
-
-        var detail = await GetAlertByIdAsync(alert.Id, ct);
-        return detail!;
     }
 
     private static ActiveEmergencyAlertDto MapToActiveDto(EmergencyAlert a)

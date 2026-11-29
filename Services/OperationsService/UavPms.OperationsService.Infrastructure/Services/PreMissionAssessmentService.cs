@@ -420,7 +420,6 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         await RequireAssessmentReader(ct);
 
         var isGlobal = _current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase);
-        var isInspector = IsFieldReader();
         // UserGeographicScope.RegionId is non-nullable: there is no "global scope" row; SystemAdmin sees everything.
         var userScopes = isGlobal
             ? new List<Guid>()
@@ -430,10 +429,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                 .ToListAsync(ct);
 
         IQueryable<PreMissionAssessment> visible = _db.PreMissionAssessments
-            .Where(x => isGlobal ||
-                        isInspector ||
-                        x.ManagerId == _current.UserId ||
-                        userScopes.Contains(x.RegionId));
+            .Where(x => isGlobal || userScopes.Contains(x.RegionId));
 
         // BR-17 / NS-01: expire (and audit) before filtering by status, so ?status=NOT_READY never returns a row
         // that is expired by the time it is read.
@@ -1195,22 +1191,6 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         return assessment;
     }
 
-    private async Task RequireManagerOrInspector(CancellationToken ct)
-    {
-        if (!_current.IsAuthenticated || _current.UserId == Guid.Empty)
-            throw new ForbiddenException("AUTHENTICATION_REQUIRED");
-
-        var hasRole = _current.Roles.Contains(UserRoles.Manager, StringComparer.OrdinalIgnoreCase) ||
-                      _current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase) ||
-                      _current.Roles.Contains(UserRoles.Inspector, StringComparer.OrdinalIgnoreCase);
-
-        if (!hasRole)
-            throw new ForbiddenException("ASSESSMENT_PERMISSION_REQUIRED");
-
-        if (!await _db.Users.AnyAsync(x => x.Id == _current.UserId && (x.Status == "Active" || x.Status == "Enabled"), ct))
-            throw new ForbiddenException("ACTIVE_USER_REQUIRED");
-    }
-
     private async Task RequireManager(CancellationToken ct)
     {
         if (!_current.IsAuthenticated || _current.UserId == Guid.Empty)
@@ -1226,24 +1206,16 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             throw new ForbiddenException("ACTIVE_USER_REQUIRED");
     }
 
-    /// <summary>Inspectors and technicians read every assessment: they inspect drones and fly for any region.
-    /// Write actions are still limited by RequireManager / RequireManagerOrInspector.</summary>
-    private bool IsFieldReader() =>
-        _current.Roles.Contains(UserRoles.Inspector, StringComparer.OrdinalIgnoreCase) ||
-        _current.Roles.Contains(UserRoles.Technician, StringComparer.OrdinalIgnoreCase) ||
-        _current.Roles.Contains(UserRoles.Technician, StringComparer.OrdinalIgnoreCase);
-
+    /// <summary>
+    /// BD-07: mọi role đang hoạt động được ĐỌC Pre-Mission trong vùng được gán (chỉ đọc); phạm vi vùng kiểm tra ở từng truy vấn.
+    /// Ghi (tạo, đánh giá, hủy...) vẫn chỉ SystemAdmin và Manager của vùng.
+    /// </summary>
     private async Task RequireAssessmentReader(CancellationToken ct)
     {
-        if (_current.Roles.Contains(UserRoles.Technician, StringComparer.OrdinalIgnoreCase) ||
-            _current.Roles.Contains(UserRoles.Technician, StringComparer.OrdinalIgnoreCase))
-        {
-            if (!_current.IsAuthenticated || _current.UserId == Guid.Empty)
-                throw new ForbiddenException("AUTHENTICATION_REQUIRED");
-            return;
-        }
-
-        await RequireManagerOrInspector(ct);
+        if (!_current.IsAuthenticated || _current.UserId == Guid.Empty)
+            throw new ForbiddenException("AUTHENTICATION_REQUIRED");
+        if (!await _db.Users.AnyAsync(x => x.Id == _current.UserId && (x.Status == "Active" || x.Status == "Enabled"), ct))
+            throw new ForbiddenException("ACTIVE_USER_REQUIRED");
     }
 
     /// <summary>
@@ -1266,22 +1238,16 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             throw new ForbiddenException("REGION_MANAGEMENT_SCOPE_REQUIRED");
     }
 
-    /// <summary>
-    /// Read access (GET one): SystemAdmin, the creator, a Manager/Inspector with the region in scope, and every
-    /// Inspector or Technician (they inspect drones and fly for any region – commit 0933670).
-    /// </summary>
+    /// <summary>Đọc một hồ sơ (BD-07): SystemAdmin, hoặc người có vùng của hồ sơ. Người tạo đã mất vùng không còn đọc được.</summary>
     private async Task EnsureAssessmentReadAccessAsync(PreMissionAssessment assessment, CancellationToken ct)
     {
         if (!_current.IsAuthenticated || _current.UserId == Guid.Empty)
             throw new ForbiddenException("AUTHENTICATION_REQUIRED");
 
-        if (_current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase) ||
-            assessment.ManagerId == _current.UserId ||
-            IsFieldReader())
+        if (_current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase))
             return;
 
-        if (_current.Roles.Contains(UserRoles.Manager, StringComparer.OrdinalIgnoreCase) &&
-            await HasRegionScopeAsync(assessment.RegionId, ct))
+        if (await HasRegionScopeAsync(assessment.RegionId, ct))
             return;
 
         throw new ForbiddenException("ASSESSMENT_ACCESS_DENIED");

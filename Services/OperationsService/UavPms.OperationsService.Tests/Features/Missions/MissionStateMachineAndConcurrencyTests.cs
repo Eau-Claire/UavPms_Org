@@ -16,6 +16,8 @@ using UavPms.OperationsService.Infrastructure.Persistence;
 using UavPms.OperationsService.Infrastructure.Services;
 using UavPms.Shared.Contracts.Constants;
 
+using UavPms.OperationsService.Tests.Common;
+
 namespace UavPms.OperationsService.Tests.Features.Missions;
 
 public class MissionStateMachineAndConcurrencyTests
@@ -232,6 +234,7 @@ public class MissionStateMachineAndConcurrencyTests
         mission.Assignments.Add(assignment1);
         mission.Assignments.Add(assignment2);
         db.Missions.Add(mission);
+        TestRegion.PlaceWithMembers(db, mission);
         await db.SaveChangesAsync();
 
         var service = new MissionLifecycleService(db, user.Object);

@@ -198,8 +198,8 @@ public class MissionResourceConflictTests
         var drone = await w.AddDroneAsync();
         var a = await w.CreateMissionAsync(Hour(-1), Hour(1), inspectorA, drone);
         var b = await w.CreateMissionAsync(Hour(1), Hour(3), inspectorB, drone);
-        await w.AcceptAllAsync(a);
-        await w.AcceptAllAsync(b);
+        await w.ReadyAsync(a);
+        await w.ReadyAsync(b);
 
         await w.AsInspector(inspectorA, s => s.StartAsync(a.Id, default));
         (await w.DroneAsync(drone)).FlightStatus.Should().Be(DroneStatus.Flying);
@@ -233,11 +233,11 @@ public class MissionResourceConflictTests
         var managerStart = () => w.AsManager(s => s.StartAsync(now.Id, default));
         (await managerStart.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().BeOneOf("INVALID_MISSION_STATE", "REQUIRED_ACCEPTANCE_PENDING");
 
-        await w.AcceptAllAsync(early);
+        await w.ReadyAsync(early);
         var tooEarly = () => w.AsInspector(inspector, s => s.StartAsync(early.Id, default));
         (await tooEarly.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("MISSION_START_TOO_EARLY");
 
-        await w.AcceptAllAsync(now);
+        await w.ReadyAsync(now);
         await w.Write(db => db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "UAVs" SET "OperationalStatus" = 'Maintenance' WHERE "Id" = {drone2}"""));
         var maintenance = () => w.AsInspector(inspector2, s => s.StartAsync(now.Id, default));
         (await maintenance.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("DRONE_NOT_AVAILABLE");
@@ -258,7 +258,7 @@ public class MissionResourceConflictTests
         var inspector = await w.AddUserAsync();
         var drone = await w.AddDroneAsync();
         var mission = await w.CreateMissionAsync(Hour(0), Hour(2), inspector, drone);
-        await w.AcceptAllAsync(mission);
+        await w.ReadyAsync(mission);
         await w.AsInspector(inspector, s => s.StartAsync(mission.Id, default));
         await w.AsManager(s => s.SuspendMissionAsync(mission.Id, "Weather", default));
 

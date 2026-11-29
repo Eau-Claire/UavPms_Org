@@ -8,6 +8,8 @@ using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
 using UavPms.OperationsService.Infrastructure.Persistence;
+using UavPms.OperationsService.Infrastructure.Services;
+using UavPms.Shared.Contracts.Constants;
 
 namespace UavPms.OperationsService.Infrastructure.Repositories;
 
@@ -15,6 +17,25 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
 {
     public ReportRepository(ApplicationDbContext context) : base(context)
     {
+    }
+
+    /// <summary>
+    /// Báo cáo người gọi được xem (spec §4, BD-02): SystemAdmin tất cả; người khác chỉ báo cáo thuộc vùng được gán trực tiếp.
+    /// Báo cáo không gắn vùng chỉ SystemAdmin. Dùng cho danh sách, chi tiết và thống kê.
+    /// </summary>
+    private IQueryable<Report> VisibleReports
+    {
+        get
+        {
+            var current = _context.CurrentUser;
+            if (current == null || !current.IsAuthenticated)
+                return _context.Reports.Where(_ => false);
+            if (RegionScope.IsSystemAdmin(current))
+                return _context.Reports;
+
+            var regionIds = RegionScope.RegionIds(_context, current.UserId);
+            return _context.Reports.Where(r => r.RegionId != null && regionIds.Contains(r.RegionId.Value));
+        }
     }
 
     public async Task<(IReadOnlyList<Report> Items, int TotalCount)> GetReportsPagedAsync(
@@ -27,7 +48,7 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
         string? sortBy = null,
         string? sortOrder = null)
     {
-        var query = ReadQuery
+        var query = VisibleReports
             .Include(r => r.Region)
             .Include(r => r.CreatedByUser)
             .Where(r => !r.IsDeleted);
@@ -75,7 +96,7 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
 
     public async Task<Report?> GetReportByIdWithDetailsAsync(Guid id)
     {
-        return await ReadQuery
+        return await VisibleReports
             .Include(r => r.Region)
             .Include(r => r.ApprovedBy)
             .Include(r => r.CreatedByUser)
@@ -113,8 +134,10 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
 
     private IQueryable<DetectedAnomaly> AnomaliesInScope(Report report)
     {
+        // FR-015: báo cáo vận hành không tính defect của nhiệm vụ standalone.
         var query = _context.DetectedAnomalies
-            .Where(a => !a.IsDeleted && a.SupersededById == null && a.ValidationStatus != "Rejected");
+            .Where(a => !a.IsDeleted && a.SupersededById == null && a.ValidationStatus != "Rejected"
+                        && !a.Media!.Mission!.MissionCode.StartsWith(MissionCodes.StandalonePrefix));
 
         var missionIds = report.ReportMissions.Select(rm => rm.MissionId).Distinct().ToList();
         if (missionIds.Count > 0)
@@ -130,7 +153,8 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
         if (report.RegionId.HasValue)
         {
             var regionId = report.RegionId.Value;
-            query = query.Where(a => (a.Tower != null && (a.Tower.RegionId == regionId || a.Tower.Region!.ParentId == regionId))
+            // BD-02: chỉ đúng vùng của báo cáo, không kéo dữ liệu vùng con mà người lập có thể không được gán.
+            query = query.Where(a => (a.Tower != null && a.Tower.RegionId == regionId)
                 || (a.Tower == null && a.Media!.Mission!.RegionId == regionId));
         }
 
@@ -183,32 +207,26 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
             .ToListAsync();
     }
 
+    /// <summary>
+    /// Người dùng (không phải SystemAdmin, handler đã kiểm) quản lý được báo cáo khi được gán trực tiếp vùng của báo cáo.
+    /// Không có vùng hay báo cáo không vùng thì không quản lý được; vùng cha không kéo theo vùng con (BD-02).
+    /// </summary>
     public async Task<bool> CanUserManageReportAsync(Guid userId, Report report)
     {
-        var hasScopes = await _context.UserGeographicScopes.AnyAsync(s => s.UserId == userId);
-        if (!hasScopes)
-        {
-            return true;
-        }
-
         if (!report.RegionId.HasValue)
         {
-            return true;
+            return false;
         }
 
         var regionId = report.RegionId.Value;
-        var parentId = report.Region?.ParentId
-            ?? await _context.Regions.Where(r => r.Id == regionId).Select(r => r.ParentId).FirstOrDefaultAsync();
-
-        return await _context.UserGeographicScopes.AnyAsync(s => s.UserId == userId
-            && (s.RegionId == regionId || (parentId != null && s.RegionId == parentId)));
+        return await _context.UserGeographicScopes.AnyAsync(s => s.UserId == userId && s.RegionId == regionId);
     }
 
     public async Task<(int Total, Dictionary<string, int> ByType, Dictionary<string, int> ByStatus)> GetReportStatisticsAsync(
         DateTimeOffset? from = null,
         DateTimeOffset? to = null)
     {
-        var query = ReadQuery.Where(r => !r.IsDeleted);
+        var query = VisibleReports.Where(r => !r.IsDeleted);
 
         if (from.HasValue)
         {
