@@ -449,6 +449,20 @@
       "UpstreamHttpMethod": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
     },
     {
+      "DownstreamPathTemplate": "/api/v{version}/system-settings/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "operationsservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/system/settings/{everything}",
+      "UpstreamHttpMethod": ["GET", "PUT", "POST", "OPTIONS"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/system-settings",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "operationsservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/system/settings",
+      "UpstreamHttpMethod": ["GET", "OPTIONS"]
+    },
+    {
       "DownstreamPathTemplate": "/api/v{version}/inspection-schedules/{everything}",
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [{ "Host": "operationsservice", "Port": 8080 }],

@@ -91,6 +91,13 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
 - Thông báo nhắc hạn đến realtime qua sự kiện `NotificationReceived` như thông báo thường (một sự kiện cho mỗi người nhận). Ngưỡng do SystemAdmin chỉnh trong Cài đặt hệ thống, nhóm `Reminder`.
 - Sự kiện `MissionLifecycleEvent` có thêm `type = "CHECKED_IN"`: màn nhiệm vụ tải lại trạng thái, không cần bật toast riêng (thông báo của Manager đã có ở danh sách).
 
+## 3d. Cài đặt hệ thống (29/11)
+
+- FE đang gọi `/api/v1/system/settings`, trong khi API chuẩn (có trong `openapi.json`) là `/api/v1/system-settings`; trước đây trang Cài đặt hệ thống bị 404.
+- Gateway đã thêm bí danh `/api/v1/system/settings` → `/api/v1/system-settings` (GET danh sách, GET/PUT theo `key`, POST `reload`). Quyền giữ nguyên: chỉ SystemAdmin (401 khi thiếu token, 403 với role khác).
+- FE không cần sửa để trang chạy. Khi tiện, nên đổi sang đường chuẩn `/system-settings`.
+- Có thêm nhóm `Reminder` (ngưỡng nhắc hạn §5.6). Type `SystemSettingCategory` của FE chỉ liệt kê 5 nhóm, nên các setting này chỉ hiện ở tab "Tất cả" cho tới khi FE thêm nhóm.
+
 ## 4. Mã lỗi cần thêm vào `business-error-messages.ts`
 
 ```ts
