@@ -6,7 +6,7 @@
 ## Trạng thái đồng bộ hiện tại
 - **Master Spec**: `docs/MASTER_SYSTEM_SPEC.md` (**v2.2** — §4 theo BE-REQ-005 `2026-11-29`; v2.0 khóa `2026-11-27`).
 - **Kế hoạch BA & Prompt Mẫu**: `docs/TEAM_MVP_ACTION_PLAN.md` (**v2.0**) *(chưa có trong repo BE)*.
-- **OpenAPI Contract**: `docs/contracts/openapi.json` *(xuất bản chính thức v1.0 ở PR Lớn 4)*.
+- **OpenAPI Contract**: `docs/contracts/openapi.json` — xuất lần đầu `2026-11-29` từ Gateway production (`/swagger/v1/swagger.json`, OpenAPI 3.0.1, 140 path), qua đủ kiểm tra của `scripts/export-openapi.ps1`. Phân quyền theo vùng (BE-REQ-005) không đổi schema nên file vẫn đúng sau khi merge; bản chính thức v1.0 vẫn chốt ở PR Lớn 4.
 - **Đợt hiện hành**: **PR Lớn 1 (Mainflow-First)**: BE chạy `BE-REQ-101` (Drone Detail BIST/FC + nhập tay cho Technician/SystemAdmin + bỏ BIST khỏi MF01 + MF01 chỉ chọn số lượng nhân sự); FE chạy song song `FE-REQ-004` `PR-1b2` (nốt 2 màn PMTiles Pre-Mission) → nối tiếp `FE-REQ-101`.
 - **Harness v2.0**: Đã dựng `.specify/memory/constitution.md`, `CLAUDE.md`, `.claude/hooks/` (`exit 2`), `.codex/config.toml`, EARS `_template/`, và `d:\UavPms_Holdout\`.
 
