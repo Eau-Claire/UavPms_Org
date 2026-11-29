@@ -1500,7 +1500,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                         AssignedAt = leadTechnicianId.HasValue ? now : null,
                         Status = leadTechnicianId.HasValue ? TicketStatus.Assigned : TicketStatus.Open,
                         Priority = priority,
-                        Description = $"[AI Review] {anomaly.Category?.CategoryName ?? "Khuyết tật đường dây"}: {request.ReviewNotes ?? anomaly.AnalystNotes}",
+                        Description = MaintenanceTicketDescription.FromDefectName(anomaly.Category?.CategoryName),
                         DueDate = now.AddDays(slaDays),
                         CreatedAt = now
                     };
