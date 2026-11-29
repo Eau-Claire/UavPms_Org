@@ -385,11 +385,20 @@ public class RealtimeMissionNotificationTests
             AssignmentRole = "INSPECTOR",
             Status = "Active"
         });
+        db.MissionAssignments.Add(new MissionAssignment
+        {
+            Id = Guid.NewGuid(),
+            MissionId = missionId,
+            UserId = Guid.NewGuid(),
+            AssignmentRole = "ANALYST",
+            Status = "Active",
+            ResponseStatus = "Accepted"
+        });
         await db.SaveChangesAsync();
 
         var serviceProviderMock = new Mock<IServiceProvider>();
         serviceProviderMock.Setup(sp => sp.GetService(typeof(ApplicationDbContext))).Returns(db);
-        serviceProviderMock.Setup(sp => sp.GetService(typeof(IHubContext<NotificationHub>))).Returns(_hubContextMock.Object);
+        serviceProviderMock.Setup(sp => sp.GetService(typeof(IRealtimeNotificationService))).Returns(_service);
 
         var scopeMock = new Mock<IServiceScope>();
         scopeMock.Setup(s => s.ServiceProvider).Returns(serviceProviderMock.Object);
@@ -407,10 +416,10 @@ public class RealtimeMissionNotificationTests
         var updatedMission = await db.Missions.FirstAsync(m => m.Id == missionId);
         updatedMission.OverdueNotifiedAt.Should().NotBeNull();
 
+        // Spec §5.6: Manager + thành viên chưa Accept; thành viên đã Accept không bị nhắc.
         var notifications = await db.Notifications.ToListAsync();
-        notifications.Should().ContainSingle();
-        notifications[0].UserId.Should().Be(managerId);
-        notifications[0].Type.Should().Be("MISSION_CONFIRMATION_OVERDUE");
+        notifications.Select(n => n.UserId).Should().BeEquivalentTo(new[] { managerId, inspectorId });
+        notifications.Should().OnlyContain(n => n.Type == "MISSION_CONFIRMATION_OVERDUE");
 
         var logs = await db.MissionCommunicationLogs.ToListAsync();
         logs.Should().ContainSingle();
@@ -424,5 +433,8 @@ public class RealtimeMissionNotificationTests
                 && ((MissionLifecycleEventDto)args[0]).InspectorId == inspectorId.ToString()
                 && ((MissionLifecycleEventDto)args[0]).Log!.SenderName == "Hệ Thống"),
             It.IsAny<CancellationToken>()), Times.Once);
+        // Spec Luồng 5 mục 4: không phát thêm "MissionConfirmationOverdue" hay sự kiện nào khác cho cùng lần quá hạn.
+        _clientProxyMock.Verify(p => p.SendCoreAsync(
+            It.IsAny<string>(), It.IsAny<object[]>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -82,8 +82,10 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
 | `EMERGENCY_DEFECT_REVIEW_OVERDUE` | Analyst được giao | Defect khẩn chờ duyệt quá 30 phút (`referenceType` `DetectedAnomaly`) |
 | `MAINTENANCE_DUE_SOON` / `MAINTENANCE_DUE_SOON_EMERGENCY` | Technician + Manager | Trước hạn phiếu 24 giờ (thường) / 2 giờ (Emergency) |
 | `MAINTENANCE_OVERDUE` | Technician + Manager | Phiếu quá hạn |
+| `MISSION_CONFIRMATION_OVERDUE` (đã có) | Manager **+ thành viên chưa nhận** (mới) | Quá hạn xác nhận nhiệm vụ |
 
 - Hậu tố `_EMERGENCY` = việc khẩn (có thêm email); ba loại quá hạn ở trên cũng gửi email. FE nên so `type` theo tiền tố khi gán icon / lọc.
+- Quá hạn xác nhận giờ chỉ phát `MissionLifecycleEvent` (`type = "OVERDUE"`); BE thôi phát `MissionConfirmationOverdue` (trước đây FE nhận trùng vì nghe cả hai). Listener `MissionConfirmationOverdue` có thể giữ hoặc gỡ, không ảnh hưởng.
 - Thông báo nhắc hạn đến realtime qua sự kiện `NotificationReceived` như thông báo thường (một sự kiện cho mỗi người nhận). Ngưỡng do SystemAdmin chỉnh trong Cài đặt hệ thống, nhóm `Reminder`.
 - Sự kiện `MissionLifecycleEvent` có thêm `type = "CHECKED_IN"`: màn nhiệm vụ tải lại trạng thái, không cần bật toast riêng (thông báo của Manager đã có ở danh sách).
 
