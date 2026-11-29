@@ -24,3 +24,7 @@ Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysi
 # BE-REQ-005 Slice A Gate 5 PostgreSQL + API/JWT (AC-AI01..10); RED vs HEAD policy 4/5 fail, GREEN 5/5 (2026-11-29)
 Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/AiPostgresApiFixture.cs
 Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/AiAccessAcceptanceTests.cs
+# BE-REQ-005 Ops/SignalR batch (FR-001/002/009/010); mutation RED 2/5 fail (child-region + analyst telemetry), GREEN 5/5 (2026-11-29)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005OpsAccessTests.cs
+# BE-REQ-005 report scope + standalone ticket guard (FR-005/FR-015); RED: standalone approval hit NRE / would create ticket, GREEN 2/2 (2026-11-29)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005ReportScopeTests.cs

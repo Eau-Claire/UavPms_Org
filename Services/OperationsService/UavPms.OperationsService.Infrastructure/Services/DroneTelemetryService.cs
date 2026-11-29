@@ -326,23 +326,10 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
         if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty)
             throw new ForbiddenException("AUTHENTICATION_REQUIRED");
 
-        var roles = _currentUser.Roles ?? Array.Empty<string>();
-        if (roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase))
-            return;
-
-        if (mission.ManagerId == _currentUser.UserId)
-            return;
-
-        var hasActiveAssignment = await _db.MissionAssignments.AsNoTracking()
-            .AnyAsync(a => a.MissionId == mission.Id
-                        && a.UserId == _currentUser.UserId
-                        && a.Status == MissionAssignmentStatus.Active
-                        && !a.IsDeleted, ct);
-
-        if (!hasActiveAssignment)
-        {
+        // FR-009: Admin; Manager theo vùng; Inspector được giao + vùng. Analyst/Technician một mình bị từ chối.
+        var canSeeMission = await TelemetryScope.Missions(_db, _currentUser.UserId, _currentUser.Roles).AnyAsync(m => m.Id == mission.Id, ct);
+        if (!canSeeMission)
             throw new ForbiddenException("MISSION_TELEMETRY_ACCESS_DENIED");
-        }
     }
 
     private async Task EnsureCanAccessDroneTelemetryAsync(Guid uavId, CancellationToken ct)
@@ -350,8 +337,8 @@ public sealed class DroneTelemetryService : IDroneTelemetryService
         if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty)
             throw new ForbiddenException("AUTHENTICATION_REQUIRED");
 
-        // Cùng luật với danh sách Drone: Drone thuộc vùng người gọi hoặc của nhiệm vụ đang được giao (Admin mọi Drone)
-        var canSeeDrone = await DroneScope.Visible(_db, _currentUser).AnyAsync(u => u.Id == uavId, ct);
+        // FR-009: luật telemetry riêng (TelemetryScope), không dùng quyền xem danh mục Drone.
+        var canSeeDrone = await TelemetryScope.Drones(_db, _currentUser.UserId, _currentUser.Roles).AnyAsync(u => u.Id == uavId, ct);
         if (!canSeeDrone)
             throw new ForbiddenException("DRONE_TELEMETRY_ACCESS_DENIED");
     }

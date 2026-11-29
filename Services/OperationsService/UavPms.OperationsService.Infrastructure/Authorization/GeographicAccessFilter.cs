@@ -30,29 +30,25 @@ public sealed class GeographicAccessFilter
 
     // Spec §4: mọi role trừ SystemAdmin chỉ thấy vùng được gán. Manager chưa được gán vùng không còn thấy toàn bộ bản đồ.
 
-    /// <summary>Region ids directly granted to the user, plus their direct child regions.</summary>
-    private IQueryable<Guid> ScopedRegionIds(Guid userId)
-    {
-        var granted = _context.UserGeographicScopes.AsNoTracking()
-            .Where(s => s.UserId == userId)
-            .Select(s => s.RegionId);
-        return _context.Regions.AsNoTracking()
-            .Where(r => granted.Contains(r.Id) || (r.ParentId != null && granted.Contains(r.ParentId.Value)))
-            .Select(r => r.Id);
-    }
+    /// <summary>Chỉ vùng được gán trực tiếp (BD-02: không kế thừa vùng con).</summary>
+    private IQueryable<Guid> ScopedRegionIds(Guid userId) =>
+        _context.UserGeographicScopes.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.RegionId);
 
-    /// <summary>Towers reachable through an active mission or maintenance ticket.</summary>
+    /// <summary>
+    /// Cột điện ngoài vùng nhưng thuộc nhiệm vụ đang được giao hoặc phiếu bảo trì được giao (thành viên hiện trường).
+    /// Người tạo / phụ trách không được ngoại lệ: Manager chỉ thấy theo vùng (spec §4 v2.1).
+    /// </summary>
     private IQueryable<Guid> AssignedTowerIds(Guid userId)
     {
         var activeMissionIds = _context.Missions.AsNoTracking()
             .Where(m => m.Status != MissionStatus.Completed && m.Status != MissionStatus.Cancelled
-                && (m.ManagerId == userId || m.Assignments.Any(a => a.UserId == userId && a.Status == MissionAssignmentStatus.Active)))
+                && m.Assignments.Any(a => a.UserId == userId && a.Status == MissionAssignmentStatus.Active))
             .Select(m => m.Id);
         var missionTowerIds = _context.MissionTargets.AsNoTracking()
             .Where(t => activeMissionIds.Contains(t.MissionId))
             .Select(t => t.TowerId);
         var ticketTowerIds = _context.MaintenanceTickets.AsNoTracking()
-            .Where(t => (t.TechnicianId == userId || t.ManagerId == userId)
+            .Where(t => t.TechnicianId == userId
                 && t.Status != TicketStatus.Closed && t.Status != TicketStatus.Cancelled
                 && t.Anomaly!.TowerId != null)
             .Select(t => t.Anomaly!.TowerId!.Value);

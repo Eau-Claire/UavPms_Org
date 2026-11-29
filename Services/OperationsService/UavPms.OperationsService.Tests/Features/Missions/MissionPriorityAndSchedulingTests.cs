@@ -242,8 +242,9 @@ public class MissionPriorityAndSchedulingTests
     [Fact]
     public async Task MissionOrdering_ShouldOrderEmergencyFirst_ThenPlannedStart_ThenCreatedAt()
     {
+        // Test thứ tự sắp xếp, không phải phân quyền: SystemAdmin thấy mọi nhiệm vụ nên danh sách đủ 5 dòng.
         var managerId = Guid.NewGuid();
-        var user = CreateUserMock(managerId, UserRoles.Manager);
+        var user = CreateUserMock(managerId, UserRoles.SystemAdmin);
         await using var db = CreateContext(user.Object);
 
         db.Users.Add(new User { Id = managerId, Status = "Active" });

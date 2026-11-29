@@ -3,6 +3,7 @@ using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
 using UavPms.OperationsService.Infrastructure.Persistence;
 using UavPms.OperationsService.Domain.Enums;
+using UavPms.OperationsService.Infrastructure.Services;
 
 namespace UavPms.OperationsService.Infrastructure.Repositories;
 
@@ -19,20 +20,15 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
         string? status,
         string? sortBy = "createdAt",
         bool sortDescending = true,
-        string? priority = null,
-        IReadOnlyList<Guid?>? allowedRegionIds = null)
+        string? priority = null)
     {
-        var query = _context.Missions
+        // Danh sách vận hành: chỉ nhiệm vụ người gọi được xem, không gồm nhiệm vụ standalone (spec §4, §4B).
+        var query = MissionScope.Operational(_context, _context.CurrentUser)
             .Include(m => m.Assignments.Where(a => a.Status == MissionAssignmentStatus.Active)).ThenInclude(a => a.User)
             .Include(m => m.PriorityDefects).ThenInclude(p => p.Category)
             .Include(m => m.Region)
             .Include(m => m.Manager)
             .AsQueryable();
-
-        if (allowedRegionIds != null && !allowedRegionIds.Contains(null))
-        {
-            query = query.Where(m => m.RegionId.HasValue && allowedRegionIds.Contains(m.RegionId.Value));
-        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -95,7 +91,8 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
 
     public async Task<IReadOnlyList<Mission>> GetMissionsByAssignedUserAsync(Guid userId)
     {
-        return await _context.Missions
+        // Người tạo nhiệm vụ đã mất vùng thì không còn thấy nhiệm vụ đó (không bypass phạm vi vùng).
+        return await MissionScope.Operational(_context, _context.CurrentUser)
             .AsNoTracking()
             .Include(m => m.PriorityDefects).ThenInclude(p => p.Category)
             .Include(m => m.Manager)
@@ -123,13 +120,8 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
             .FirstOrDefaultAsync(m => m.Id == id);
     }
 
-    public Task<bool> UserCanAccessAsync(Guid missionId, Guid userId, bool global, CancellationToken cancellationToken)
-    {
-        if (global) return Task.FromResult(true);
-        return _context.Missions.AnyAsync(m => m.Id == missionId &&
-            (m.ManagerId == userId || m.Assignments.Any(a => a.UserId == userId && a.Status == MissionAssignmentStatus.Active)
-             || _context.UserGeographicScopes.Any(s => s.UserId == userId && s.RegionId == m.RegionId)), cancellationToken);
-    }
+    public Task<bool> CurrentUserCanViewAsync(Guid missionId, CancellationToken cancellationToken) =>
+        MissionScope.Visible(_context, _context.CurrentUser).AnyAsync(m => m.Id == missionId, cancellationToken);
 
     public async Task CancelActiveBookingsAsync(Guid missionId, CancellationToken cancellationToken = default)
     {

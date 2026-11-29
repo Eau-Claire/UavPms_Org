@@ -429,9 +429,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                 .ToListAsync(ct);
 
         IQueryable<PreMissionAssessment> visible = _db.PreMissionAssessments
-            .Where(x => isGlobal ||
-                        x.ManagerId == _current.UserId ||
-                        userScopes.Contains(x.RegionId));
+            .Where(x => isGlobal || userScopes.Contains(x.RegionId));
 
         // BR-17 / NS-01: expire (and audit) before filtering by status, so ?status=NOT_READY never returns a row
         // that is expired by the time it is read.
@@ -1208,8 +1206,17 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             throw new ForbiddenException("ACTIVE_USER_REQUIRED");
     }
 
-    /// <summary>Pre-Mission chỉ SystemAdmin và Manager đọc (spec §4); phạm vi vùng kiểm tra ở từng truy vấn.</summary>
-    private Task RequireAssessmentReader(CancellationToken ct) => RequireManager(ct);
+    /// <summary>
+    /// BD-07: mọi role đang hoạt động được ĐỌC Pre-Mission trong vùng được gán (chỉ đọc); phạm vi vùng kiểm tra ở từng truy vấn.
+    /// Ghi (tạo, đánh giá, hủy...) vẫn chỉ SystemAdmin và Manager của vùng.
+    /// </summary>
+    private async Task RequireAssessmentReader(CancellationToken ct)
+    {
+        if (!_current.IsAuthenticated || _current.UserId == Guid.Empty)
+            throw new ForbiddenException("AUTHENTICATION_REQUIRED");
+        if (!await _db.Users.AnyAsync(x => x.Id == _current.UserId && (x.Status == "Active" || x.Status == "Enabled"), ct))
+            throw new ForbiddenException("ACTIVE_USER_REQUIRED");
+    }
 
     /// <summary>
     /// Write access (evaluate, cancel, mark completed, create mission, idempotent replay) – BR-02 / BR-14: a
@@ -1231,18 +1238,16 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             throw new ForbiddenException("REGION_MANAGEMENT_SCOPE_REQUIRED");
     }
 
-    /// <summary>Read access (GET one, spec §4): SystemAdmin, the creator, or a Manager with the region in scope.</summary>
+    /// <summary>Đọc một hồ sơ (BD-07): SystemAdmin, hoặc người có vùng của hồ sơ. Người tạo đã mất vùng không còn đọc được.</summary>
     private async Task EnsureAssessmentReadAccessAsync(PreMissionAssessment assessment, CancellationToken ct)
     {
         if (!_current.IsAuthenticated || _current.UserId == Guid.Empty)
             throw new ForbiddenException("AUTHENTICATION_REQUIRED");
 
-        if (_current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase) ||
-            assessment.ManagerId == _current.UserId)
+        if (_current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase))
             return;
 
-        if (_current.Roles.Contains(UserRoles.Manager, StringComparer.OrdinalIgnoreCase) &&
-            await HasRegionScopeAsync(assessment.RegionId, ct))
+        if (await HasRegionScopeAsync(assessment.RegionId, ct))
             return;
 
         throw new ForbiddenException("ASSESSMENT_ACCESS_DENIED");

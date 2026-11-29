@@ -76,7 +76,8 @@ public class MissionStateGuardTests
         (await w.LoadMissionAsync(mission.Id)).Status.Should().Be(MissionStatus.PendingAcceptance, "a non-required member cannot confirm the mission");
 
         var notMember = () => w.AsInspector(outsider, s => s.ConfirmMissionAsync(mission.Id, null, default));
-        (await notMember.Should().ThrowAsync<ForbiddenException>()).Which.Message.Should().Contain("USER_NOT_ASSIGNED");
+        // FR-001: người cùng vùng mà không được giao không thấy nhiệm vụ, nên bị chặn trước bước kiểm tra assignment.
+        (await notMember.Should().ThrowAsync<ForbiddenException>()).Which.Message.Should().Be("MISSION_ACCESS_DENIED");
 
         var inspectorPostpone = () => w.AsInspector(inspector, s => s.PostponeMissionAsync(mission.Id, "I want to", default));
         await inspectorPostpone.Should().ThrowAsync<ForbiddenException>();

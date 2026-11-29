@@ -21,7 +21,7 @@ using Xunit;
 namespace UavPms.OperationsService.Tests.Features.Security;
 
 /// <summary>
-/// Spec §4: dashboard, cảnh báo khẩn và Drone chỉ hiện dữ liệu của nhiệm vụ / vùng người gọi được xem
+/// BE-REQ-005 FR-001/BD-02: dashboard, cảnh báo khẩn và Drone chỉ hiện dữ liệu của nhiệm vụ / vùng người gọi được xem
 /// (SystemAdmin thấy tất cả). Dữ liệu mẫu: một nhiệm vụ ở vùng của người gọi và một nhiệm vụ ở vùng khác,
 /// mỗi nhiệm vụ có một ảnh, một defect Confirmed, một cảnh báo Open và một Drone.
 /// </summary>
@@ -88,14 +88,19 @@ public class RegionVisibilityTests
     }
 
     [Fact]
-    public async Task Dashboard_FieldMemberWithoutRegion_SeesOnlyAssignedMission()
+    public async Task Dashboard_FieldMemberNeedsAssignmentAndMissionRegion()
     {
+        // BD-02: được giao mà chưa có vùng của nhiệm vụ thì chưa thấy; có thêm vùng thì thấy đúng nhiệm vụ đó.
         var inspectorId = Guid.NewGuid();
         var inspector = User(inspectorId, UserRoles.Inspector);
         await using var db = await SeedAsync(inspector);
         db.MissionAssignments.Add(new MissionAssignment { Id = Guid.NewGuid(), MissionId = _otherMission, UserId = inspectorId, AssignmentRole = MissionAssignment.InspectorRole });
         await db.SaveChangesAsync();
 
+        (await new MonitorRepository(db, inspector).GetSummaryAsync(CancellationToken.None)).TotalMissions.Should().Be(0);
+
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = inspectorId, RegionId = _otherRegion });
+        await db.SaveChangesAsync();
         var summary = await new MonitorRepository(db, inspector).GetSummaryAsync(CancellationToken.None);
 
         summary.TotalMissions.Should().Be(1);
@@ -132,7 +137,7 @@ public class RegionVisibilityTests
     }
 
     [Fact]
-    public async Task Drones_VisibleByRegionOrAssignedMission()
+    public async Task Drones_VisibleOnlyByExplicitRegion_AssignmentDoesNotExtendIt()
     {
         var inspectorId = Guid.NewGuid();
         var inspector = User(inspectorId, UserRoles.Inspector);
@@ -146,6 +151,11 @@ public class RegionVisibilityTests
         db.MissionAssignments.Add(new MissionAssignment { Id = Guid.NewGuid(), MissionId = _otherMission, UserId = inspectorId, AssignmentRole = MissionAssignment.InspectorRole });
         await db.SaveChangesAsync();
 
+        // Được giao nhiệm vụ dùng Drone không mở rộng danh mục; chỉ vùng được gán mới có tác dụng.
+        (await repository.GetVisibleAsync()).Should().BeEmpty();
+
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = inspectorId, RegionId = _otherRegion });
+        await db.SaveChangesAsync();
         (await repository.GetVisibleAsync()).Select(u => u.Id).Should().Equal(_otherDrone);
         (await repository.IsVisibleAsync(_ownDrone)).Should().BeFalse();
     }

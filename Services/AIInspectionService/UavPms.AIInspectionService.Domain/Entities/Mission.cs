@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UavPms.AIInspectionService.Domain.Common;
+using UavPms.Shared.Contracts.Constants;
 
 namespace UavPms.AIInspectionService.Domain.Entities;
 
@@ -13,9 +14,9 @@ public class Mission : BaseEntity
 
     /// <summary>
     /// Mã của nhiệm vụ tạm gom ảnh/video upload standalone. MissionType không phân biệt được (nhiệm vụ thật cũng là
-    /// AdHoc, và OperationsService đọc MissionType là enum Scheduled/AdHoc), nên dùng tiền tố mã.
+    /// AdHoc, và OperationsService đọc MissionType là enum Scheduled/AdHoc), nên dùng tiền tố mã dùng chung.
     /// </summary>
-    public const string StandaloneCodePrefix = "STD-";
+    public const string StandaloneCodePrefix = MissionCodes.StandalonePrefix;
 
     public string MissionCode { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;

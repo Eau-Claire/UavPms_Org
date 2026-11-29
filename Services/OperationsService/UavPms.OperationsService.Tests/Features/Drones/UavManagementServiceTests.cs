@@ -213,21 +213,26 @@ public class UavManagementServiceTests
     }
 
     [Fact]
-    public async Task Technician_CanCreateUpdateAndDeleteDroneInOwnRegion()
+    public async Task Technician_CannotCreateUpdateOrDeleteDrone_EvenInOwnRegion()
     {
+        // BD-06 thay kỳ vọng cũ (Technician CRUD Drone trong vùng): dữ liệu gốc UAV chỉ Manager/SystemAdmin; Technician làm BIST/FC.
         var techId = Guid.NewGuid();
         var userMock = CreateUserMock(techId, UserRoles.Technician);
         await using var db = CreateContext(userMock.Object);
         var service = new UavManagementService(db, userMock.Object, new Mock<IDroneTechnicalInspectionService>().Object);
         var regionId = await GrantRegionAsync(db, techId);
+        var drone = new Uav { Id = Guid.NewGuid(), UavCode = "UAV-T01", Name = "Tech Drone", Model = "M300", AssignedRegionId = regionId };
+        db.Uavs.Add(drone);
+        await db.SaveChangesAsync();
 
-        var created = await service.CreateDroneAsync(
-            new CreateUavRequest { Code = "UAV-T01", Name = "Tech Drone", Model = "M300", AssignedRegionId = regionId });
-        var updated = await service.UpdateDroneAsync(created.Id, new UpdateUavRequest { Name = "Tech Drone 2" });
-        var deleted = await service.DeleteDroneAsync(created.Id);
+        var create = () => service.CreateDroneAsync(new CreateUavRequest { Code = "UAV-T02", Name = "New", Model = "M300", AssignedRegionId = regionId });
+        var update = () => service.UpdateDroneAsync(drone.Id, new UpdateUavRequest { Name = "Renamed" });
+        var delete = () => service.DeleteDroneAsync(drone.Id);
 
-        updated.Name.Should().Be("Tech Drone 2");
-        deleted.Should().BeTrue();
+        await create.Should().ThrowAsync<ForbiddenException>().WithMessage("INSUFFICIENT_PERMISSIONS");
+        await update.Should().ThrowAsync<ForbiddenException>().WithMessage("INSUFFICIENT_PERMISSIONS");
+        await delete.Should().ThrowAsync<ForbiddenException>().WithMessage("INSUFFICIENT_PERMISSIONS");
+        (await db.Uavs.SingleAsync()).Name.Should().Be("Tech Drone");
     }
 
     [Fact]
@@ -294,7 +299,7 @@ public class UavManagementServiceTests
     }
 
     [Fact]
-    public async Task GetDroneByIdAsync_OtherRegionForbidden_UnlessCallerIsOnMissionUsingDrone()
+    public async Task GetDroneByIdAsync_OtherRegionForbidden_EvenWhenCallerIsOnMissionUsingDrone()
     {
         var inspectorId = Guid.NewGuid();
         var userMock = CreateUserMock(inspectorId, UserRoles.Inspector);
@@ -316,6 +321,12 @@ public class UavManagementServiceTests
         db.Missions.Add(mission);
         await db.SaveChangesAsync();
 
+        // BD-02 thay kỳ vọng cũ: assignment không thay được vùng; chỉ khi được gán vùng của Drone mới xem được.
+        var afterAssignment = () => service.GetDroneByIdAsync(drone.Id);
+        await afterAssignment.Should().ThrowAsync<ForbiddenException>();
+
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = inspectorId, RegionId = drone.AssignedRegionId!.Value });
+        await db.SaveChangesAsync();
         (await service.GetDroneByIdAsync(drone.Id)).Code.Should().Be("UAV-M1");
     }
 

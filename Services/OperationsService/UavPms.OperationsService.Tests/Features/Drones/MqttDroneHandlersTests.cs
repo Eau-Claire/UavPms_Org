@@ -328,16 +328,20 @@ public class MqttDroneHandlersTests
 
         await using var db = CreateDbContext(MockUser(outsiderInspectorId, UserRoles.Inspector));
 
-        var uav = new Uav { Id = Guid.NewGuid(), UavCode = "UAV-HCM-01", Model = "DJI M300" };
+        // FR-009: Inspector xem telemetry khi được giao VÀ có vùng của nhiệm vụ.
+        var regionId = Guid.NewGuid();
+        var uav = new Uav { Id = Guid.NewGuid(), UavCode = "UAV-HCM-01", Model = "DJI M300", AssignedRegionId = regionId };
         var mission = new Mission
         {
             Id = Guid.NewGuid(),
             MissionCode = "MS-SEC-01",
             Title = "Secured Mission",
             ManagerId = managerId,
+            RegionId = regionId,
             UavId = uav.Id,
             Status = MissionStatus.InProgress
         };
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = assignedInspectorId, RegionId = regionId });
         db.Uavs.Add(uav);
         db.Missions.Add(mission);
         db.MissionAssignments.Add(new MissionAssignment
@@ -421,6 +425,8 @@ public class MqttDroneHandlersTests
 
         db.Users.Add(new User { Id = managerId, FullName = "Manager", Email = "mgr@uavpms.local", Status = "Active", IsEmailVerified = true });
         db.Regions.Add(region);
+        // Manager hoàn thành nhiệm vụ trong vùng mình được gán (FR-001).
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = managerId, RegionId = region.Id });
         db.Uavs.Add(uav);
         db.Missions.Add(mission);
         await db.SaveChangesAsync();

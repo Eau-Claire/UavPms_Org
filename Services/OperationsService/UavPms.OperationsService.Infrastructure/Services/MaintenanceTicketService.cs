@@ -648,15 +648,14 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             .AsSplitQuery()
             .Where(t => !t.IsDeleted);
 
-        // Spec §4: SystemAdmin thấy mọi phiếu; Technician thấy phiếu được giao; Manager thấy phiếu mình phụ trách
-        // hoặc phiếu trong vùng (vùng theo cột điện của defect, defect chưa gắn cột thì theo vùng nhiệm vụ).
+        // Spec §4 v2.1: SystemAdmin thấy mọi phiếu; Technician thấy phiếu được giao; Manager thấy phiếu trong vùng
+        // (vùng theo cột điện của defect, defect chưa gắn cột thì theo vùng nhiệm vụ). Manager phụ trách không được ngoại lệ.
         if (!RegionScope.IsSystemAdmin(_currentUser))
         {
             var uid = _currentUser.UserId;
             var isManager = RegionScope.HasRole(_currentUser, UserRoles.Manager);
             var regionIds = RegionScope.RegionIds(_db, uid);
             query = query.Where(t => t.TechnicianId == uid || (isManager && (
-                t.ManagerId == uid ||
                 (t.Anomaly!.TowerId != null && regionIds.Contains(t.Anomaly.Tower!.RegionId)) ||
                 (t.Anomaly!.TowerId == null && t.Anomaly.Media!.Mission!.RegionId != null
                     && regionIds.Contains(t.Anomaly.Media.Mission.RegionId.Value)))));
@@ -780,13 +779,11 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             .Select(a => a.Tower != null ? (Guid?)a.Tower.RegionId : a.Media!.Mission!.RegionId)
             .FirstOrDefaultAsync(ct);
 
-    /// <summary>Manager chỉ thao tác phiếu do mình phụ trách hoặc phiếu trong vùng của mình (spec §4).</summary>
+    /// <summary>Manager chỉ thao tác phiếu trong vùng của mình, kể cả phiếu mình phụ trách (spec §4 v2.1).</summary>
     private async Task<bool> IsManagerOfTicketAsync(MaintenanceTicket ticket, CancellationToken ct)
     {
         if (!RegionScope.HasRole(_currentUser, UserRoles.Manager))
             return false;
-        if (ticket.ManagerId == _currentUser.UserId)
-            return true;
         return await RegionScope.IsGrantedAsync(_db, _currentUser, await AnomalyRegionIdAsync(ticket.AnomalyId, ct), ct);
     }
 

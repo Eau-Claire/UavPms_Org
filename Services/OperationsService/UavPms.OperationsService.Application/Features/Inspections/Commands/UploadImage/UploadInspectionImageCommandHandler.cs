@@ -28,10 +28,9 @@ public class UploadInspectionImageCommandHandler
     private readonly IGenericRepository<MissionTarget> _missionTargetRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IFileStorageService _fileStorageService;
-    private readonly IEventPublisher _eventPublisher;
-    private readonly IGenericRepository<OutboxMessage>? _outboxRepository;
-    private readonly IGenericRepository<MissionAssignment>? _assignmentRepository;
-    private readonly IGenericRepository<UserGeographicScope>? _scopeRepository;
+    private readonly IGenericRepository<OutboxMessage> _outboxRepository;
+    private readonly IGenericRepository<MissionAssignment> _assignmentRepository;
+    private readonly IGenericRepository<UserGeographicScope> _scopeRepository;
     private readonly ICurrentUserServices _currentUser;
     private readonly IMissionRealtimeNotifier? _notifier;
     private readonly ILogger<UploadInspectionImageCommandHandler> _logger;
@@ -43,13 +42,12 @@ public class UploadInspectionImageCommandHandler
         IGenericRepository<MissionTarget> missionTargetRepository,
         IUnitOfWork unitOfWork,
         IFileStorageService fileStorageService,
-        IEventPublisher eventPublisher,
         IGenericRepository<OutboxMessage> outboxRepository,
         ICurrentUserServices currentUser,
         ILogger<UploadInspectionImageCommandHandler> logger,
-        IGenericRepository<MissionAssignment>? assignmentRepository = null,
-        IMissionRealtimeNotifier? notifier = null,
-        IGenericRepository<UserGeographicScope>? scopeRepository = null)
+        IGenericRepository<MissionAssignment> assignmentRepository,
+        IGenericRepository<UserGeographicScope> scopeRepository,
+        IMissionRealtimeNotifier? notifier = null)
     {
         _missionRepository = missionRepository;
         _towerRepository = towerRepository;
@@ -57,7 +55,6 @@ public class UploadInspectionImageCommandHandler
         _missionTargetRepository = missionTargetRepository;
         _unitOfWork = unitOfWork;
         _fileStorageService = fileStorageService;
-        _eventPublisher = eventPublisher;
         _outboxRepository = outboxRepository;
         _assignmentRepository = assignmentRepository;
         _scopeRepository = scopeRepository;
@@ -66,22 +63,9 @@ public class UploadInspectionImageCommandHandler
         _logger = logger;
     }
 
-    public UploadInspectionImageCommandHandler(
-        IGenericRepository<Mission> missionRepository,
-        IGenericRepository<Tower> towerRepository,
-        IGenericRepository<InspectionMedia> mediaRepository,
-        IGenericRepository<MissionTarget> missionTargetRepository,
-        IUnitOfWork unitOfWork,
-        IFileStorageService fileStorageService,
-        IEventPublisher eventPublisher,
-        ICurrentUserServices currentUser,
-        ILogger<UploadInspectionImageCommandHandler> logger)
-        : this(missionRepository, towerRepository, mediaRepository, missionTargetRepository, unitOfWork,
-            fileStorageService, eventPublisher, null!, currentUser, logger, null, null) { }
-
     /// <summary>
-    /// Quyền upload ảnh/video vào nhiệm vụ (spec §4): SystemAdmin; Inspector hoặc Analyst được giao trong nhiệm vụ;
-    /// Analyst thuộc vùng của nhiệm vụ. Manager và Technician không upload.
+    /// Quyền upload ảnh/video vào nhiệm vụ (FR-002): SystemAdmin; Inspector hoặc Analyst được giao trong nhiệm vụ
+    /// (vai trò phân công khớp role tài khoản) VÀ có vùng của nhiệm vụ. Manager, Technician không upload.
     /// </summary>
     private async Task<bool> CanUploadAsync(Mission mission, CancellationToken cancellationToken)
     {
@@ -101,24 +85,18 @@ public class UploadInspectionImageCommandHandler
             return false;
         }
 
-        if (isInspector && mission.PrimaryInspectorId() == userId)
+        // Nhiệm vụ không có vùng: chỉ SystemAdmin (FR-001).
+        if (!mission.RegionId.HasValue)
         {
-            return true;
+            return false;
         }
 
-        if (_assignmentRepository != null)
-        {
-            var assignments = await _assignmentRepository.FindAsync(
-                a => a.MissionId == mission.Id && a.UserId == userId && a.Status == MissionAssignmentStatus.Active,
-                track: false);
-            if (assignments.Any(a => (isInspector && a.HasRole(MissionAssignment.InspectorRole))
-                                     || (isAnalyst && a.HasRole(MissionAssignment.AnalystRole))))
-            {
-                return true;
-            }
-        }
-
-        if (!isAnalyst || !mission.RegionId.HasValue || _scopeRepository == null)
+        var assignments = await _assignmentRepository.FindAsync(
+            a => a.MissionId == mission.Id && a.UserId == userId && a.Status == MissionAssignmentStatus.Active,
+            track: false);
+        var hasMatchingAssignment = assignments.Any(a => (isInspector && a.HasRole(MissionAssignment.InspectorRole))
+                                                         || (isAnalyst && a.HasRole(MissionAssignment.AnalystRole)));
+        if (!hasMatchingAssignment)
         {
             return false;
         }
@@ -263,16 +241,14 @@ public class UploadInspectionImageCommandHandler
         };
 
         await _mediaRepository.AddAsync(media);
-        if (_outboxRepository != null)
+        // Sự kiện đi qua outbox trong cùng transaction với media để không mất / không phát khi lưu lỗi.
+        await _outboxRepository.AddAsync(new OutboxMessage
         {
-            await _outboxRepository.AddAsync(new OutboxMessage
-            {
-                Id = integrationEvent.EventId,
-                MessageType = nameof(InspectionMediaUploadedEvent),
-                Payload = JsonSerializer.Serialize(integrationEvent),
-                OccurredAt = integrationEvent.OccurredAt
-            });
-        }
+            Id = integrationEvent.EventId,
+            MessageType = nameof(InspectionMediaUploadedEvent),
+            Payload = JsonSerializer.Serialize(integrationEvent),
+            OccurredAt = integrationEvent.OccurredAt
+        });
         try
         {
             await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -287,9 +263,6 @@ public class UploadInspectionImageCommandHandler
             }
             throw new InfrastructureOperationException("DATABASE_FAILURE", "Failed to persist inspection media.", ex);
         }
-
-        if (_outboxRepository == null)
-            await _eventPublisher.PublishAsync(integrationEvent);
 
         if (_notifier != null)
         {

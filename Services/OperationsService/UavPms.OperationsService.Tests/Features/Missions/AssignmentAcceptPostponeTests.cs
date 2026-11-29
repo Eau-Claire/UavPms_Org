@@ -10,6 +10,8 @@ using UavPms.OperationsService.Infrastructure.Services;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.OperationsService.Tests.Common.Utilities;
 
+using UavPms.OperationsService.Tests.Common;
+
 namespace UavPms.OperationsService.Tests.Features.Missions;
 
 public class AssignmentAcceptPostponeTests
@@ -62,6 +64,7 @@ public class AssignmentAcceptPostponeTests
         };
         mission.Assignments.Add(assignment);
         db.Missions.Add(mission);
+        TestRegion.PlaceWithMembers(db, mission);
         await db.SaveChangesAsync();
 
         var service = new MissionLifecycleService(db, user.Object);
@@ -106,6 +109,7 @@ public class AssignmentAcceptPostponeTests
         };
         mission.Assignments.Add(assignment);
         db.Missions.Add(mission);
+        TestRegion.PlaceWithMembers(db, mission);
         await db.SaveChangesAsync();
 
         var service = new MissionLifecycleService(db, user.Object);
@@ -154,6 +158,7 @@ public class AssignmentAcceptPostponeTests
         };
         mission.Assignments.Add(assignment);
         db.Missions.Add(mission);
+        TestRegion.PlaceWithMembers(db, mission);
         await db.SaveChangesAsync();
 
         var service = new MissionLifecycleService(db, user.Object);

@@ -36,18 +36,15 @@ namespace UavPms.OperationsService.Infrastructure.Repositories
             _currentUser = currentUser;
         }
 
-        // Dashboard chỉ tính dữ liệu của các nhiệm vụ người gọi được xem (spec §4, lọc trong SQL).
-        private IQueryable<Mission> VisibleMissions => MissionScope.Visible(_context, _currentUser).AsNoTracking();
+        // Dashboard chỉ tính nhiệm vụ vận hành người gọi được xem (spec §4), bỏ nhiệm vụ standalone (spec §4B). Lọc trong SQL.
+        private IQueryable<Mission> VisibleMissions => MissionScope.Operational(_context, _currentUser).AsNoTracking();
 
         private IQueryable<InspectionMedia> VisibleMedia
         {
             get
             {
-                var media = _context.InspectionMedia.AsNoTracking();
-                if (RegionScope.IsSystemAdmin(_currentUser))
-                    return media;
-                var missionIds = MissionScope.VisibleIds(_context, _currentUser);
-                return media.Where(m => missionIds.Contains(m.MissionId));
+                var missionIds = VisibleMissions.Select(m => m.Id);
+                return _context.InspectionMedia.AsNoTracking().Where(m => missionIds.Contains(m.MissionId));
             }
         }
 
@@ -55,11 +52,8 @@ namespace UavPms.OperationsService.Infrastructure.Repositories
         {
             get
             {
-                var anomalies = _context.DetectedAnomalies.AsNoTracking();
-                if (RegionScope.IsSystemAdmin(_currentUser))
-                    return anomalies;
-                var missionIds = MissionScope.VisibleIds(_context, _currentUser);
-                return anomalies.Where(a => missionIds.Contains(a.Media!.MissionId));
+                var missionIds = VisibleMissions.Select(m => m.Id);
+                return _context.DetectedAnomalies.AsNoTracking().Where(a => missionIds.Contains(a.Media!.MissionId));
             }
         }
 

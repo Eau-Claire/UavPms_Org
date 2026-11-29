@@ -21,8 +21,7 @@ public class GetMissionDetailsQueryHandler : IRequestHandler<GetMissionDetailsQu
     
     public async Task<MissionDto> Handle(GetMissionDetailsQuery request, CancellationToken cancellationToken)
     {
-        if (_current is { IsAuthenticated: true } && !await _missionRepository.UserCanAccessAsync(request.Id, _current.UserId,
-                _current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase), cancellationToken))
+        if (_current is { IsAuthenticated: true } && !await _missionRepository.CurrentUserCanViewAsync(request.Id, cancellationToken))
             throw new ForbiddenException("MISSION_ACCESS_DENIED");
         var mission = await _missionRepository.GetMissionDetailsByIdAsync(request.Id);
         if (mission  == null)

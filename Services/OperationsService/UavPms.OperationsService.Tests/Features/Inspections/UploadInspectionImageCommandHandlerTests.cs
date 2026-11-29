@@ -27,10 +27,14 @@ public class UploadInspectionImageCommandHandlerTests
     private readonly Mock<IGenericRepository<MissionTarget>> _missionTargetRepositoryMock;
     private readonly Mock<IUnitOfWork> _unitOfWorkMock;
     private readonly Mock<IFileStorageService> _fileStorageServiceMock;
-    private readonly Mock<IEventPublisher> _eventPublisherMock;
+    private readonly Mock<IGenericRepository<OutboxMessage>> _outboxRepositoryMock;
     private readonly Mock<ICurrentUserServices> _currentUserServicesMock;
     private readonly Mock<ILogger<UploadInspectionImageCommandHandler>> _loggerMock;
     private readonly UploadInspectionImageCommandHandler _handler;
+
+    // Dữ liệu phân quyền upload của từng test (FR-002: assignment khớp role + vùng của nhiệm vụ).
+    private readonly List<MissionAssignment> _assignments = new();
+    private readonly List<UserGeographicScope> _scopes = new();
 
     public UploadInspectionImageCommandHandlerTests()
     {
@@ -40,11 +44,18 @@ public class UploadInspectionImageCommandHandlerTests
         _missionTargetRepositoryMock = new Mock<IGenericRepository<MissionTarget>>();
         _unitOfWorkMock = new Mock<IUnitOfWork>();
         _fileStorageServiceMock = new Mock<IFileStorageService>();
-        _eventPublisherMock = new Mock<IEventPublisher>();
+        _outboxRepositoryMock = new Mock<IGenericRepository<OutboxMessage>>();
         _currentUserServicesMock = new Mock<ICurrentUserServices>();
         // Field uploads come from Inspector accounts; tests that check other roles override this.
         _currentUserServicesMock.Setup(s => s.Roles).Returns(new[] { UserRoles.Inspector });
         _loggerMock = new Mock<ILogger<UploadInspectionImageCommandHandler>>();
+
+        var assignmentRepository = new Mock<IGenericRepository<MissionAssignment>>();
+        assignmentRepository.Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<MissionAssignment, bool>>>(), false))
+            .ReturnsAsync((System.Linq.Expressions.Expression<Func<MissionAssignment, bool>> filter, bool _) => _assignments.Where(filter.Compile()).ToList());
+        var scopeRepository = new Mock<IGenericRepository<UserGeographicScope>>();
+        scopeRepository.Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<UserGeographicScope, bool>>>(), false))
+            .ReturnsAsync((System.Linq.Expressions.Expression<Func<UserGeographicScope, bool>> filter, bool _) => _scopes.Where(filter.Compile()).ToList());
 
         _handler = new UploadInspectionImageCommandHandler(
             _missionRepositoryMock.Object,
@@ -53,10 +64,24 @@ public class UploadInspectionImageCommandHandlerTests
             _missionTargetRepositoryMock.Object,
             _unitOfWorkMock.Object,
             _fileStorageServiceMock.Object,
-            _eventPublisherMock.Object,
+            _outboxRepositoryMock.Object,
             _currentUserServicesMock.Object,
-            _loggerMock.Object
+            _loggerMock.Object,
+            assignmentRepository.Object,
+            scopeRepository.Object
         );
+    }
+
+    /// <summary>Đặt nhiệm vụ vào một vùng, giao <paramref name="userId"/> với vai trò <paramref name="role"/> và (tùy chọn) gán vùng đó cho họ.</summary>
+    private void Assign(Mission mission, Guid userId, string role, bool grantRegion = true)
+    {
+        mission.RegionId ??= Guid.NewGuid();
+        _assignments.Add(new MissionAssignment
+        {
+            MissionId = mission.Id, UserId = userId, AssignmentRole = role, Status = MissionAssignmentStatus.Active
+        });
+        if (grantRegion)
+            _scopes.Add(new UserGeographicScope { UserId = userId, RegionId = mission.RegionId.Value });
     }
 
     [Fact]
@@ -87,7 +112,7 @@ public class UploadInspectionImageCommandHandlerTests
         _fileStorageServiceMock.Verify(s => s.SaveImageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _mediaRepositoryMock.Verify(r => r.AddAsync(It.IsAny<InspectionMedia>()), Times.Never);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        _eventPublisherMock.Verify(p => p.PublishAsync(It.IsAny<InspectionMediaUploadedEvent>()), Times.Never);
+        _outboxRepositoryMock.Verify(r => r.AddAsync(It.IsAny<OutboxMessage>()), Times.Never);
     }
 
     [Fact]
@@ -106,7 +131,8 @@ public class UploadInspectionImageCommandHandlerTests
             ContentType = "image/jpeg"
         };
 
-        var mission = new Mission { Id = missionId, Status = MissionStatus.InProgress };
+        var mission = new Mission
+        { Id = missionId, Status = MissionStatus.InProgress };
 
         _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false))
             .ReturnsAsync(mission);
@@ -124,7 +150,7 @@ public class UploadInspectionImageCommandHandlerTests
         _fileStorageServiceMock.Verify(s => s.SaveImageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _mediaRepositoryMock.Verify(r => r.AddAsync(It.IsAny<InspectionMedia>()), Times.Never);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        _eventPublisherMock.Verify(p => p.PublishAsync(It.IsAny<InspectionMediaUploadedEvent>()), Times.Never);
+        _outboxRepositoryMock.Verify(r => r.AddAsync(It.IsAny<OutboxMessage>()), Times.Never);
     }
 
     [Fact]
@@ -139,9 +165,9 @@ public class UploadInspectionImageCommandHandlerTests
         var mission = new Mission
         {
             Id = missionId,
-            Assignments = { new MissionAssignment { UserId = inspectorId, AssignmentRole = "INSPECTOR" } },
             Status = MissionStatus.InProgress
         };
+        Assign(mission, inspectorId, MissionAssignment.InspectorRole);
 
         var tower = new Tower { Id = towerId };
 
@@ -173,7 +199,7 @@ public class UploadInspectionImageCommandHandlerTests
         _fileStorageServiceMock.Verify(s => s.SaveImageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _mediaRepositoryMock.Verify(r => r.AddAsync(It.IsAny<InspectionMedia>()), Times.Never);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        _eventPublisherMock.Verify(p => p.PublishAsync(It.IsAny<InspectionMediaUploadedEvent>()), Times.Never);
+        _outboxRepositoryMock.Verify(r => r.AddAsync(It.IsAny<OutboxMessage>()), Times.Never);
     }
 
     [Fact]
@@ -185,9 +211,10 @@ public class UploadInspectionImageCommandHandlerTests
         {
             Id = missionId,
             ManagerId = Guid.NewGuid(),
-            Assignments = { new MissionAssignment { UserId = analystId, AssignmentRole = "INSPECTOR" } },
             Status = MissionStatus.InProgress
         };
+        // Được giao vai trò INSPECTOR (không khớp role Analyst) và không có vùng.
+        Assign(mission, analystId, MissionAssignment.InspectorRole, grantRegion: false);
         _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false)).ReturnsAsync(mission);
         _currentUserServicesMock.Setup(s => s.UserId).Returns(analystId);
         _currentUserServicesMock.Setup(s => s.Roles).Returns(new[] { UserRoles.Analyst });
@@ -217,9 +244,9 @@ public class UploadInspectionImageCommandHandlerTests
         {
             Id = missionId,
             ManagerId = isMissionManager ? currentUserId : Guid.NewGuid(),
-            Assignments = { new MissionAssignment { UserId = Guid.NewGuid(), AssignmentRole = "INSPECTOR" } },
             Status = MissionStatus.InProgress
         };
+        Assign(mission, Guid.NewGuid(), MissionAssignment.InspectorRole);
         var command = new UploadInspectionImageCommand
         {
             MissionId = missionId,
@@ -248,25 +275,19 @@ public class UploadInspectionImageCommandHandlerTests
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task Handle_Analyst_MayUploadWhenAssignedAsAnalystOrInMissionRegion(bool assigned, bool inRegion)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handle_Analyst_MayUploadOnlyWhenAssignedAsAnalyst(bool assigned)
     {
-        // Spec §4: Analyst được giao trong nhiệm vụ, hoặc Analyst của vùng nhiệm vụ, được upload ảnh/video.
+        // FR-002: Analyst được giao + có vùng thì upload được; Analyst chỉ có vùng mà không được giao thì bị chặn.
         var missionId = Guid.NewGuid();
         var regionId = Guid.NewGuid();
         var analystId = Guid.NewGuid();
-        var mission = new Mission { Id = missionId, ManagerId = Guid.NewGuid(), RegionId = regionId, Status = MissionStatus.InProgress };
-        var assignments = new Mock<IGenericRepository<MissionAssignment>>();
-        assignments.Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<MissionAssignment, bool>>>(), false))
-            .ReturnsAsync(assigned
-                ? new List<MissionAssignment> { new() { MissionId = missionId, UserId = analystId, AssignmentRole = MissionAssignment.AnalystRole } }
-                : new List<MissionAssignment>());
-        var scopes = new Mock<IGenericRepository<UserGeographicScope>>();
-        scopes.Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<UserGeographicScope, bool>>>(), false))
-            .ReturnsAsync(inRegion
-                ? new List<UserGeographicScope> { new() { UserId = analystId, RegionId = regionId } }
-                : new List<UserGeographicScope>());
+        var mission = new Mission
+        { Id = missionId, ManagerId = Guid.NewGuid(), RegionId = regionId, Status = MissionStatus.InProgress };
+        _scopes.Add(new UserGeographicScope { UserId = analystId, RegionId = regionId });
+        if (assigned)
+            Assign(mission, analystId, MissionAssignment.AnalystRole, grantRegion: false);
         _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false)).ReturnsAsync(mission);
         _currentUserServicesMock.Setup(s => s.UserId).Returns(analystId);
         _currentUserServicesMock.Setup(s => s.Roles).Returns(new[] { UserRoles.Analyst });
@@ -274,18 +295,15 @@ public class UploadInspectionImageCommandHandlerTests
             .ReturnsAsync(new List<MissionTarget>());
         _fileStorageServiceMock.Setup(s => s.SaveImageAsync(It.IsAny<Stream>(), "a.jpg", It.IsAny<CancellationToken>()))
             .ReturnsAsync("uav-media/a.jpg");
-        var handler = new UploadInspectionImageCommandHandler(
-            _missionRepositoryMock.Object, _assetRepositoryMock.Object, _mediaRepositoryMock.Object,
-            _missionTargetRepositoryMock.Object, _unitOfWorkMock.Object, _fileStorageServiceMock.Object,
-            _eventPublisherMock.Object, Mock.Of<IGenericRepository<OutboxMessage>>(), _currentUserServicesMock.Object,
-            _loggerMock.Object, assignments.Object, scopeRepository: scopes.Object);
-
-        Func<Task> act = async () => await handler.Handle(new UploadInspectionImageCommand
+        Func<Task> act = async () => await _handler.Handle(new UploadInspectionImageCommand
         {
             MissionId = missionId, CapturedAt = DateTime.UtcNow, FileStream = new MemoryStream(), FileName = "a.jpg", ContentType = "image/jpeg"
         }, CancellationToken.None);
 
-        await act.Should().NotThrowAsync<ForbiddenException>();
+        if (assigned)
+            await act.Should().NotThrowAsync<ForbiddenException>();
+        else
+            await act.Should().ThrowAsync<ForbiddenException>();
     }
 
     [Theory]
@@ -300,9 +318,9 @@ public class UploadInspectionImageCommandHandlerTests
         var mission = new Mission
         {
             Id = missionId,
-            Assignments = { new MissionAssignment { UserId = inspectorId, AssignmentRole = "INSPECTOR" } },
             Status = status
         };
+        Assign(mission, inspectorId, MissionAssignment.InspectorRole);
 
         _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false))
             .ReturnsAsync(mission);
@@ -339,9 +357,9 @@ public class UploadInspectionImageCommandHandlerTests
         var mission = new Mission
         {
             Id = missionId,
-            Assignments = { new MissionAssignment { UserId = inspectorId, AssignmentRole = "INSPECTOR" } },
             Status = MissionStatus.InProgress
         };
+        Assign(mission, inspectorId, MissionAssignment.InspectorRole);
 
         var tower = new Tower { Id = towerId };
         var capturedAt = DateTime.UtcNow;
@@ -393,12 +411,11 @@ public class UploadInspectionImageCommandHandlerTests
 
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
 
-        _eventPublisherMock.Verify(p => p.PublishAsync(It.Is<InspectionMediaUploadedEvent>(e =>
-            e.MissionId == missionId &&
-            e.TowerId == towerId &&
-            e.FileUrl == fileUrl &&
-            e.MediaType == "Image" &&
-            e.UploadedBy == inspectorId
+        _outboxRepositoryMock.Verify(r => r.AddAsync(It.Is<OutboxMessage>(m =>
+            m.MessageType == nameof(InspectionMediaUploadedEvent) &&
+            m.Payload.Contains(missionId.ToString()) &&
+            m.Payload.Contains(inspectorId.ToString()) &&
+            m.Payload.Contains(fileUrl)
         )), Times.Once);
     }
 
@@ -408,8 +425,9 @@ public class UploadInspectionImageCommandHandlerTests
         var missionId = Guid.NewGuid();
         var towerId = Guid.NewGuid();
         var inspectorId = Guid.NewGuid();
-        _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false))
-            .ReturnsAsync(new Mission { Id = missionId, Status = MissionStatus.InProgress, Assignments = { new MissionAssignment { UserId = inspectorId, AssignmentRole = "INSPECTOR" } } });
+        var mission = new Mission { Id = missionId, Status = MissionStatus.InProgress };
+        Assign(mission, inspectorId, MissionAssignment.InspectorRole);
+        _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false)).ReturnsAsync(mission);
         _assetRepositoryMock.Setup(r => r.GetByIdAsync(towerId, false))
             .ReturnsAsync(new Tower { Id = towerId });
         _currentUserServicesMock.SetupGet(x => x.UserId).Returns(inspectorId);
@@ -439,8 +457,9 @@ public class UploadInspectionImageCommandHandlerTests
     {
         var missionId = Guid.NewGuid();
         var inspectorId = Guid.NewGuid();
-        _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false))
-            .ReturnsAsync(new Mission { Id = missionId, Status = MissionStatus.InProgress, Assignments = { new MissionAssignment { UserId = inspectorId, AssignmentRole = "INSPECTOR" } } });
+        var mission = new Mission { Id = missionId, Status = MissionStatus.InProgress };
+        Assign(mission, inspectorId, MissionAssignment.InspectorRole);
+        _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false)).ReturnsAsync(mission);
         _currentUserServicesMock.SetupGet(x => x.UserId).Returns(inspectorId);
         _fileStorageServiceMock.Setup(s => s.SaveImageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("/images/pole.png");
@@ -488,6 +507,6 @@ public class UploadInspectionImageCommandHandlerTests
         result.FileUrl.Should().Be("/images/old.png");
         _fileStorageServiceMock.Verify(s => s.SaveImageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _mediaRepositoryMock.Verify(r => r.AddAsync(It.IsAny<InspectionMedia>()), Times.Never);
-        _eventPublisherMock.Verify(p => p.PublishAsync(It.IsAny<InspectionMediaUploadedEvent>()), Times.Never);
+        _outboxRepositoryMock.Verify(r => r.AddAsync(It.IsAny<OutboxMessage>()), Times.Never);
     }
 }

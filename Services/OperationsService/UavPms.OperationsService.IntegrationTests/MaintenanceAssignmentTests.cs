@@ -150,6 +150,8 @@ public class MaintenanceAssignmentTests
         var mission = new Mission { Id = Guid.NewGuid(), MissionCode = $"M-{tag}", Title = "Mission", ManagerId = managerId, Status = MissionStatus.InProgress, RegionId = region.Id };
         var category = new DefectCategory { CategoryCode = $"C-{tag}", CategoryName = "Insulator crack", Description = "", SeverityWeight = 1 };
         db.AddRange(region, tower, mission, category);
+        // Manager thao tác phiếu vì có vùng của phiếu, không phải vì đứng tên phụ trách (FR-001).
+        db.UserGeographicScopes.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
         await db.SaveChangesAsync();
 
         var media = new InspectionMedia { Id = Guid.NewGuid(), MissionId = mission.Id, TowerId = tower.Id, MediaType = "Image", ValidationStatus = "PendingReview", FileUrl = "uav-media/it.jpg", CapturedAt = DateTime.UtcNow };

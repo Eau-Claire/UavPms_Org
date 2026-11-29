@@ -39,6 +39,8 @@ public class MissionActivityRoleTests
             var mission = new Mission { Id = Guid.NewGuid(), MissionCode = $"M-{tag}", Title = "Mission", ManagerId = managerId, Status = MissionStatus.InProgress, RegionId = region.Id };
             missionId = mission.Id;
             db.AddRange(region, mission);
+            // Manager đọc hoạt động vì có vùng của nhiệm vụ (FR-001), không vì là người tạo.
+            db.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
             db.Add(new MissionAssignment { Id = Guid.NewGuid(), MissionId = mission.Id, UserId = analystId, AssignmentRole = "analyst", AssignedById = managerId });
             db.AddRange(
                 new MissionCommunicationLog { MissionId = mission.Id, SenderId = managerId, Content = "from manager" },

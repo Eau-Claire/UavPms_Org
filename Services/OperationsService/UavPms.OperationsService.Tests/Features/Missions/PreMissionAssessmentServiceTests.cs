@@ -316,6 +316,8 @@ public class PreMissionAssessmentServiceTests
         db.Users.Add(new User { Id = managerId, Status = "Active" });
         var region = new Region { Id = Guid.NewGuid(), Code = "REG-01" };
         db.Regions.Add(region);
+        // Người tạo không được bỏ qua vùng (BD-07): Manager đọc hồ sơ vì có vùng của hồ sơ.
+        db.UserGeographicScopes.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
 
         var assessment = new PreMissionAssessment
         {
@@ -646,6 +648,8 @@ public class PreMissionAssessmentServiceTests
         db.Users.Add(new User { Id = managerId, Status = "Active" });
         var region = new Region { Id = Guid.NewGuid(), Code = "REG-01" };
         db.Regions.Add(region);
+        // Người tạo không được bỏ qua vùng (BD-07): Manager đọc hồ sơ vì có vùng của hồ sơ.
+        db.UserGeographicScopes.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
 
         var a1 = new PreMissionAssessment
         {
@@ -697,6 +701,8 @@ public class PreMissionAssessmentServiceTests
         db.Users.Add(new User { Id = managerId, Status = "Active" });
         var region = new Region { Id = Guid.NewGuid(), Code = "REG-01" };
         db.Regions.Add(region);
+        // Người tạo không được bỏ qua vùng (BD-07): Manager đọc hồ sơ vì có vùng của hồ sơ.
+        db.UserGeographicScopes.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
 
         var a1 = new PreMissionAssessment
         {

@@ -241,7 +241,7 @@ public class MissionDroneExecutionTests
 
         // Assert
         await act.Should().ThrowAsync<ForbiddenException>()
-            .WithMessage("USER_NOT_ASSIGNED_TO_MISSION");
+            .WithMessage("MISSION_ACCESS_DENIED"); // FR-001: Inspector không được giao thì không thấy nhiệm vụ, kể cả cùng vùng
     }
 
     [Fact]
@@ -276,6 +276,6 @@ public class MissionDroneExecutionTests
 
         // Assert
         await act.Should().ThrowAsync<ForbiddenException>()
-            .WithMessage("USER_NOT_ASSIGNED_TO_MISSION");
+            .WithMessage("MISSION_ACCESS_DENIED"); // FR-001: Inspector không được giao thì không thấy nhiệm vụ, kể cả cùng vùng
     }
 }

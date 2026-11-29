@@ -110,7 +110,7 @@ public sealed class UavManagementService : IUavManagementService
     public async Task<UavDetailsDto> CreateDroneAsync(CreateUavRequest request, CancellationToken ct = default)
     {
         EnsureDroneManagementRole();
-        // Manager/Technician chỉ tạo Drone trong vùng của mình (SystemAdmin mọi vùng).
+        // Manager chỉ tạo Drone trong vùng của mình (SystemAdmin mọi vùng).
         await DroneRegionScope.EnsureRegionAsync(_db, _current, request.AssignedRegionId, ct);
 
         if (string.IsNullOrWhiteSpace(request.Code))
@@ -592,15 +592,13 @@ public sealed class UavManagementService : IUavManagementService
         };
     }
 
-    /// <summary>Tạo/sửa/xóa Drone: SystemAdmin, Manager và Technician; phạm vi vùng kiểm tra riêng ở từng thao tác.</summary>
+    /// <summary>Tạo/sửa/xóa Drone (BD-06): SystemAdmin và Manager; phạm vi vùng kiểm tra riêng ở từng thao tác.</summary>
     private void EnsureDroneManagementRole()
     {
         if (!_current.IsAuthenticated || _current.UserId == Guid.Empty)
             throw new ForbiddenException("AUTHENTICATION_REQUIRED");
 
-        var isAuthorized = RegionScope.IsSystemAdmin(_current)
-            || RegionScope.HasRole(_current, UserRoles.Manager)
-            || RegionScope.HasRole(_current, UserRoles.Technician);
+        var isAuthorized = RegionScope.IsSystemAdmin(_current) || RegionScope.HasRole(_current, UserRoles.Manager);
 
         if (!isAuthorized)
             throw new ForbiddenException("INSUFFICIENT_PERMISSIONS");

@@ -450,7 +450,7 @@ public class AssessmentEvaluationTests
     }
 
     [Fact]
-    public async Task WriteActions_RequireCurrentRegionScope_FieldStaffCannotRead()
+    public async Task WriteActions_RequireCurrentRegionScope_FieldStaffReadOnlyInRegion()
     {
         if (!_pg.Available) return;
 
@@ -473,16 +473,17 @@ public class AssessmentEvaluationTests
             var cancel = () => service.CancelAsync(assessmentId, null, CancellationToken.None);
             await cancel.Should().ThrowAsync<ForbiddenException>().WithMessage("REGION_MANAGEMENT_SCOPE_REQUIRED");
 
-            (await service.GetAsync(assessmentId, CancellationToken.None)).Id.Should().Be(assessmentId);
+            // BD-07 thay kỳ vọng cũ: người tạo đã mất vùng cũng không còn đọc được.
+            var read = () => service.GetAsync(assessmentId, CancellationToken.None);
+            await read.Should().ThrowAsync<ForbiddenException>().WithMessage("ASSESSMENT_ACCESS_DENIED");
         }
 
-        // Spec §4: Pre-Mission chỉ SystemAdmin và Manager của vùng xem; Technician/Inspector không đọc.
+        // BD-07: Technician/Inspector có vùng được ĐỌC Pre-Mission nhưng không được ghi.
         var technician = Current(site.TechnicianId, UserRoles.Technician);
         await using (var db = _pg.CreateContext(technician))
         {
             var service = new PreMissionAssessmentService(db, technician);
-            var read = () => service.GetAsync(assessmentId, CancellationToken.None);
-            await read.Should().ThrowAsync<ForbiddenException>().WithMessage("ASSESSMENT_PERMISSION_REQUIRED");
+            (await service.GetAsync(assessmentId, CancellationToken.None)).Id.Should().Be(assessmentId);
             var evaluate = () => service.EvaluateAsync(assessmentId, CancellationToken.None);
             await evaluate.Should().ThrowAsync<ForbiddenException>();
         }

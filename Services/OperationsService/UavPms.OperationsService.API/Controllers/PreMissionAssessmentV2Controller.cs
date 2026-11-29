@@ -20,8 +20,8 @@ namespace UavPms.OperationsService.API.Controllers;
 [Authorize]
 public sealed class PreMissionAssessmentV2Controller : ControllerBase
 {
-    // Pre-Mission chỉ SystemAdmin và Manager của vùng xem (spec §4); service kiểm tra vùng.
-    private const string AssessmentReaders = UserRoles.AdminAndManager;
+    // BD-07: mọi role được ĐỌC Pre-Mission trong vùng được gán; ghi chỉ SystemAdmin/Manager. Service kiểm tra vùng.
+    private const string AssessmentReaders = UserRoles.AllAuthenticatedRoles;
 
     private readonly PreMissionAssessmentService _service;
     private readonly ISender? _mediator;

@@ -1,3 +1,4 @@
+using UavPms.Shared.Contracts.Constants;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
@@ -11,11 +12,13 @@ namespace UavPms.OperationsService.Tests.Features.Missions;
 
 public class MissionRepositoryTests
 {
-    private static ApplicationDbContext CreateContext()
+    /// <summary>Repository lọc theo người gọi (MissionScope), nên context mang đúng người dùng của test.</summary>
+    private static ApplicationDbContext CreateContext(Guid userId, string role)
     {
         var userMock = new Mock<ICurrentUserServices>();
-        userMock.SetupGet(u => u.UserId).Returns(Guid.NewGuid());
+        userMock.SetupGet(u => u.UserId).Returns(userId);
         userMock.SetupGet(u => u.IsAuthenticated).Returns(true);
+        userMock.SetupGet(u => u.Roles).Returns(new[] { role });
 
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -27,8 +30,11 @@ public class MissionRepositoryTests
     [Fact]
     public async Task GetMissionsByAssignedUserAsync_ShouldExcludeMissionsWhereAssignmentIsRevoked()
     {
-        await using var db = CreateContext();
         var pilotId = Guid.NewGuid();
+        var regionId = Guid.NewGuid();
+        await using var db = CreateContext(pilotId, UserRoles.Inspector);
+        // FR-001: Inspector cần cả vùng của nhiệm vụ lẫn assignment Active.
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = pilotId, RegionId = regionId });
         var otherUserId = Guid.NewGuid();
         var managerId = Guid.NewGuid();
 
@@ -45,6 +51,7 @@ public class MissionRepositoryTests
             MissionCode = "MSN-REVOKED",
             Title = "Revoked Mission",
             ManagerId = managerId,
+            RegionId = regionId,
             Status = MissionStatus.PendingAcceptance
         };
         mission1.Assignments.Add(new MissionAssignment
@@ -52,7 +59,7 @@ public class MissionRepositoryTests
             Id = Guid.NewGuid(),
             MissionId = mission1.Id,
             UserId = pilotId,
-            AssignmentRole = "PILOT",
+            AssignmentRole = MissionAssignment.InspectorRole,
             Status = MissionAssignmentStatus.Revoked,
             ResponseStatus = MissionAssignmentResponse.Pending
         });
@@ -64,6 +71,7 @@ public class MissionRepositoryTests
             MissionCode = "MSN-ACTIVE",
             Title = "Active Mission",
             ManagerId = managerId,
+            RegionId = regionId,
             Status = MissionStatus.Confirmed
         };
         mission2.Assignments.Add(new MissionAssignment
@@ -71,7 +79,7 @@ public class MissionRepositoryTests
             Id = Guid.NewGuid(),
             MissionId = mission2.Id,
             UserId = pilotId,
-            AssignmentRole = "PILOT",
+            AssignmentRole = MissionAssignment.InspectorRole,
             Status = MissionAssignmentStatus.Active,
             ResponseStatus = MissionAssignmentResponse.Accepted
         });

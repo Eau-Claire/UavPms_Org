@@ -1242,8 +1242,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         CancellationToken ct)
     {
         await RequireActiveCaller(ct);
+        // Xem defect dùng đúng luật xem nhiệm vụ (MissionScope) đã kiểm trong AccessibleMission.
         var mission = await AccessibleMission(missionId, ct, true);
-        await RequireViewMissionDefects(mission, ct);
 
         var mediaQuery = _db.InspectionMedia
             .Include(m => m.Tower)
@@ -1464,9 +1464,11 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
             var isEmergency = anomaly.IsEmergencySeverity(request.OverrideSeverity);
             var now = DateTime.UtcNow;
+            // FR-005: defect của nhiệm vụ standalone không sinh cảnh báo hay phiếu bảo trì vận hành.
+            var isOperational = !MissionCodes.IsStandalone(mission.MissionCode);
 
             // 1. Đảm bảo có EmergencyAlert đang Open khi xác nhận khuyết tật khẩn cấp
-            if (isEmergency)
+            if (isOperational && isEmergency)
             {
                 var existingAlert = await _db.EmergencyAlerts
                     .FirstOrDefaultAsync(a => a.AnomalyId == anomaly.Id && a.Status == "Open" && !a.IsDeleted, ct);
@@ -1493,42 +1495,46 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             }
 
             // 2. Tự động sinh phiếu bảo dưỡng (MaintenanceTicket) nếu chưa tồn tại (TechnicianId = null để Manager gán ở MF04)
-            var existingTicket = await _db.MaintenanceTickets
-                .SingleOrDefaultAsync(t => t.AnomalyId == anomaly.Id && !t.IsDeleted, ct);
-
-            if (existingTicket == null)
+            // FR-005: nhiệm vụ standalone không sinh phiếu bảo trì vận hành.
+            if (isOperational)
             {
-                var priority = isEmergency
-                    ? TicketPriority.Emergency
-                    : (string.Equals(request.OverrideSeverity, "Low", StringComparison.OrdinalIgnoreCase)
-                        ? TicketPriority.Low
-                        : TicketPriority.High);
+                var existingTicket = await _db.MaintenanceTickets
+                    .SingleOrDefaultAsync(t => t.AnomalyId == anomaly.Id && !t.IsDeleted, ct);
 
-                var slaDays = isEmergency
-                    ? await MissionResourceGuard.GetPositiveIntSettingAsync(_db, SettingKeys.MaintenanceEmergencySlaDays, MissionResourceGuard.DefaultEmergencySlaDays, ct)
-                    : await MissionResourceGuard.GetPositiveIntSettingAsync(_db, SettingKeys.MaintenanceStandardSlaDays, MissionResourceGuard.DefaultStandardSlaDays, ct);
-
-                var ticket = new MaintenanceTicket
+                if (existingTicket == null)
                 {
-                    Id = Guid.NewGuid(),
-                    TicketCode = $"TKT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
-                    AnomalyId = anomaly.Id,
-                    ManagerId = mission.ManagerId,
-                    TechnicianId = null,
-                    AssignedAt = null,
-                    Status = TicketStatus.Open,
-                    Priority = priority,
-                    Description = $"[AI Review] {anomaly.Category?.CategoryName ?? "Khuyết tật đường dây"}: {request.ReviewNotes ?? anomaly.AnalystNotes}",
-                    DueDate = now.AddDays(slaDays),
-                    CreatedAt = now
-                };
+                    var priority = isEmergency
+                        ? TicketPriority.Emergency
+                        : (string.Equals(request.OverrideSeverity, "Low", StringComparison.OrdinalIgnoreCase)
+                            ? TicketPriority.Low
+                            : TicketPriority.High);
 
-                _db.MaintenanceTickets.Add(ticket);
-                createdTaskId = ticket.Id.ToString();
-            }
-            else
-            {
-                createdTaskId = existingTicket.Id.ToString();
+                    var slaDays = isEmergency
+                        ? await MissionResourceGuard.GetPositiveIntSettingAsync(_db, SettingKeys.MaintenanceEmergencySlaDays, MissionResourceGuard.DefaultEmergencySlaDays, ct)
+                        : await MissionResourceGuard.GetPositiveIntSettingAsync(_db, SettingKeys.MaintenanceStandardSlaDays, MissionResourceGuard.DefaultStandardSlaDays, ct);
+
+                    var ticket = new MaintenanceTicket
+                    {
+                        Id = Guid.NewGuid(),
+                        TicketCode = $"TKT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
+                        AnomalyId = anomaly.Id,
+                        ManagerId = mission.ManagerId,
+                        TechnicianId = null,
+                        AssignedAt = null,
+                        Status = TicketStatus.Open,
+                        Priority = priority,
+                        Description = $"[AI Review] {anomaly.Category?.CategoryName ?? "Khuyết tật đường dây"}: {request.ReviewNotes ?? anomaly.AnalystNotes}",
+                        DueDate = now.AddDays(slaDays),
+                        CreatedAt = now
+                    };
+
+                    _db.MaintenanceTickets.Add(ticket);
+                    createdTaskId = ticket.Id.ToString();
+                }
+                else
+                {
+                    createdTaskId = existingTicket.Id.ToString();
+                }
             }
         }
         else
@@ -2111,20 +2117,11 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     private async Task<Mission> AccessibleMission(Guid id, CancellationToken ct, bool graph = false)
     {
         await RequireActiveCaller(ct);
-        var global = IsGlobal;
-        var uid = _current.UserId;
-        var userRegionScopes = await _db.UserGeographicScopes
-            .Where(x => x.UserId == uid)
-            .Select(x => (Guid?)x.RegionId)
-            .ToListAsync(ct);
-
-        var m = await MissionQuery(graph).SingleOrDefaultAsync(x => x.Id == id && (
-            global ||
-            x.ManagerId == uid ||
-            x.Assignments.Any(a => a.UserId == uid && a.Status == MissionAssignmentStatus.Active) ||
-            userRegionScopes.Contains(x.RegionId)
-        ), ct);
-        return m ?? throw new ForbiddenException("MISSION_ACCESS_DENIED");
+        // Luật xem nhiệm vụ nằm ở MissionScope (tách theo role); nhiệm vụ không tồn tại cũng trả 403 để không lộ id.
+        var visible = await MissionScope.Visible(_db, _current).AnyAsync(x => x.Id == id, ct);
+        if (!visible)
+            throw new ForbiddenException("MISSION_ACCESS_DENIED");
+        return await MissionQuery(graph).SingleAsync(x => x.Id == id, ct);
     }
     private IQueryable<Mission> MissionQuery(bool graph)
     {
@@ -2143,30 +2140,17 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         a.ResponseStatus != MissionAssignmentResponse.Cancelled);
 
     /// <summary>
-    /// Xem defect của nhiệm vụ (spec §4): SystemAdmin, Manager phụ trách, mọi thành viên được phân công,
-    /// và Manager/Analyst có vùng của nhiệm vụ.
+    /// Duyệt defect (FR-002): SystemAdmin, hoặc Analyst được phân công vai trò ANALYST trong chính nhiệm vụ này VÀ có vùng
+    /// của nhiệm vụ. Analyst cùng vùng mà không được giao, hoặc được giao mà đã mất vùng, đều không được duyệt.
     /// </summary>
-    private async Task RequireViewMissionDefects(Mission mission, CancellationToken ct)
-    {
-        if (IsGlobal || mission.ManagerId == _current.UserId || IsCurrentMember(mission))
-            return;
-
-        var isRegionReader = RegionScope.HasRole(_current, UserRoles.Manager) || RegionScope.HasRole(_current, UserRoles.Analyst);
-        if (!isRegionReader || !await RegionScope.IsGrantedAsync(_db, _current, mission.RegionId, ct))
-            throw new ForbiddenException("MISSION_DEFECT_ACCESS_DENIED");
-    }
-
-    /// <summary>Duyệt defect (spec §4): SystemAdmin, Analyst được phân công trong nhiệm vụ hoặc Analyst có vùng của nhiệm vụ.</summary>
     private async Task RequireReviewMissionDefects(Mission mission, CancellationToken ct)
     {
         if (IsGlobal)
             return;
-        if (!RegionScope.HasRole(_current, UserRoles.Analyst))
-            throw new ForbiddenException("DEFECT_REVIEW_DENIED");
 
-        var isAssignedAnalyst = IsCurrentMember(mission) && mission.ActiveAssignments()
-            .Any(a => a.UserId == _current.UserId && a.HasRole(MissionAssignment.AnalystRole));
-        if (!isAssignedAnalyst && !await RegionScope.IsGrantedAsync(_db, _current, mission.RegionId, ct))
+        var isAssignedAnalyst = RegionScope.HasRole(_current, UserRoles.Analyst) && IsCurrentMember(mission) &&
+            mission.ActiveAssignments().Any(a => a.UserId == _current.UserId && a.HasRole(MissionAssignment.AnalystRole));
+        if (!isAssignedAnalyst || !await RegionScope.IsGrantedAsync(_db, _current, mission.RegionId, ct))
             throw new ForbiddenException("DEFECT_REVIEW_DENIED");
     }
     private static bool IsActive(string status) => status.Equals("Active", StringComparison.OrdinalIgnoreCase) || status.Equals("Enabled", StringComparison.OrdinalIgnoreCase);

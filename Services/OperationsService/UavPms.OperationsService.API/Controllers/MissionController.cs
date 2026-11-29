@@ -149,8 +149,8 @@ public class MissionController : ControllerBase
     }
 
     [HttpGet("{id:guid}/telemetry")]
-    // Technician không xem telemetry bay (spec §4).
-    [Authorize(Roles = UserRoles.AdminManagerInspectorAnalyst)]
+    // FR-009: Analyst/Technician một mình không xem telemetry; service kiểm tra vùng + assignment.
+    [Authorize(Roles = UserRoles.AdminManagerInspector)]
     public async Task<IActionResult> GetMissionTelemetry(
         Guid id,
         [FromQuery] DateTime? from = null,

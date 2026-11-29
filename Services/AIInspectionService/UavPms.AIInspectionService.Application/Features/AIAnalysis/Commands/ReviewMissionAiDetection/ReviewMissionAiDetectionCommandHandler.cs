@@ -120,8 +120,11 @@ public class ReviewMissionAiDetectionCommandHandler
             var isEmergency = anomaly.IsEmergencySeverity(request.OverrideSeverity);
             var now = DateTime.UtcNow;
 
+            // FR-005: defect của nhiệm vụ standalone không sinh cảnh báo hay phiếu bảo trì vận hành.
+            var isOperational = !MissionCodes.IsStandalone(anomaly.Media?.Mission?.MissionCode);
+
             // 1. Ensure Open EmergencyAlert exists when emergency
-            if (isEmergency && _alertRepository != null)
+            if (isOperational && isEmergency && _alertRepository != null)
             {
                 var existingAlerts = await _alertRepository.FindAsync(
                     a => a.AnomalyId == anomaly.Id && a.Status == "Open" && !a.IsDeleted);
@@ -149,7 +152,7 @@ public class ReviewMissionAiDetectionCommandHandler
             }
 
             // 2. Ensure Open MaintenanceTicket exists (unassigned technician; Manager assigns later in MF04)
-            if (_ticketRepository != null)
+            if (isOperational && _ticketRepository != null)
             {
                 var existingTickets = await _ticketRepository.FindAsync(
                     t => t.AnomalyId == anomaly.Id && !t.IsDeleted);

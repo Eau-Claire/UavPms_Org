@@ -12,8 +12,8 @@ using UavPms.OperationsService.Infrastructure.Repositories;
 namespace UavPms.OperationsService.Tests.Features.Gis;
 
 /// <summary>
-/// GIS access rule (ERD v2.2): a user sees towers of the regions in their UserGeographicScopes
-/// (plus the direct child regions of those regions) OR towers reachable through an active
+/// GIS access rule: a user sees towers of the regions explicitly granted in UserGeographicScopes
+/// (BE-REQ-005 BD-02: a parent grant does NOT include child regions) OR towers reachable through an active
 /// assignment (mission target tower / open maintenance ticket).
 /// </summary>
 public class GeographicAccessTests
@@ -21,7 +21,7 @@ public class GeographicAccessTests
     [Theory]
     [InlineData("Inspector")]
     [InlineData("Manager")]
-    public async Task Region_scope_includes_scoped_region_and_its_child_regions_but_not_other_regions(string role)
+    public async Task Region_scope_is_the_explicitly_granted_region_only_not_child_or_other_regions(string role)
     {
         var user = CurrentUser(role);
         await using var context = Context(user.Object);
@@ -39,13 +39,15 @@ public class GeographicAccessTests
 
         var access = new GeographicAccessFilter(context, user.Object);
         var visibleTowers = await access.ApplyToTowers(context.Towers).Select(t => t.Id).ToListAsync();
-        Assert.Equal(new[] { parentTower.Id, childTower.Id }.OrderBy(x => x), visibleTowers.OrderBy(x => x));
+        // BD-02 thay kỳ vọng cũ (vùng cha kéo theo vùng con): chỉ vùng được gán trực tiếp.
+        Assert.Equal(new[] { parentTower.Id }, visibleTowers);
 
         var visibleRegions = await access.ApplyToRegions(context.Regions).Select(r => r.Id).ToListAsync();
-        Assert.Equal(new[] { parent.Id, child.Id }.OrderBy(x => x), visibleRegions.OrderBy(x => x));
+        Assert.Equal(new[] { parent.Id }, visibleRegions);
 
         // Generic repository reads (including tracked direct-id reads) go through the same predicate.
-        Assert.NotNull(await new GenericRepository<Tower>(context).GetByIdAsync(childTower.Id));
+        Assert.NotNull(await new GenericRepository<Tower>(context).GetByIdAsync(parentTower.Id));
+        Assert.Null(await new GenericRepository<Tower>(context).GetByIdAsync(childTower.Id));
         Assert.Null(await new GenericRepository<Tower>(context).GetByIdAsync(otherTower.Id));
         Assert.Null(await new GenericRepository<Region>(context).GetByIdAsync(other.Id));
     }
@@ -148,7 +150,7 @@ public class GeographicAccessTests
     }
 
     [Fact]
-    public async Task Gis_infrastructure_by_region_returns_towers_of_region_and_child_regions()
+    public async Task Gis_infrastructure_by_region_returns_only_towers_the_caller_may_see()
     {
         var user = CurrentUser("Manager");
         await using var context = Context(user.Object);
@@ -166,7 +168,8 @@ public class GeographicAccessTests
         var repository = new GisRepository(context, new GeographicAccessFilter(context, user.Object));
         var response = await repository.GetInfrastructureAsync(new GisInfrastructureQuery(parent.Id), default);
 
-        Assert.Equal(new[] { childTower.Id, parentTower.Id }.OrderBy(x => x), response.Towers.Select(t => t.Id).OrderBy(x => x));
+        // BD-02: chỉ được gán vùng cha thì không thấy cột của vùng con.
+        Assert.Equal(new[] { parentTower.Id }, response.Towers.Select(t => t.Id));
         var dto = response.Towers.Single(t => t.Id == parentTower.Id);
         Assert.Equal(18.35, dto.Latitude);
         Assert.Equal(105.9, dto.Longitude);

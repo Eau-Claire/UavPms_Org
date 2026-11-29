@@ -185,12 +185,22 @@ internal sealed class MissionWorld
 
     public Task<Uav> DroneAsync(Guid droneId) => Read(db => db.Uavs.AsNoTracking().SingleAsync(u => u.Id == droneId));
 
-    /// <summary>Every required member accepts, so the mission becomes Assigned (BR-30).</summary>
+    /// <summary>
+    /// Every required member accepts with the account role matching their seat (FR-001: an Analyst seat is accepted by an
+    /// Analyst account), so the mission becomes Assigned (BR-30).
+    /// </summary>
     public async Task AcceptAllAsync(Mission mission)
     {
         foreach (var a in mission.Assignments.Where(a => a.Status == MissionAssignmentStatus.Active && a.IsRequired))
-            await AsInspector(a.UserId, s => s.AcceptAssignmentAsync(mission.Id, default));
+            await As(a.UserId, AccountRoleFor(a.AssignmentRole), s => s.AcceptAssignmentAsync(mission.Id, default));
     }
+
+    private static string AccountRoleFor(string assignmentRole) => assignmentRole.ToUpperInvariant() switch
+    {
+        MissionAssignment.AnalystRole => UserRoles.Analyst,
+        MissionAssignment.TechnicianRole => UserRoles.Technician,
+        _ => UserRoles.Inspector
+    };
 
     public static ICurrentUserServices Current(Guid userId, string role)
     {
