@@ -216,6 +216,7 @@ jobs:
           zero_fields = ("failed", "error", "timeout", "aborted", "inconclusive", "notExecuted")
           required_projects = [
               "UavPms.AIInspectionService.Tests",
+              "UavPms.AIInspectionService.IntegrationTests",
               "UavPms.IdentityService.Tests",
               "UavPms.InspectionEvaluationService.Tests",
               "UavPms.NotificationService.Tests",
