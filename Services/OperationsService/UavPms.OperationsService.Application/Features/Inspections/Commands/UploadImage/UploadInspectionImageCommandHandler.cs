@@ -17,6 +17,8 @@ using UavPms.OperationsService.Domain.Enums;
 using System.Text.Json;
 using UavPms.Shared.Contracts.Constants;
 
+using UavPms.OperationsService.Application.Features.Assessments.Policies;
+
 namespace UavPms.OperationsService.Application.Features.Inspections.Commands.UploadImage;
 
 public class UploadInspectionImageCommandHandler
@@ -186,6 +188,9 @@ public class UploadInspectionImageCommandHandler
         }
         if (effectiveCapturedAt == default) effectiveCapturedAt = DateTime.UtcNow;
 
+        // 2c. FR-012: không chọn cột thì gắn cột mục tiêu gần nhất theo GPS (kể cả lỗi giữa khoảng cột); không có GPS thì để trống.
+        var towerId = request.TowerId ?? await NearestMissionTowerIdAsync(request.MissionId, effectiveLat, effectiveLng);
+
         // 3. Lưu file ảnh vào hệ thống
         string fileUrl;
         try
@@ -208,7 +213,7 @@ public class UploadInspectionImageCommandHandler
         {
             Id = Guid.NewGuid(),
             MissionId = request.MissionId,
-            TowerId = request.TowerId,
+            TowerId = towerId,
             UploadedBy = currentUserId,
             CaptureLocation = effectiveLat.HasValue && effectiveLng.HasValue
                 ? new Point(effectiveLng.Value, effectiveLat.Value) { SRID = 4326 }
@@ -231,7 +236,7 @@ public class UploadInspectionImageCommandHandler
             EventId = Guid.NewGuid(),
             MediaId = media.Id,
             MissionId = media.MissionId,
-            TowerId = request.TowerId,
+            TowerId = towerId,
             FileUrl = media.FileUrl,
             MediaType = media.MediaType,
             UploadedBy = currentUserId,
@@ -298,5 +303,36 @@ public class UploadInspectionImageCommandHandler
     {
         var existing = (await _mediaRepository.FindAsync(m => m.Checksum == checksum && m.MissionId == missionId, track: false))?.FirstOrDefault();
         return existing;
+    }
+
+    /// <summary>
+    /// FR-012: cột mục tiêu gần nhất của nhiệm vụ theo khoảng cách Haversine, hòa thì lấy sequence nhỏ hơn; không giới hạn
+    /// bán kính (lỗi trên dây giữa hai cột vẫn gắn cột gần nhất). GPS thiếu / không hợp lệ hoặc cột thiếu tọa độ thì trả null
+    /// để Analyst gắn tay khi duyệt.
+    /// </summary>
+    private async Task<Guid?> NearestMissionTowerIdAsync(Guid missionId, double? latitude, double? longitude)
+    {
+        if (latitude is not double lat || longitude is not double lon || !double.IsFinite(lat) || !double.IsFinite(lon))
+            return null;
+        if (lat is < -90 or > 90 || lon is < -180 or > 180)
+            return null;
+
+        var targets = await _missionTargetRepository.FindAsync(t => t.MissionId == missionId, track: false);
+        if (targets.Count == 0)
+            return null;
+
+        var targetTowerIds = targets.Select(t => t.TowerId).ToList();
+        var towers = await _towerRepository.FindAsync(t => targetTowerIds.Contains(t.Id) && t.Geom != null, track: false);
+        return targets
+            .Join(towers, target => target.TowerId, tower => tower.Id, (target, tower) => new
+            {
+                target.TowerId,
+                target.Sequence,
+                DistanceKm = UavScopeSuitabilityPolicy.HaversineKm(lat, lon, tower.Geom!.Coordinate.Y, tower.Geom.Coordinate.X)
+            })
+            .OrderBy(x => x.DistanceKm)
+            .ThenBy(x => x.Sequence)
+            .Select(x => (Guid?)x.TowerId)
+            .FirstOrDefault();
     }
 }

@@ -306,6 +306,40 @@ public class UploadInspectionImageCommandHandlerTests
             await act.Should().ThrowAsync<ForbiddenException>();
     }
 
+    [Fact]
+    public async Task Handle_WithoutTower_AttachesNearestMissionTarget_TieBreaksBySmallerSequence()
+    {
+        // FR-012: GPS gần cột A hơn cột B -> gắn A; hai cột cách đều -> lấy sequence nhỏ hơn. Không giới hạn bán kính.
+        var missionId = Guid.NewGuid();
+        var inspectorId = Guid.NewGuid();
+        var mission = new Mission { Id = missionId, Status = MissionStatus.InProgress };
+        Assign(mission, inspectorId, MissionAssignment.InspectorRole);
+        var near = new Tower { Id = Guid.NewGuid(), Geom = new NetTopologySuite.Geometries.Point(105.8500, 21.0300) { SRID = 4326 } };
+        var far = new Tower { Id = Guid.NewGuid(), Geom = new NetTopologySuite.Geometries.Point(105.8600, 21.0300) { SRID = 4326 } };
+        var twin = new Tower { Id = Guid.NewGuid(), Geom = new NetTopologySuite.Geometries.Point(105.8500, 21.0300) { SRID = 4326 } };
+        _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false)).ReturnsAsync(mission);
+        _missionTargetRepositoryMock.Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<MissionTarget, bool>>>(), false))
+            .ReturnsAsync(new List<MissionTarget>
+            {
+                new() { MissionId = missionId, TowerId = far.Id, Sequence = 1 },
+                new() { MissionId = missionId, TowerId = twin.Id, Sequence = 3 },
+                new() { MissionId = missionId, TowerId = near.Id, Sequence = 2 }
+            });
+        _assetRepositoryMock.Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Tower, bool>>>(), false))
+            .ReturnsAsync(new List<Tower> { near, far, twin });
+        _currentUserServicesMock.Setup(s => s.UserId).Returns(inspectorId);
+        _fileStorageServiceMock.Setup(s => s.SaveImageAsync(It.IsAny<Stream>(), "gps.jpg", It.IsAny<CancellationToken>())).ReturnsAsync("uav-media/gps.jpg");
+
+        // Lệch ~300 m về phía bắc so với cột "near"/"twin": vẫn gắn (không có bán kính giới hạn).
+        await _handler.Handle(new UploadInspectionImageCommand
+        {
+            MissionId = missionId, CapturedAt = DateTime.UtcNow, Latitude = 21.0327, Longitude = 105.8500,
+            FileStream = new MemoryStream(), FileName = "gps.jpg", ContentType = "image/jpeg"
+        }, CancellationToken.None);
+
+        _mediaRepositoryMock.Verify(r => r.AddAsync(It.Is<InspectionMedia>(m => m.TowerId == near.Id)), Times.Once);
+    }
+
     [Theory]
     [InlineData(MissionStatus.Draft)]
     [InlineData(MissionStatus.PendingAcceptance)]
