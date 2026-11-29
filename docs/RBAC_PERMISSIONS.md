@@ -21,6 +21,7 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | Endpoint | Trước | Sau | Ghi chú |
 |---|---|---|---|
 | `POST /ai-analysis/upload` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Inspector, Analyst | Bỏ Manager; vào nhiệm vụ: Inspector/Analyst được giao + có vùng; standalone: SystemAdmin, Analyst, vào nhiệm vụ STD- riêng |
+| `GET /ai-analysis/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Inspector, Analyst, Technician |  |
 | `GET /anomalies/pending` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; lọc SQL theo luật xem nhiệm vụ |
 | `PUT /anomalies/{id:guid}/tower` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst được giao + có vùng |
 | `PUT /anomalies/{id:guid}/validate` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst được giao + có vùng |
@@ -36,7 +37,6 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | `POST /missions/{id:guid}/check-in` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Inspector | Chỉ Inspector được giao (và SystemAdmin khi được giao làm Inspector); mission Ready khi Inspector đã check-in |
 | `GET /missions/{id:guid}/detections` | Analyst | SystemAdmin, Manager, Inspector, Analyst, Technician | Mọi role; theo luật xem nhiệm vụ (Manager vùng; role khác được giao + vùng) |
 | `POST /missions/{id:guid}/media` | SystemAdmin, Manager, Inspector | SystemAdmin, Inspector, Analyst | Thêm Analyst, bỏ Manager; Inspector/Analyst được giao + có vùng |
-| `GET /missions/{id:guid}/telemetry` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Inspector | FR-009: Analyst/Technician một mình bị từ chối; Manager theo vùng, Inspector được giao + vùng |
 | `GET /missions/{missionId:guid}/ai-analysis/detections` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Inspector, Analyst, Technician | Mọi role; theo luật xem nhiệm vụ (Manager vùng; role khác được giao + vùng) |
 | `PUT /missions/{missionId:guid}/ai-analysis/detections/{detectionId:guid}/review` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst được giao + có vùng |
 | `POST /missions/{missionId:guid}/ai-analysis/from-media/{mediaId:guid}` | SystemAdmin, Manager, Analyst | SystemAdmin, Analyst | BD-11: bỏ Manager; Analyst phải được giao + có vùng |
@@ -57,10 +57,17 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | `POST /system-settings/reload` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
 | `GET /system-settings/{key}` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
 | `GET /alerts`, `/alerts/active`, `/alerts/{id:guid}`, `PUT /alerts/{id:guid}/review`, `POST /alerts/{id:guid}/escalate` | (không đổi role) | (không đổi role) | Mới: chỉ cảnh báo của nhiệm vụ người gọi được xem |
-| `POST /alerts/trigger` | (không đổi role) | (không đổi role) | Mới: bắt buộc `missionId`/`anomalyId` được xem; bỏ fallback nhiệm vụ mới nhất (`400 MISSION_REQUIRED`, `403 MISSION_ACCESS_DENIED`) |
 | `GET /monitor/*` | (không đổi role) | (không đổi role) | Mới: chỉ đếm nhiệm vụ / ảnh / defect / cảnh báo của nhiệm vụ được xem |
 | `GET /drones/available`, `GET /drones/{id:guid}/status` | (không đổi role) | (không đổi role) | Mới: Drone trong vùng hoặc của nhiệm vụ được giao (`403 DRONE_ACCESS_DENIED`) |
 | `GET /drones/{droneCode}/telemetry/latest` | (không đổi role) | (không đổi role) | Mới: cùng luật Drone; Manager không còn xem mọi vùng (`403 DRONE_TELEMETRY_ACCESS_DENIED`) |
+
+**Endpoint đã gỡ (29/11, Human Owner duyệt):**
+
+| Endpoint | Lý do |
+|---|---|
+| `POST /alerts/trigger` | Spec §2 / FR-013: cảnh báo khẩn legacy không còn được tạo mới (bước 1 của gỡ 2 bước) |
+| `POST /alerts/{id}/escalate` | Như trên; lịch sử leo thang cũ vẫn đọc được ở chi tiết cảnh báo |
+| `GET /missions/{id}/telemetry` | Spec §2 / BR-054: telemetry chỉ giữ trên RAM, không còn lịch sử để phát lại; tóm tắt chuyến bay nằm ở flight log |
 
 ## 3. Luật trong service (không thấy ở attribute)
 
@@ -89,7 +96,7 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | Method | Endpoint | Admin | Manager | Inspector | Analyst | Technician | Đổi |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|
 | POST | `/ai-analysis/upload` | ✓ |  | ✓ | ✓ |  | ● |
-| GET | `/ai-analysis/{id:guid}` | ✓ | ✓ | ✓ | ✓ |  |  |
+| GET | `/ai-analysis/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
 | GET | `/anomalies` | ✓ | ✓ |  | ✓ |  |  |
 | GET | `/anomalies/pending` | ✓ |  |  | ✓ |  | ● |
 | GET | `/anomalies/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
@@ -140,9 +147,7 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|
 | GET | `/alerts` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | GET | `/alerts/active` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| POST | `/alerts/trigger` | ✓ | ✓ | ✓ | ✓ |  |  |
 | GET | `/alerts/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| POST | `/alerts/{id:guid}/escalate` | ✓ | ✓ |  | ✓ |  |  |
 | PUT | `/alerts/{id:guid}/review` | ✓ | ✓ |  | ✓ |  |  |
 | GET | `/audit-logs` | ✓ |  |  |  |  | ● |
 | POST | `/drone-technical-inspections` | ✓ |  |  |  | ✓ |  |
@@ -223,7 +228,6 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | POST | `/missions/{id:guid}/scope/resolve` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{id:guid}/start` | ✓ | ✓ | ✓ |  |  |  |
 | POST | `/missions/{id:guid}/suspend` | ✓ | ✓ |  |  |  |  |
-| GET | `/missions/{id:guid}/telemetry` | ✓ | ✓ | ✓ |  |  | ● |
 | PUT | `/missions/{id:guid}/towers` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{missionId:guid}/detections/{detectionId:guid}/review` | ✓ |  |  | ✓ |  | ● |
 | GET | `/monitor/alerts` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
@@ -281,26 +285,17 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 
 ## 6. Còn lại (checklist)
 
-**Cần batch riêng (đổi hợp đồng, dữ liệu hoặc schema)**
+**Đã xong trong BE-REQ-005** (theo thứ tự làm): luật nhiệm vụ / vùng thống nhất Operations + AI (FR-001..004); telemetry REST + SignalR + thu hồi kết nối (FR-009); Technician không CRUD UAV, MF01 đọc theo vùng (FR-010); báo cáo theo vùng; cách ly standalone `STD-` (FR-005 phần cách ly); telemetry RAM-only + flight log tóm tắt; gỡ cảnh báo legacy bước 1; Technician xem chi tiết AI; check-in GPS bắt buộc, bán kính mặc định 50 m tính cả biên (FR-007); bay chỉ từ Ready bởi Inspector đã check-in / Admin, không tự tạo check-in, kiểm hạn Pre-Mission (FR-008); từ chối cần lý do, khóa cột sau duyệt, chạy lại AI chỉ sau Failed (FR-011); upload tự gắn cột mục tiêu gần nhất theo GPS (FR-012, luồng Operations); phiếu tự giao cho Technician đầu tiên theo thứ tự phân công (FR-013); nghiệm thu cần ảnh trước + sau, trả làm lại cần lý do (FR-014). Bridge AI (VPS) đã nhận yêu cầu không có `MissionId` (commit `0c9c1ba`, tương thích ngược).
 
-- [ ] **FR-013 / spec §2**: duyệt defect khẩn vẫn sinh `EmergencyAlert` legacy (Operations + AI) và API `/alerts*` còn tồn tại. Gỡ cần đổi response (`emergencyAlertId`) và phối hợp FE.
-- [ ] **Spec §2 / BR-054**: `DroneTelemetryService` vẫn ghi bảng `DroneTelemetry`; flight log tổng hợp từ bảng này. Cần thiết kế lại theo RAM-only + migration.
-- [ ] **FR-005**: standalone vẫn dùng nhiệm vụ `STD-` (đã cách ly: chỉ người upload xem, không vào dashboard/báo cáo, không sinh phiếu/cảnh báo). Chuyển sang `MissionId = NULL` cần migration `InspectionMedia.MissionId` qua GitHub Actions. Dedup ảnh standalone giữa các user bên AI chưa kiểm.
-- [ ] **FR-006/008/011/012/013 (thứ tự gán Technician)/014/015**: chưa rà trong batch này.
+**Còn lại**
 
-**Cần Human Owner quyết định**
-
-- [ ] `GET /ai-analysis/{id}` không cho Technician (test khóa `AiRbacAuthorizationAuditTests` giữ kỳ vọng này), trong khi Technician được giao xem được defect qua `/missions/{id}/detections`. Mở cho Technician thì phải mở khóa hẹp test đó.
-- [ ] **FR-007 / BD-11**: chưa có cơ chế Admin hỗ trợ check-in đáng tin; hiện Admin chỉ check-in được khi được giao làm Inspector (giới hạn đã công bố, không làm giả điểm danh).
-
-**Trước khi merge / deploy**
-
-- [ ] Một lượt Judge độc lập cho batch Operations/SignalR (Tier 1), rồi push + PR.
-- [ ] Gán vùng cho mọi user cần dùng hệ thống, gồm Inspector/Analyst/Technician đang được giao nhiệm vụ (xem §8).
-- [ ] FE làm theo `contracts/FE_HANDOFF_RBAC_REGION_SCOPE.md`.
-- [ ] HC-04: chưa có bằng chứng staging, phần cứng, NFR (≤10s telemetry, >30s offline). Chưa thể tuyên bố production-ready.
-
-**Đã xong trong BE-REQ-005**: luật nhiệm vụ / vùng thống nhất giữa Operations và AI (vùng trực tiếp; role hiện trường cần assignment + vùng; bỏ ngoại lệ người tạo / phụ trách), telemetry REST + SignalR + thu hồi kết nối đang mở, Technician không CRUD UAV, mọi role đọc MF01 trong vùng, Manager không chạy lại AI, báo cáo theo vùng, cách ly standalone, dashboard / cảnh báo / Drone theo vùng.
+- [ ] **FR-006 khóa nhiệm vụ sau dispatch**: hiện vẫn cho sửa tài sản / nhân sự / UAV / thay người đến trước khi bay. Làm theo FR-006 sẽ bỏ thao tác thay người sau dispatch (phải hủy và tạo nhiệm vụ mới) — đổi luồng FE đang dùng, cần Human Owner xác nhận thời điểm làm.
+- [ ] **FR-005 standalone `MissionId = NULL`**: bridge đã sẵn sàng. BE cần migration `InspectionMedia.MissionId` nullable (qua GitHub Actions, apply production cần duyệt riêng) và đổi khoảng 180 chỗ dùng `MissionId` ở hai service. Hiện dùng `STD-` đã cách ly (FR-005 cho phép).
+- [ ] **FR-012 luồng AI upload** (`POST /ai-analysis/upload`): AIInspectionService chưa đọc EXIF nên chưa tự gắn cột; luồng Operations đã có.
+- [ ] **FR-015**: đã có snapshot báo cáo đã duyệt; chưa rà lại người nhận / chống trùng notification theo matrix.
+- [ ] Xuất lại `docs/contracts/openapi.json` sau khi merge + deploy (bản hiện tại là production `main`).
+- [ ] HC-04: bằng chứng staging, phần cứng, NFR (≤ 10 s telemetry, > 30 s offline). Chưa thể tuyên bố production-ready.
+- [ ] Trước deploy: gán vùng cho 1 Inspector, 1 Manager, 2 UAV chưa có vùng; kiểm giá trị `Mission:CheckInGeofenceRadiusMeters` trong SystemSettings production (nếu đang 200 thì đổi về 50).
 
 ## 7. FE cần làm theo
 
@@ -314,7 +309,8 @@ Chuyển sang [`contracts/FE_HANDOFF_RBAC_REGION_SCOPE.md`](contracts/FE_HANDOFF
 - Technician mất nút / API tạo, sửa, xóa UAV; Analyst, Technician mất telemetry.
 - Check-in cũ của Analyst/Technician không còn được tính (`403 CHECK_IN_INSPECTOR_ONLY`); Manager không upload, không chạy lại AI.
 - Báo cáo chỉ hiện theo vùng; báo cáo không gắn vùng chỉ Admin thấy.
-- `POST /alerts/trigger` cần `missionId` hoặc `anomalyId`.
+- `POST /alerts/trigger`, `POST /alerts/{id}/escalate`, `GET /missions/{id}/telemetry` không còn; telemetry chỉ trên RAM (khởi động lại service thì mất gói mới nhất đến khi Drone gửi gói kế tiếp).
+- Check-in bắt buộc GPS trong 50 m quanh cột đầu tiên; bay chỉ từ Ready.
 - Upload standalone cũ đã nằm trong nhiệm vụ người khác giữ nguyên; upload mới vào nhiệm vụ `STD-` riêng.
 
 ## 9. Kiểm chứng (29/11/2026)

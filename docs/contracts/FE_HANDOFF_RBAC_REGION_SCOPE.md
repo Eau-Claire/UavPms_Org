@@ -27,7 +27,7 @@
 | 9 | Kết quả giám định (defect của nhiệm vụ) | Mọi thành viên được giao (có vùng) xem được, kể cả Technician. Nút Duyệt / Đổi cột / Chạy lại AI chỉ cho SystemAdmin và **Analyst được giao** của nhiệm vụ |
 | 10 | Dashboard `monitor/*` | Không đổi API. Empty state khi số liệu = 0 và user chưa có vùng: "Bạn chưa được gán khu vực, liên hệ quản trị viên" |
 | 11 | Gán vùng cho user (`user-scope-dialog`) | Manager chỉ chọn được vùng của chính mình (`403 REGION_OUTSIDE_MANAGER_SCOPE`). Gợi ý: gán đúng vùng con nếu người dùng làm ở vùng con |
-| 12 | Nếu còn gọi `POST /alerts/trigger` | Bắt buộc `missionId` hoặc `anomalyId` (không gửi → `400 MISSION_REQUIRED`) |
+| 12 | `POST /alerts/trigger` | Đã gỡ (xem mục 3b) |
 | 13 | SignalR `/hubs/telemetry` | Kết nối đang mở có thể bị gỡ khỏi group (≤ 30 giây) khi user mất vùng / assignment; FE nên xử lý mất dữ liệu realtime bằng thông báo và gọi lại REST |
 
 ## 3. API đổi hành vi (không đổi schema)
@@ -48,6 +48,24 @@
 | `GET /maintenance/tickets*` | Bỏ Inspector, Analyst; Manager theo vùng (kể cả phiếu mình phụ trách), Technician phiếu được giao |
 | `GET /audit-logs`, `/system-settings*` | Chỉ SystemAdmin |
 
+## 3b. Hợp đồng đổi trong đợt 2 (29/11)
+
+| API | Thay đổi | FE cần làm |
+|---|---|---|
+| `POST /missions/{id}/check-in` | `latitude`, `longitude` **bắt buộc**; trong bán kính (mặc định 50 m) quanh cột mục tiêu đầu tiên | Luôn lấy GPS thiết bị; hiện lỗi khoảng cách. Không còn check-in không GPS |
+| `POST /missions/{id}/start` | Chỉ từ `Ready`; người bấm là Inspector được giao **đã check-in** hoặc SystemAdmin (Manager → 403). Không tự tạo check-in | Ẩn nút Bay với Manager; chỉ bật khi nhiệm vụ `Ready` |
+| Duyệt defect (`/anomalies/{id}/validate`, review detection) | Từ chối bắt buộc `analystNotes` / `reviewNotes` | Bắt nhập lý do khi bấm Từ chối |
+| `PUT /anomalies/{id}/tower` | Chỉ khi defect còn chờ duyệt | Ẩn nút đổi cột sau khi đã duyệt |
+| `POST /missions/{id}/ai-analysis/from-media/{mediaId}` | Chỉ chạy lại khi lượt gần nhất `Failed`, không chạy chồng | Chỉ hiện "Chạy lại AI" cho lượt Failed |
+| Duyệt defect → phiếu bảo trì | Phiếu tự giao cho Technician đầu tiên của nhiệm vụ (`Assigned`); không có Technician thì `Open`. `emergencyAlertId` luôn `null` | Không hiển thị cảnh báo khẩn mới; mức khẩn đọc từ defect / phiếu |
+| `POST /maintenance/tickets/{id}/proof` | Thêm form field `proofType` = `Before` \| `After` (không gửi = `After`) | Cho chọn ảnh trước / sau |
+| `PUT /maintenance/tickets/{id}/status` → `PendingVerification` | Cần đủ ảnh `Before` và `After` | Báo thiếu ảnh |
+| `PUT /maintenance/tickets/{id}/status` → `InProgress` (trả làm lại) | Body thêm `reason` bắt buộc | Bắt nhập lý do khi trả làm lại |
+| `POST /alerts/trigger`, `POST /alerts/{id}/escalate`, `GET /missions/{id}/telemetry` | **Đã gỡ** | Bỏ mọi chỗ gọi; bỏ tab phát lại đường bay (tóm tắt chuyến bay xem ở flight log) |
+| `GET /drones/{code}/telemetry/latest` | Lấy từ RAM; `404` khi chưa nhận gói nào kể từ lúc service khởi động | Xử lý 404 là "chưa có tín hiệu" |
+| Upload ảnh không chọn cột | Có GPS (EXIF hoặc gửi kèm) → tự gắn cột mục tiêu gần nhất | Không bắt chọn cột |
+| `GET /ai-analysis/{id}` | Mở cho Technician (vẫn theo vùng + assignment) | Hiện chi tiết cho Technician |
+
 ## 4. Mã lỗi cần thêm vào `business-error-messages.ts`
 
 ```ts
@@ -60,6 +78,19 @@ TICKET_REGION_SCOPE_REQUIRED: 'Phiếu bảo trì nằm ngoài khu vực bạn q
 DRONE_TELEMETRY_ACCESS_DENIED: 'Bạn không có quyền xem telemetry của UAV này.',
 MISSION_TELEMETRY_ACCESS_DENIED: 'Bạn không có quyền xem telemetry của nhiệm vụ này.',
 INSUFFICIENT_PERMISSIONS: 'Vai trò của bạn không được phép thực hiện thao tác này.',
+CHECK_IN_GPS_REQUIRED: 'Cần bật định vị GPS để check-in.',
+CHECK_IN_TARGET_REQUIRED: 'Nhiệm vụ chưa có cột mục tiêu để check-in.',
+CHECK_IN_TARGET_GEOMETRY_REQUIRED: 'Cột mục tiêu đầu tiên chưa có tọa độ.',
+CHECKIN_OUTSIDE_GEOFENCE: 'Bạn đang ở ngoài bán kính check-in của cột đầu tiên.',
+START_REQUIRES_CHECKED_IN_INSPECTOR: 'Chỉ Inspector đã check-in mới được bắt đầu bay.',
+ASSESSMENT_EXPIRED: 'Hồ sơ đánh giá tiền bay đã hết hiệu lực.',
+REJECT_REASON_REQUIRED: 'Vui lòng nhập lý do từ chối.',
+ANOMALY_REVIEW_FINALIZED: 'Khuyết tật đã duyệt, không thể đổi cột.',
+AI_RUN_ACTIVE: 'AI đang phân tích ảnh này, vui lòng chờ.',
+AI_RETRY_ONLY_FAILED: 'Chỉ chạy lại được lượt phân tích bị lỗi.',
+REPAIR_PROOF_BEFORE_AFTER_REQUIRED: 'Cần đủ ảnh trước và sau khi sửa để gửi nghiệm thu.',
+INVALID_PROOF_TYPE: 'Loại ảnh minh chứng phải là Trước hoặc Sau.',
+REWORK_REASON_REQUIRED: 'Vui lòng nhập lý do yêu cầu làm lại.',
 ```
 
 Đã có sẵn, giữ nguyên: `MISSION_ACCESS_DENIED`, `DRONE_ACCESS_DENIED`, `MISSION_REQUIRED`, `ASSESSMENT_ACCESS_DENIED`.
