@@ -106,7 +106,6 @@ public class ReviewMissionAiDetectionCommandHandler
 
         var publishConfirmed = isApproved && anomaly.ValidationStatus != DetectedAnomaly.StatusConfirmed;
         string? createdTaskId = null;
-        string? emergencyAlertId = null;
 
         if (isApproved)
         {
@@ -123,35 +122,9 @@ public class ReviewMissionAiDetectionCommandHandler
             // FR-005: defect của nhiệm vụ standalone không sinh cảnh báo hay phiếu bảo trì vận hành.
             var isOperational = !MissionCodes.IsStandalone(anomaly.Media?.Mission?.MissionCode);
 
-            // 1. Ensure Open EmergencyAlert exists when emergency
-            if (isOperational && isEmergency && _alertRepository != null)
-            {
-                var existingAlerts = await _alertRepository.FindAsync(
-                    a => a.AnomalyId == anomaly.Id && a.Status == "Open" && !a.IsDeleted);
-                var existingAlert = existingAlerts?.FirstOrDefault();
-                if (existingAlert == null)
-                {
-                    var alert = new EmergencyAlert
-                    {
-                        Id = Guid.NewGuid(),
-                        AnomalyId = anomaly.Id,
-                        Status = "Open",
-                        Priority = "Emergency",
-                        TriggeredAt = now,
-                        ReceivedAt = now,
-                        Notes = $"Auto-generated on anomaly review: {request.Notes ?? anomaly.AnalystNotes}",
-                        CreatedAt = now
-                    };
-                    await _alertRepository.AddAsync(alert);
-                    emergencyAlertId = alert.Id.ToString();
-                }
-                else
-                {
-                    emergencyAlertId = existingAlert.Id.ToString();
-                }
-            }
+            // Spec §2 / FR-013: không sinh EmergencyAlert legacy; mức khẩn là thuộc tính của defect và phiếu bảo trì.
 
-            // 2. Ensure Open MaintenanceTicket exists (unassigned technician; Manager assigns later in MF04)
+            // Ensure Open MaintenanceTicket exists (unassigned technician; Manager assigns later in MF04)
             if (isOperational && _ticketRepository != null)
             {
                 var existingTickets = await _ticketRepository.FindAsync(
@@ -253,7 +226,6 @@ public class ReviewMissionAiDetectionCommandHandler
 
         var dto = MissionAiDetectionMapper.MapDetection(anomaly);
         dto.MaintenanceTaskId = createdTaskId;
-        dto.EmergencyAlertId = emergencyAlertId;
         return dto;
     }
 

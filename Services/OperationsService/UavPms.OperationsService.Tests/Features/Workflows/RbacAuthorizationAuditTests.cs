@@ -106,8 +106,8 @@ public class RbacAuthorizationAuditTests
         GetRoles(typeof(AlertsController), nameof(AlertsController.ReviewAlert))
             .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Manager, UserRoles.Analyst });
 
-        GetRoles(typeof(AlertsController), nameof(AlertsController.TriggerAlert))
-            .Should().NotContain(UserRoles.Technician);
+        // POST /alerts/trigger đã gỡ (spec §2, FR-013): cảnh báo legacy không còn được tạo mới.
+        typeof(AlertsController).GetMethod("TriggerAlert").Should().BeNull();
 
         GetRoles(typeof(MaintenanceTicketController), nameof(MaintenanceTicketController.UpdateStatus))
             .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Manager, UserRoles.Technician });

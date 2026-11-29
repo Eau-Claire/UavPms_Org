@@ -23,14 +23,19 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     private readonly ICurrentUserServices _current;
     private readonly IMissionRealtimeNotifier? _notifier;
 
+    // Telemetry RAM-only: nguồn tóm tắt flight log khi hoàn thành nhiệm vụ (null khi không chạy MQTT, vd. test).
+    private readonly TelemetryRamStore? _telemetryStore;
+
     public MissionLifecycleService(
         ApplicationDbContext db,
         ICurrentUserServices current,
-        IMissionRealtimeNotifier? notifier = null)
+        IMissionRealtimeNotifier? notifier = null,
+        TelemetryRamStore? telemetryStore = null)
     {
         _db = db;
         _current = current;
         _notifier = notifier;
+        _telemetryStore = telemetryStore;
     }
 
     private async Task<Guid?> ResolveUserIdAsync(Guid? id, CancellationToken ct)
@@ -516,8 +521,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         await MissionResourceGuard.ReleaseUavAsync(_db, m.UavId, m.Id, ct);
         await MissionResourceGuard.EndActiveBookingsAsync(_db, m.Id, ResourceBookingStatus.Released, ct);
 
-        // Auto-aggregate MissionFlightLog from periodic DroneTelemetry if no flight log was manually uploaded yet.
-        await TryAggregateFlightLogFromTelemetryAsync(m, ct);
+        // Tự lưu MissionFlightLog từ telemetry tích lũy trên RAM nếu chưa có flight log upload tay.
+        await TrySaveFlightLogFromTelemetryAsync(m, ct);
 
         Audit(m.Id, "MISSION_COMPLETED");
         await SaveConcurrency(ct);
@@ -540,69 +545,55 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
     }
 
-    private async Task TryAggregateFlightLogFromTelemetryAsync(Mission mission, CancellationToken ct)
+    /// <summary>Nhiệm vụ hoàn thành: lưu vị trí / pin cuối của UAV từ telemetry RAM một lần (không cập nhật theo từng gói).</summary>
+    private async Task PersistDroneLastKnownStateAsync(Mission mission, CancellationToken ct)
     {
+        if (_telemetryStore == null || mission.UavId == null)
+            return;
+
+        var uav = await _db.Uavs.FirstOrDefaultAsync(u => u.Id == mission.UavId && !u.IsDeleted, ct);
+        var latest = uav == null ? null : _telemetryStore.Latest(uav.UavCode);
+        if (latest != null)
+            DroneLastKnownState.Apply(uav!, latest);
+    }
+
+    /// <summary>
+    /// Lưu bản tóm tắt chuyến bay (đường bay, độ cao cao nhất, pin thấp nhất, thời lượng) từ telemetry tích lũy trên RAM.
+    /// Lịch sử từng gói không được lưu (spec §2, BR-054); không nhận gói nào thì không tạo flight log.
+    /// </summary>
+    private async Task TrySaveFlightLogFromTelemetryAsync(Mission mission, CancellationToken ct)
+    {
+        await PersistDroneLastKnownStateAsync(mission, ct);
+
+        var summary = _telemetryStore?.TakeMissionSummary(mission.Id);
+        if (summary == null)
+            return;
+
         var hasExistingLog = await _db.MissionFlightLogs
             .AsNoTracking()
             .AnyAsync(l => l.MissionId == mission.Id && !l.IsDeleted, ct);
         if (hasExistingLog)
             return;
 
-        var telemetryRows = await _db.DroneTelemetry
-            .AsNoTracking()
-            .Where(t => t.MissionId == mission.Id && !t.IsDeleted)
-            .OrderBy(t => t.SourceTimestamp)
-            .ToListAsync(ct);
-
-        if (telemetryRows.Count == 0)
-            return;
-
-        var trackPoints = telemetryRows
-            .Where(t => t.Location != null)
-            .Select(t => new
-            {
-                lat = t.Location!.Y,
-                lon = t.Location.X,
-                alt = t.AltRelativeM ?? t.AltMslM ?? 0.0,
-                ts = t.SourceTimestamp
-            })
-            .ToList();
-
-        var batteryValues = telemetryRows
-            .Where(t => t.BatteryRemainingPct.HasValue)
-            .Select(t => (double)t.BatteryRemainingPct!.Value)
-            .ToList();
-        var minBattery = batteryValues.Count > 0 ? batteryValues.Min() : 100.0;
-
-        var altitudeValues = telemetryRows
-            .Select(t => t.AltRelativeM ?? t.AltMslM)
-            .Where(a => a.HasValue && a.Value >= 0)
-            .Select(a => a!.Value)
-            .ToList();
-        var maxAltitude = altitudeValues.Count > 0 ? Math.Round(altitudeValues.Max(), 2) : 0.0;
-
-        var firstTs = telemetryRows.First().SourceTimestamp;
-        var lastTs = telemetryRows.Last().SourceTimestamp;
-        var durationSeconds = (int)Math.Max(0, Math.Round((lastTs - firstTs).TotalSeconds));
+        var durationSeconds = (int)Math.Max(0, Math.Round((summary.LastTimestamp - summary.FirstTimestamp).TotalSeconds));
         if (durationSeconds == 0 && mission.StartedAt.HasValue && mission.EndedAt.HasValue)
         {
             durationSeconds = (int)Math.Max(0, Math.Round((mission.EndedAt.Value - mission.StartedAt.Value).TotalSeconds));
         }
 
-        var flightLog = new MissionFlightLog
+        var trackPoints = summary.Track.Select(p => new { lat = p.Lat, lon = p.Lon, alt = p.Alt, ts = p.Ts });
+        _db.MissionFlightLogs.Add(new MissionFlightLog
         {
             Id = Guid.NewGuid(),
             MissionId = mission.Id,
             GpsTrack = JsonSerializer.Serialize(trackPoints),
-            MinBatteryRecorded = Math.Clamp(minBattery, 0.0, 100.0),
-            MaxAltitudeM = maxAltitude,
+            MinBatteryRecorded = Math.Clamp(summary.MinBatteryPct ?? 100.0, 0.0, 100.0),
+            MaxAltitudeM = Math.Round(summary.MaxAltitudeM, 2),
             FlightDurationSeconds = durationSeconds,
             ConnectionStatus = "Normal",
             RecordedAt = DateTime.UtcNow,
             CreatedBy = _current.UserId
-        };
-
-        _db.MissionFlightLogs.Add(flightLog);
+        });
     }
 
 
@@ -1451,7 +1442,6 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
 
         string? createdTaskId = null;
-        string? emergencyAlertId = null;
         double? newHealthScore = null; // Tính năng điểm sức khỏe đã bỏ (ERD v2.2); giữ trường null cho tương thích API.
 
         if (isApproved)
@@ -1467,34 +1457,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             // FR-005: defect của nhiệm vụ standalone không sinh cảnh báo hay phiếu bảo trì vận hành.
             var isOperational = !MissionCodes.IsStandalone(mission.MissionCode);
 
-            // 1. Đảm bảo có EmergencyAlert đang Open khi xác nhận khuyết tật khẩn cấp
-            if (isOperational && isEmergency)
-            {
-                var existingAlert = await _db.EmergencyAlerts
-                    .FirstOrDefaultAsync(a => a.AnomalyId == anomaly.Id && a.Status == "Open" && !a.IsDeleted, ct);
-                if (existingAlert == null)
-                {
-                    var alert = new EmergencyAlert
-                    {
-                        Id = Guid.NewGuid(),
-                        AnomalyId = anomaly.Id,
-                        Status = "Open",
-                        Priority = "Emergency",
-                        TriggeredAt = now,
-                        ReceivedAt = now,
-                        Notes = $"Auto-generated on anomaly review: {request.ReviewNotes ?? anomaly.AnalystNotes}",
-                        CreatedAt = now
-                    };
-                    _db.EmergencyAlerts.Add(alert);
-                    emergencyAlertId = alert.Id.ToString();
-                }
-                else
-                {
-                    emergencyAlertId = existingAlert.Id.ToString();
-                }
-            }
+            // Spec §2 / FR-013: không sinh EmergencyAlert legacy; mức khẩn là thuộc tính của defect và phiếu bảo trì.
 
-            // 2. Tự động sinh phiếu bảo dưỡng (MaintenanceTicket) nếu chưa tồn tại (TechnicianId = null để Manager gán ở MF04)
+            // Tự động sinh phiếu bảo dưỡng (MaintenanceTicket) nếu chưa tồn tại (TechnicianId = null để Manager gán ở MF04)
             // FR-005: nhiệm vụ standalone không sinh phiếu bảo trì vận hành.
             if (isOperational)
             {
@@ -1602,7 +1567,6 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                 : "Rejected",
             ReviewNotes = anomaly.AnalystNotes,
             MaintenanceTaskId = createdTaskId,
-            EmergencyAlertId = emergencyAlertId,
             NewAssetHealthScore = newHealthScore,
             ReviewedAt = anomaly.ValidatedAt ?? DateTime.UtcNow
         };

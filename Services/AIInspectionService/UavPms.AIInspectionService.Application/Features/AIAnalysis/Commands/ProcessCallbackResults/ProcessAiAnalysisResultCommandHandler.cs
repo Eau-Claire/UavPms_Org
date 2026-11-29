@@ -127,7 +127,6 @@ public class ProcessAiAnalysisResultCommandHandler
             throw new BusinessRuleException("AI analysis must be Queued or Processing before reaching a terminal state.");
 
         var savedDetections = 0;
-        var createdAlerts = 0;
         var eventsToPublish = new List<object>();
 
         try
@@ -234,7 +233,8 @@ public class ProcessAiAnalysisResultCommandHandler
 
                     // Cloud result replaces awaiting-review results from earlier runs of the same defect:
                     // same media and category, nearby frame and overlapping box (IoU >= 0.5), see DetectionMatcher.
-                    var inheritedOpenAlert = false;
+                    // Chỉ chuyển một cảnh báo legacy đang Open sang defect mới để không nhân bản cảnh báo cũ.
+                    var movedOpenAlert = false;
                     foreach (var prior in matchingPriors)
                     {
                         prior.SupersededById = anomaly.Id;
@@ -254,16 +254,12 @@ public class ProcessAiAnalysisResultCommandHandler
                             {
                                 foreach (var priorAlert in priorAlerts)
                                 {
-                                    if (!inheritedOpenAlert && priorAlert.Status == "Open")
+                                    if (!movedOpenAlert && priorAlert.Status == "Open")
                                     {
                                         priorAlert.AnomalyId = anomaly.Id;
                                         priorAlert.UpdatedAt = DateTime.UtcNow;
                                         await _alertRepo.UpdateAsync(priorAlert);
-                                        inheritedOpenAlert = true;
-                                    }
-                                    else if (priorAlert.Status is "Acknowledged" or "Resolved")
-                                    {
-                                        inheritedOpenAlert = true;
+                                        movedOpenAlert = true;
                                     }
                                 }
                             }
@@ -291,32 +287,7 @@ public class ProcessAiAnalysisResultCommandHandler
 
                     var resolvedSeverity = evaluation?.Severity ?? (isEmergency ? "Critical" : "Medium");
 
-                    if (isEmergency && !inheritedOpenAlert)
-                    {
-                        if (_alertRepo != null)
-                        {
-                            var existingAlerts = await _alertRepo.FindAsync(
-                                a => a.AnomalyId == anomaly.Id && a.Status == "Open" && !a.IsDeleted);
-                            if (existingAlerts == null || !existingAlerts.Any())
-                            {
-                                var now = DateTime.UtcNow;
-                                await _alertRepo.AddAsync(new EmergencyAlert
-                                {
-                                    Id = Guid.NewGuid(),
-                                    AnomalyId = anomaly.Id,
-                                    Status = "Open",
-                                    Priority = "Critical",
-                                    TriggeredAt = anomaly.CreatedAt,
-                                    ReceivedAt = now,
-                                    Notes = string.IsNullOrWhiteSpace(anomaly.AnalystNotes)
-                                        ? $"Auto-generated from AI detection: {category.CategoryName} (confidence: {detection.Confidence:P1}, severity: {resolvedSeverity})"
-                                        : anomaly.AnalystNotes,
-                                    CreatedAt = now
-                                });
-                            }
-                        }
-                        createdAlerts++;
-                    }
+                    // Spec §2 / FR-013: không sinh EmergencyAlert legacy mới; cảnh báo cũ (nếu có) đã được chuyển sang defect mới ở trên.
 
                     await QueueEventAsync(new AiDetectionCompletedEvent
                     {
@@ -389,7 +360,7 @@ public class ProcessAiAnalysisResultCommandHandler
                     MediaType = media.MediaType,
                     Status = run.Status.ToString(),
                     SavedDetections = savedDetections,
-                    CreatedAlerts = createdAlerts,
+                    CreatedAlerts = 0, // cảnh báo legacy không còn được tạo (FR-013); giữ trường cho tương thích hợp đồng
                     ErrorCode = request.ErrorCode,
                     ErrorMessage = request.ErrorMessage,
                     CreatedAt = run.CreatedAt,
@@ -413,7 +384,7 @@ public class ProcessAiAnalysisResultCommandHandler
             RequestId = request.RequestId,
             Status = run.Status.ToString(),
             SavedDetections = savedDetections,
-            CreatedAlerts = createdAlerts,
+            CreatedAlerts = 0, // cảnh báo legacy không còn được tạo (FR-013); giữ trường cho tương thích hợp đồng
             ProcessedAt = DateTime.UtcNow
         };
     }

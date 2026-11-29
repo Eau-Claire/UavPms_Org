@@ -46,8 +46,7 @@ public class EmergencyAlertServiceTests
     {
         // Arrange
         await using var db = CreateContext();
-        var mockPublisher = new Mock<IEventPublisher>();
-        var service = new EmergencyAlertService(db, mockPublisher.Object, NullLogger<EmergencyAlertService>.Instance, Admin);
+        var service = new EmergencyAlertService(db, NullLogger<EmergencyAlertService>.Instance, Admin);
 
         var activeAlert = new EmergencyAlert
         {
@@ -80,8 +79,7 @@ public class EmergencyAlertServiceTests
     {
         // Arrange
         await using var db = CreateContext();
-        var mockPublisher = new Mock<IEventPublisher>();
-        var service = new EmergencyAlertService(db, mockPublisher.Object, NullLogger<EmergencyAlertService>.Instance, Admin);
+        var service = new EmergencyAlertService(db, NullLogger<EmergencyAlertService>.Instance, Admin);
 
         for (int i = 0; i < 5; i++)
         {
@@ -118,8 +116,7 @@ public class EmergencyAlertServiceTests
     {
         // Arrange
         await using var db = CreateContext();
-        var mockPublisher = new Mock<IEventPublisher>();
-        var service = new EmergencyAlertService(db, mockPublisher.Object, NullLogger<EmergencyAlertService>.Instance, Admin);
+        var service = new EmergencyAlertService(db, NullLogger<EmergencyAlertService>.Instance, Admin);
 
         var alertId = Guid.NewGuid();
         var reviewerId = Guid.NewGuid();
@@ -152,140 +149,7 @@ public class EmergencyAlertServiceTests
     }
 
     [Fact]
-    public async Task EscalateAlertAsync_ShouldInsertEscalationAndPublishNotification()
-    {
-        // Arrange
-        await using var db = CreateContext();
-        var mockPublisher = new Mock<IEventPublisher>();
-        var service = new EmergencyAlertService(db, mockPublisher.Object, NullLogger<EmergencyAlertService>.Instance, Admin);
-
-        var alertId = Guid.NewGuid();
-        var analystId = Guid.NewGuid();
-        var managerId = Guid.NewGuid();
-
-        db.Users.AddRange(
-            new User { Id = analystId, FullName = "Analyst John", Email = "analyst@example.com", Status = "Active" },
-            new User { Id = managerId, FullName = "Manager Alice", Email = "manager@example.com", Status = "Active" }
-        );
-
-        db.EmergencyAlerts.Add(new EmergencyAlert
-        {
-            Id = alertId,
-            Status = "Open",
-            Priority = "Critical",
-            TriggeredAt = DateTime.UtcNow
-        });
-        await db.SaveChangesAsync();
-
-        var request = new EscalateEmergencyAlertRequest
-        {
-            EscalatedToUserId = managerId,
-            Reason = "Power outage danger"
-        };
-
-        // Act
-        var result = await service.EscalateAlertAsync(alertId, analystId, request);
-
-        // Assert
-        result.Should().NotBeNull();
-        result.EscalatedBy.Should().Be(analystId);
-        result.EscalatedTo.Should().Be(managerId);
-        result.Reason.Should().Be("Power outage danger");
-
-        var updatedAlert = await db.EmergencyAlerts.FindAsync(alertId);
-        updatedAlert!.Status.Should().Be("Acknowledged");
-
-        mockPublisher.Verify(p => p.PublishAsync(It.Is<NotificationPushEvent>(e =>
-            e.UserId == managerId &&
-            e.ReferenceType == "EmergencyAlert" &&
-            e.ReferenceId == alertId
-        )), Times.Once);
-    }
-
-    [Fact]
-    public async Task TriggerAlertAsync_ShouldCreateAlertAndNotifyRoles()
-    {
-        // Arrange
-        await using var db = CreateContext();
-        var mockPublisher = new Mock<IEventPublisher>();
-        var service = new EmergencyAlertService(db, mockPublisher.Object, NullLogger<EmergencyAlertService>.Instance, Admin);
-
-        var analystId = Guid.NewGuid();
-        var role = new Role { Id = 1, RoleName = "Analyst", Description = "Analyst Role" };
-        db.Roles.Add(role);
-        db.Users.Add(new User { Id = analystId, FullName = "Analyst Bob", Email = "bob@example.com", Status = "Active" });
-        db.UserRoles.Add(new UserRole { UserId = analystId, RoleId = 1, Role = role });
-        // Alerts without an anomaly create media + Cloud AI run + anomaly; media needs a mission.
-        var mission = new Mission { Id = Guid.NewGuid(), MissionCode = "MS-CLOUD-01", Status = MissionStatus.InProgress };
-        db.Missions.Add(mission);
-        var tower = new Tower { Id = Guid.NewGuid(), RegionId = Guid.NewGuid(), TowerCode = "TOW-N1-05" };
-        db.Towers.Add(tower);
-        await db.SaveChangesAsync();
-
-        var request = new TriggerEmergencyAlertRequest
-        {
-            MissionId = mission.Id,
-            TowerCode = "TOW-N1-05",
-            AlertType = "Wildfire / Flashover",
-            Priority = "Critical",
-            DeliveryLatencySeconds = 4
-        };
-
-        // Act
-        var result = await service.TriggerAlertAsync(request);
-
-        // Assert
-        result.Should().NotBeNull();
-        result.Status.Should().Be("Open");
-        result.DeliveryLatencySeconds.Should().Be(4);
-
-        var alert = await db.EmergencyAlerts.Include(a => a.Anomaly!).ThenInclude(a => a.Media).SingleAsync();
-        alert.Anomaly!.TowerId.Should().Be(tower.Id);
-        alert.Anomaly.Media!.MissionId.Should().Be(mission.Id);
-        var run = await db.AIAnalysisRuns.SingleAsync(r => r.Id == alert.Anomaly.AnalysisRunId);
-        run.ExecutionLocation.Should().Be(AIAnalysisRun.Cloud);
-        run.Status.Should().Be(AIAnalysisStatus.Completed);
-
-        mockPublisher.Verify(p => p.PublishAsync(It.Is<NotificationPushEvent>(e =>
-            e.UserId == analystId &&
-            e.ReferenceType == "EmergencyAlert"
-        )), Times.Once);
-    }
-
-    [Fact]
-    public async Task EscalateAlertAsync_ToSelf_IsRejected()
-    {
-        await using var db = CreateContext();
-        var service = new EmergencyAlertService(db, Mock.Of<IEventPublisher>(), NullLogger<EmergencyAlertService>.Instance, Admin);
-        var alertId = Guid.NewGuid();
-        var userId = Guid.NewGuid();
-        db.EmergencyAlerts.Add(new EmergencyAlert { Id = alertId, Status = "Open", Priority = "Critical", TriggeredAt = DateTime.UtcNow });
-        await db.SaveChangesAsync();
-
-        var act = () => service.EscalateAlertAsync(alertId, userId, new EscalateEmergencyAlertRequest { EscalatedToUserId = userId, Reason = "x" });
-
-        (await act.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("INVALID_ESCALATION_TARGET");
-        (await db.EmergencyAlerts.FindAsync(alertId))!.Status.Should().Be("Open");
-        (await db.AlertEscalations.CountAsync()).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task TriggerAlertAsync_WhenAnomalyAlreadyHasActiveAlert_IsRejected()
-    {
-        await using var db = CreateContext();
-        var service = new EmergencyAlertService(db, Mock.Of<IEventPublisher>(), NullLogger<EmergencyAlertService>.Instance, Admin);
-        var anomalyId = Guid.NewGuid();
-        db.EmergencyAlerts.Add(new EmergencyAlert { Id = Guid.NewGuid(), AnomalyId = anomalyId, Status = "Open", Priority = "Critical", TriggeredAt = DateTime.UtcNow });
-        await db.SaveChangesAsync();
-
-        var act = () => service.TriggerAlertAsync(new TriggerEmergencyAlertRequest { AnomalyId = anomalyId, MissionId = Guid.NewGuid() });
-
-        (await act.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("ALERT_ALREADY_ACTIVE");
-        (await db.EmergencyAlerts.CountAsync(a => a.AnomalyId == anomalyId)).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task AiDetectionCompletedConsumer_WhenAnomalyAlreadyExistsInSharedDb_ShouldStillCreateActiveEmergencyAlertIdempotently()
+    public async Task AiDetectionCompletedConsumer_EmergencyDetection_DoesNotCreateLegacyEmergencyAlert()
     {
         await using var db = CreateContext();
         var anomalyId = Guid.NewGuid();
@@ -322,12 +186,8 @@ public class EmergencyAlertServiceTests
 
         await consumer.ProcessDefectRecordAsync(db, detectionEvent, CancellationToken.None);
 
-        var alert = await db.EmergencyAlerts.SingleAsync(a => a.AnomalyId == anomalyId);
-        alert.Status.Should().Be("Open");
-        alert.Priority.Should().Be("Critical");
-
-        // Second delivery of the same event must not create a duplicate Open alert
+        // Spec §2 / FR-013: kết quả AI khẩn cấp không còn sinh EmergencyAlert legacy, kể cả khi nhận lại cùng sự kiện.
         await consumer.ProcessDefectRecordAsync(db, detectionEvent, CancellationToken.None);
-        (await db.EmergencyAlerts.CountAsync(a => a.AnomalyId == anomalyId && a.Status == "Open")).Should().Be(1);
+        (await db.EmergencyAlerts.AnyAsync(a => a.AnomalyId == anomalyId)).Should().BeFalse();
     }
 }

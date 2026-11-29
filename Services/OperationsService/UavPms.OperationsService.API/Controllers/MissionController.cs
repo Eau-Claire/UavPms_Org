@@ -27,16 +27,13 @@ public class MissionController : ControllerBase
 {
     private readonly ISender _mediator;
     private readonly IMissionLifecycleService? _lifecycle;
-    private readonly IDroneTelemetryService? _telemetryService;
 
     public MissionController(
         ISender mediator,
-        IMissionLifecycleService? lifecycle = null,
-        IDroneTelemetryService? telemetryService = null)
+        IMissionLifecycleService? lifecycle = null)
     {
         _mediator = mediator;
         _lifecycle = lifecycle;
-        _telemetryService = telemetryService;
     }
 
     [HttpPost("{id:guid}/scope/resolve")]
@@ -146,24 +143,6 @@ public class MissionController : ControllerBase
         if (_lifecycle == null) return BadRequest(new ApiResponse(false, "Lifecycle service unavailable"));
         var logs = await _lifecycle.GetFlightLogsAsync(id, ct);
         return Ok(new ApiResponse(true, "Flight logs retrieved successfully", logs.Select(MapFlightLog)));
-    }
-
-    [HttpGet("{id:guid}/telemetry")]
-    // FR-009: Analyst/Technician một mình không xem telemetry; service kiểm tra vùng + assignment.
-    [Authorize(Roles = UserRoles.AdminManagerInspector)]
-    public async Task<IActionResult> GetMissionTelemetry(
-        Guid id,
-        [FromQuery] DateTime? from = null,
-        [FromQuery] DateTime? to = null,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 100,
-        CancellationToken ct = default)
-    {
-        if (_telemetryService == null)
-            return BadRequest(new ApiResponse(false, "Telemetry service unavailable"));
-
-        var result = await _telemetryService.GetMissionTelemetryAsync(id, from, to, page, pageSize, ct);
-        return Ok(result);
     }
 
     [HttpPost("{id:guid}/incidents")]

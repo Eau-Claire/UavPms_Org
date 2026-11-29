@@ -127,6 +127,8 @@ public static class DependencyInjection
         services.AddScoped<IInspectionMediaRepository, InspectionMediaRepository>();
         services.AddSingleton<InMemoryDroneLiveStateService>();
         services.AddSingleton<IDroneLiveStateService>(sp => sp.GetRequiredService<InMemoryDroneLiveStateService>());
+        // Telemetry RAM-only: gói mới nhất mỗi Drone + tích lũy flight log mỗi nhiệm vụ (không ghi DB).
+        services.AddSingleton<TelemetryRamStore>();
         services.AddScoped<IDroneTelemetryService, DroneTelemetryService>();
         services.AddHostedService<MqttDroneConsumer>();
         services.AddHostedService<DroneTelemetryMaintenanceJob>();

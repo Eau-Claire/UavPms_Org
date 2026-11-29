@@ -22,8 +22,10 @@ public class AiRbacAuthorizationAuditTests
     [Fact]
     public void AIAnalysisController_ShouldIncludeSystemAdminForReadsAndReanalysis_AndExcludeTechnicianFromUpload()
     {
+        // Human Owner duyệt 29/11 (thay kỳ vọng cũ "không cho Technician"): chi tiết lượt phân tích theo cùng luật xem defect,
+        // Technician được giao + có vùng thì xem được; handler kiểm tra qua MissionAccessPolicy.
         GetRoles(typeof(AIAnalysisController), nameof(AIAnalysisController.GetById))
-            .Should().Contain(UserRoles.SystemAdmin).And.NotContain(UserRoles.Technician);
+            .Should().Contain(new[] { UserRoles.SystemAdmin, UserRoles.Technician });
 
         // Spec §4: mọi thành viên nhiệm vụ (kể cả Technician) xem defect; handler kiểm tra phân công.
         GetRoles(typeof(AIAnalysisController), nameof(AIAnalysisController.GetMissionAiDetections))

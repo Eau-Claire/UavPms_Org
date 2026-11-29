@@ -97,35 +97,4 @@ public class AlertsController : ControllerBase
 
         return NoContent();
     }
-
-    /// <summary>
-    /// Chuyển cấp cảnh báo khẩn cấp lên Manager chỉ định (Analyst, Admin)
-    /// </summary>
-    [HttpPost("{id:guid}/escalate")]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
-    [ProducesResponseType(typeof(AlertEscalationDto), StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> EscalateAlert(
-        [FromRoute] Guid id,
-        [FromBody] EscalateEmergencyAlertRequest request,
-        CancellationToken ct)
-    {
-        var currentUserId = _currentUserServices.UserId;
-        var escalation = await _alertService.EscalateAlertAsync(id, currentUserId, request, ct);
-        return StatusCode(StatusCodes.Status201Created, escalation);
-    }
-
-    /// <summary>
-    /// Kích hoạt cảnh báo khẩn cấp từ hệ thống AI / Drone / Simulator
-    /// </summary>
-    [HttpPost("trigger")]
-    [Authorize(Roles = UserRoles.AdminManagerInspectorAnalyst)]
-    [ProducesResponseType(typeof(EmergencyAlertDetailDto), StatusCodes.Status201Created)]
-    public async Task<IActionResult> TriggerAlert(
-        [FromBody] TriggerEmergencyAlertRequest request,
-        CancellationToken ct)
-    {
-        var result = await _alertService.TriggerAlertAsync(request, ct);
-        return StatusCode(StatusCodes.Status201Created, result);
-    }
 }

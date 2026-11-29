@@ -28,3 +28,5 @@ Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/AiAcces
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005OpsAccessTests.cs
 # BE-REQ-005 report scope + standalone ticket guard (FR-005/FR-015); RED: standalone approval hit NRE / would create ticket, GREEN 2/2 (2026-11-29)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005ReportScopeTests.cs
+# 2026-11-29: Human Owner duyệt mở GET /ai-analysis/{id} cho Technician; đổi hẹp 1 assertion trong AiRbacAuthorizationAuditTests.cs (file vẫn khóa)
+# 2026-11-29: Human Owner duyệt gỡ cảnh báo legacy bước 1 (FR-013); đổi hẹp các assertion EmergencyAlert/CreatedAlerts trong AiBottomUpModularIntegrationTests.cs (file vẫn khóa)

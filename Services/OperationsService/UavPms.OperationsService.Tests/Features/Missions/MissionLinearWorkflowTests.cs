@@ -381,11 +381,9 @@ public class MissionLinearWorkflowTests
 
         updatedAnomaly.TowerId.Should().Be(tower.Id);
         // Kiểm tra EmergencyAlert và MaintenanceTicket được tự động sinh đồng nhất
-        var alert = await db.EmergencyAlerts.FirstOrDefaultAsync(a => a.AnomalyId == anomaly.Id);
-        alert.Should().NotBeNull();
-        alert!.Status.Should().Be("Open");
-        alert.Priority.Should().Be("Emergency");
-        result.EmergencyAlertId.Should().Be(alert.Id.ToString());
+        // Spec §2 / FR-013: mức khẩn nằm ở phiếu bảo trì, không sinh EmergencyAlert legacy.
+        (await db.EmergencyAlerts.AnyAsync(a => a.AnomalyId == anomaly.Id)).Should().BeFalse();
+        result.EmergencyAlertId.Should().BeNull();
 
         var ticket = await db.MaintenanceTickets.FirstOrDefaultAsync(t => t.AnomalyId == anomaly.Id);
         ticket.Should().NotBeNull();

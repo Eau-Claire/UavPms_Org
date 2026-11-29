@@ -207,32 +207,7 @@ public class AiDetectionCompletedConsumer : BackgroundService
             hasChanges = true;
         }
 
-        // If emergency class / critical, ensure an active EmergencyAlert exists for targetAnomalyId
-        if (detection.IsEmergencyClass || string.Equals(detection.Severity, "Critical", StringComparison.OrdinalIgnoreCase))
-        {
-            var activeAlertExists = await db.EmergencyAlerts
-                .AnyAsync(a => a.AnomalyId == targetAnomalyId && a.Status == "Open" && !a.IsDeleted, ct);
-
-            if (!activeAlertExists)
-            {
-                var now = DateTime.UtcNow;
-                var alert = new EmergencyAlert
-                {
-                    Id = Guid.NewGuid(),
-                    AnomalyId = targetAnomalyId,
-                    Status = "Open",
-                    Priority = "Critical",
-                    TriggeredAt = detection.DetectedAt != default ? detection.DetectedAt : now,
-                    ReceivedAt = now,
-                    Notes = $"Auto-generated from AI detection: {detection.DefectType} (confidence: {detection.Confidence:P1}, severity: {detection.Severity})",
-                    CreatedAt = now
-                };
-                db.EmergencyAlerts.Add(alert);
-                hasChanges = true;
-                _logger.LogInformation("Created active EmergencyAlert {AlertId} for anomaly {AnomalyId}.", alert.Id, targetAnomalyId);
-            }
-        }
-
+        // Spec §2 / FR-013: không sinh EmergencyAlert legacy khi nhận kết quả AI; mức khẩn nằm ở DefectCategory/Severity.
         if (hasChanges)
         {
             await db.SaveChangesAsync(ct);

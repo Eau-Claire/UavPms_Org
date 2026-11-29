@@ -32,7 +32,8 @@ public class AIAnalysisController : ControllerBase
     /// Lấy kết quả phân tích AI theo ID.
     /// </summary>
     [HttpGet("{id:guid}")]
-    [Authorize(Roles = UserRoles.AdminManagerInspectorAnalyst)]
+    // Cùng luật xem defect (FR-001): mọi role; handler kiểm tra vùng + assignment qua MissionAccessPolicy.
+    [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(new GetAIAnalysisByIdQuery(id), cancellationToken);

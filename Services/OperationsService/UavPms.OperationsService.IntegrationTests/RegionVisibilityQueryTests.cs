@@ -75,7 +75,7 @@ public class RegionVisibilityQueryTests
             var (recent, _) = await new MonitorRepository(db, manager).GetRecentDefectsAsync(1, 10, CancellationToken.None);
             recent.Select(r => r.MissionId).Should().Equal(ownMission);
 
-            var alerts = await new EmergencyAlertService(db, Mock.Of<IEventPublisher>(), NullLogger<EmergencyAlertService>.Instance, manager)
+            var alerts = await new EmergencyAlertService(db, NullLogger<EmergencyAlertService>.Instance, manager)
                 .GetActiveAlertsAsync();
             alerts.Should().ContainSingle();
 

@@ -225,7 +225,7 @@ public class MissionAiDetectionsTests
     }
 
     [Fact]
-    public async Task ReviewMissionAiDetection_ConfirmEmergency_CreatesEmergencyAlertAndUnassignedTicket_AndRejectDismissesActiveAlert()
+    public async Task ReviewMissionAiDetection_ConfirmEmergency_CreatesUnassignedTicketWithoutLegacyAlert_AndRejectDismissesActiveAlert()
     {
         var missionId = Guid.NewGuid();
         var managerId = Guid.NewGuid();
@@ -303,10 +303,10 @@ public class MissionAiDetectionsTests
         confirmResult.ValidationStatus.Should().Be("Confirmed");
         confirmResult.TowerId.Should().Be(towerId);
         confirmResult.AnalystFeedback.Should().Be("{\"rootCause\":\"Flashover\"}");
-        confirmResult.EmergencyAlertId.Should().NotBeNullOrEmpty();
+        confirmResult.EmergencyAlertId.Should().BeNull(); // FR-013: không sinh cảnh báo legacy
         confirmResult.MaintenanceTaskId.Should().NotBeNullOrEmpty();
 
-        alerts.Should().ContainSingle(a => a.AnomalyId == anomalyToConfirm.Id && a.Status == "Open" && a.Priority == "Emergency");
+        alerts.Should().NotContain(a => a.AnomalyId == anomalyToConfirm.Id);
         tickets.Should().ContainSingle(t =>
             t.AnomalyId == anomalyToConfirm.Id &&
             t.ManagerId == managerId &&

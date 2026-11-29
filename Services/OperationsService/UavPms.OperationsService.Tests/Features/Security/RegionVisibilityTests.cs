@@ -67,7 +67,7 @@ public class RegionVisibilityTests
     }
 
     private EmergencyAlertService Alerts(ApplicationDbContext db, ICurrentUserServices user) =>
-        new(db, Mock.Of<IEventPublisher>(), NullLogger<EmergencyAlertService>.Instance, user);
+        new(db, NullLogger<EmergencyAlertService>.Instance, user);
 
     [Fact]
     public async Task Dashboard_CountsOnlyVisibleMissions_SystemAdminSeesAll()
@@ -120,20 +120,6 @@ public class RegionVisibilityTests
         (await service.GetAlertByIdAsync(otherAlertId)).Should().BeNull();
         (await service.ReviewAlertAsync(otherAlertId, _userId, new ReviewEmergencyAlertRequest { Status = "Acknowledged" })).Should().BeFalse();
         (await Alerts(db, User(Guid.NewGuid(), UserRoles.SystemAdmin)).GetActiveAlertsAsync()).Should().HaveCount(2);
-    }
-
-    [Fact]
-    public async Task TriggerAlert_RequiresVisibleMission_AndNeverFallsBackToLatestMission()
-    {
-        var manager = User(_userId, UserRoles.Manager);
-        await using var db = await SeedAsync(manager);
-        var service = Alerts(db, manager);
-
-        var withoutMission = () => service.TriggerAlertAsync(new TriggerEmergencyAlertRequest());
-        var otherRegion = () => service.TriggerAlertAsync(new TriggerEmergencyAlertRequest { MissionId = _otherMission });
-
-        await withoutMission.Should().ThrowAsync<BusinessRuleException>().WithMessage("*MISSION_REQUIRED*");
-        await otherRegion.Should().ThrowAsync<ForbiddenException>().WithMessage("MISSION_ACCESS_DENIED");
     }
 
     [Fact]

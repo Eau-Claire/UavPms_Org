@@ -214,7 +214,8 @@ public class AiBottomUpModularIntegrationTests
         }, CancellationToken.None);
 
         callbackResult.SavedDetections.Should().Be(1);
-        callbackResult.CreatedAlerts.Should().Be(1);
+        // Human Owner duyệt 29/11 (gỡ cảnh báo legacy bước 1, FR-013): không còn sinh EmergencyAlert mới.
+        callbackResult.CreatedAlerts.Should().Be(0);
 
         var savedRun = await db.AIAnalysisRuns.SingleAsync(r => r.Id == runId);
         savedRun.Status.Should().Be(AIAnalysisStatus.Completed);
@@ -224,9 +225,7 @@ public class AiBottomUpModularIntegrationTests
         anomaly.ValidationStatus.Should().Be(DetectedAnomaly.StatusInReview);
         anomaly.SupersededById.Should().BeNull();
 
-        var alert = await db.EmergencyAlerts.SingleAsync(a => a.AnomalyId == anomaly.Id);
-        alert.Status.Should().Be("Open");
-        alert.Priority.Should().Be("Critical");
+        (await db.EmergencyAlerts.AnyAsync(a => a.AnomalyId == anomaly.Id)).Should().BeFalse();
     }
 
     // =========================================================================================================
@@ -378,9 +377,8 @@ public class AiBottomUpModularIntegrationTests
         var run2Anomaly = await db.DetectedAnomalies.SingleAsync(a => a.AnalysisRunId == run2Id);
         (await db.DetectedAnomalies.SingleAsync(a => a.Id == run1Anomaly.Id)).SupersededById.Should().Be(run2Anomaly.Id);
 
-        var activeAlerts = await db.EmergencyAlerts.ToListAsync();
-        activeAlerts.Should().ContainSingle();
-        activeAlerts[0].AnomalyId.Should().Be(run2Anomaly.Id);
+        // Human Owner duyệt 29/11 (gỡ cảnh báo legacy bước 1, FR-013): không còn sinh EmergencyAlert mới.
+        (await db.EmergencyAlerts.AnyAsync()).Should().BeFalse();
 
         // 3. GetMissionAiDetectionsQueryHandler returns ONLY the active run2Anomaly
         var detectionsQueryHandler = new GetMissionAiDetectionsQueryHandler(
@@ -450,7 +448,7 @@ public class AiBottomUpModularIntegrationTests
 
         confirmedDto.ValidationStatus.Should().Be("Confirmed");
         confirmedDto.TowerId.Should().Be(towerId);
-        confirmedDto.EmergencyAlertId.Should().Be(activeAlerts[0].Id.ToString());
+        confirmedDto.EmergencyAlertId.Should().BeNull();
         Guid.TryParse(confirmedDto.MaintenanceTaskId, out var ticketId).Should().BeTrue();
 
         var ticket = await db.MaintenanceTickets.SingleAsync(t => t.Id == ticketId);
