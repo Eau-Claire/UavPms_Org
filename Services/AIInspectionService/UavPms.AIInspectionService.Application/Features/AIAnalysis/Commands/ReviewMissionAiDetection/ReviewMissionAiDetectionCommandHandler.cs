@@ -173,7 +173,7 @@ public class ReviewMissionAiDetectionCommandHandler
                         AssignedAt = leadTechnicianId.HasValue ? now : null,
                         Status = leadTechnicianId.HasValue ? MaintenanceTicket.StatusAssigned : MaintenanceTicket.StatusOpen,
                         Priority = priority,
-                        Description = $"[AI Review] {anomaly.Category?.CategoryName ?? "Defect"}: {request.Notes ?? anomaly.AnalystNotes}",
+                        Description = MaintenanceTicketDescription.FromDefectName(anomaly.Category?.CategoryName),
                         DueDate = now.AddDays(slaDays),
                         CreatedAt = now
                     };

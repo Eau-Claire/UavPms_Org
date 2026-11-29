@@ -42,3 +42,5 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/DeadlineRem
 Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/OutboxDispatcherRoutingTests.cs
 # Kết quả AI chỉ báo Analyst được giao có vùng (2026-11-29; mutation bỏ luật vùng → fail)
 Services/NotificationService/UavPms.NotificationService.Tests/Features/Notifications/AiResultNotifierTests.cs
+# Mô tả phiếu tự sinh chỉ là tên lỗi (2026-11-29)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MaintenanceTicketDescriptionTests.cs
