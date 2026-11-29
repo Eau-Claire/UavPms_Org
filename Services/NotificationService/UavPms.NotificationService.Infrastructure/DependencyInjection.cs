@@ -67,6 +67,7 @@ public static class DependencyInjection
 
         // Đăng ký Notification Repository
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<IAiResultNotifier, AiResultNotifier>();
         services.AddScoped<IMonitorRepository, MonitorRepository>();
 
         // Đăng ký HttpContextAccessor và CurrentUserServices

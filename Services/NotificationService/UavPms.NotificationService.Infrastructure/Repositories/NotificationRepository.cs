@@ -31,11 +31,13 @@ public class NotificationRepository : GenericRepository<Notification>, INotifica
             notification => notification.Id == id && notification.UserId == userId, cancellationToken);
     }
 
-    public async Task<List<Notification>> GetUnpushedNotificationsWithActiveUserAsync()
+    public async Task<List<Notification>> GetUnpushedNotificationsWithActiveUserAsync(int maxCount)
     {
         return await _context.Notifications
             .Include(x => x.User)
             .Where(x => x.PushedAt == null)
+            .OrderBy(x => x.SentAt)
+            .Take(maxCount)
             .ToListAsync();
     }
 }

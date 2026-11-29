@@ -148,3 +148,12 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public class UserGeographicScopeConfiguration : IEntityTypeConfiguration<UserGeographicScope>
+{
+    public void Configure(EntityTypeBuilder<UserGeographicScope> builder)
+    {
+        builder.ToTable("UserGeographicScopes");
+        builder.HasKey(e => e.Id);
+    }
+}

@@ -9,6 +9,12 @@ public static class NotificationTypes
     public const string MaintenanceTicketReference = "MaintenanceTicket";
     public const string DetectedAnomalyReference = "DetectedAnomaly";
 
+    /// <summary>Defect khẩn AI vừa phát hiện (Analyst được giao + có vùng của nhiệm vụ).</summary>
+    public const string CriticalAlert = "CriticalAlert";
+
+    /// <summary>Lượt AI xong có khuyết tật chờ duyệt (Analyst được giao + có vùng của nhiệm vụ).</summary>
+    public const string AiResultReady = "AI_RESULT_READY";
+
     /// <summary>Technician được giao phiếu bảo trì.</summary>
     public const string MaintenanceAssigned = "MAINTENANCE_ASSIGNED";
 
