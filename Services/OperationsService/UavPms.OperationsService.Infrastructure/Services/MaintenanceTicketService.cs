@@ -128,17 +128,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             CreatedAt = now
         });
 
-        _db.Notifications.Add(new Notification
-        {
-            UserId = tech.Id,
-            Title = "Phiếu bảo trì mới",
-            Body = $"Bạn được giao phiếu bảo trì {ticket.TicketCode}.",
-            Type = "MAINTENANCE_ASSIGNED",
-            ReferenceType = "MaintenanceTicket",
-            ReferenceId = ticket.Id,
-        });
-
-        QueueMaintenanceTicketAssignedEvent(ticket, tech.Id, anomaly.TowerId, now);
+        MaintenanceTicketNotifications.NotifyTechnicianAssigned(_db, ticket, tech.Id, anomaly.TowerId, now);
 
         await _db.SaveChangesAsync(ct);
 
@@ -193,44 +183,10 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             CreatedAt = now
         });
 
-        _db.Notifications.Add(new Notification
-        {
-            UserId = tech.Id,
-            Title = "Phiếu bảo trì mới",
-            Body = $"Bạn được giao phiếu bảo trì {ticket.TicketCode}.",
-            Type = "MAINTENANCE_ASSIGNED",
-            ReferenceType = "MaintenanceTicket",
-            ReferenceId = ticket.Id,
-        });
-
-        QueueMaintenanceTicketAssignedEvent(ticket, tech.Id, ticket.Anomaly?.TowerId, now);
+        MaintenanceTicketNotifications.NotifyTechnicianAssigned(_db, ticket, tech.Id, ticket.Anomaly?.TowerId, now);
 
         await _db.SaveChangesAsync(ct);
         return MapToDto(ticket);
-    }
-
-    private void QueueMaintenanceTicketAssignedEvent(MaintenanceTicket ticket, Guid technicianId, Guid? towerId, DateTime assignedAt)
-    {
-        var ticketAssignedEvent = new MaintenanceTicketAssignedEvent
-        {
-            EventId = Guid.NewGuid(),
-            TicketId = ticket.Id,
-            TicketCode = ticket.TicketCode,
-            Title = $"Phiếu bảo trì {ticket.TicketCode}",
-            TowerId = towerId ?? Guid.Empty,
-            AssignedToUserId = technicianId,
-            Priority = ticket.Priority.ToString(),
-            AnomalyDescription = ticket.Description,
-            AssignedAt = assignedAt
-        };
-
-        _db.OutboxMessages.Add(new OutboxMessage
-        {
-            Id = ticketAssignedEvent.EventId,
-            MessageType = nameof(MaintenanceTicketAssignedEvent),
-            Payload = JsonSerializer.Serialize(ticketAssignedEvent),
-            OccurredAt = assignedAt
-        });
     }
 
     /// <summary>Kỹ thuật viên đang hoạt động kèm số phiếu chưa đóng, để chọn khi giao phiếu.</summary>
@@ -329,6 +285,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 }
                 ticket.Status = TicketStatus.InProgress;
                 ticket.StartedAt = DateTime.UtcNow;
+                NotifyTicketParty(ticket.ManagerId, ticket, "MAINTENANCE_STARTED", "Phiếu bảo trì đang thực hiện",
+                    $"Kỹ thuật viên đã bắt đầu xử lý phiếu {ticket.TicketCode}.");
             }
             else
             {
@@ -352,6 +310,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 throw new BusinessRuleException("REPAIR_PROOF_BEFORE_AFTER_REQUIRED", "Both before-repair and after-repair photos are required before verification.");
             }
             ticket.Status = TicketStatus.PendingVerification;
+            NotifyTicketParty(ticket.ManagerId, ticket, "MAINTENANCE_PENDING_VERIFICATION", "Phiếu bảo trì chờ nghiệm thu",
+                $"Phiếu {ticket.TicketCode} đã có minh chứng trước/sau, chờ bạn nghiệm thu.");
         }
         else if (string.Equals(newStatus, "Closed", StringComparison.OrdinalIgnoreCase))
         {
@@ -565,6 +525,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
 
         var oldStatus = ticket.Status.ToString();
         ticket.Status = TicketStatus.Closed;
+        NotifyTicketParty(ticket.TechnicianId, ticket, "MAINTENANCE_CLOSED", "Phiếu bảo trì đã đóng",
+            $"Phiếu {ticket.TicketCode} đã được nghiệm thu và đóng.");
         ticket.ResolvedAt = DateTime.UtcNow;
         ticket.UpdatedAt = DateTime.UtcNow;
 
@@ -863,6 +825,26 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 LoggedAt = m.LoggedAt
             }).ToList() ?? new()
         };
+    }
+
+    /// <summary>
+    /// Thông báo 2 chiều Technician ↔ Manager của phiếu (spec Luồng 5 mục 3): một bản ghi DB cho đúng một người nhận.
+    /// Bỏ qua khi không có người nhận hoặc người nhận chính là người vừa thao tác (tự thao tác thì không cần tự báo).
+    /// </summary>
+    private void NotifyTicketParty(Guid? recipientId, MaintenanceTicket ticket, string type, string title, string body)
+    {
+        if (recipientId is not Guid userId || userId == Guid.Empty || userId == _currentUser.UserId)
+            return;
+
+        _db.Notifications.Add(new Notification
+        {
+            UserId = userId,
+            Title = title,
+            Body = body,
+            Type = type,
+            ReferenceType = NotificationTypes.MaintenanceTicketReference,
+            ReferenceId = ticket.Id,
+        });
     }
 
     /// <summary>Loại minh chứng hợp lệ: Before / After (không gửi thì After để tương thích client cũ).</summary>

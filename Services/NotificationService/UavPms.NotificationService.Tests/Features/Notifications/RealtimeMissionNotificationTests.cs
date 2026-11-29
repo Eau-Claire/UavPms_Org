@@ -80,6 +80,27 @@ public class RealtimeMissionNotificationTests
 
     [Fact]
     [Trait("Gate5", "P0-3")]
+    public async Task HttpFallback_MissionEvent_ShouldEmitSingleEventLikeRabbitMqConsumer()
+    {
+        // Arrange: người nhận vừa ở nhóm nhiệm vụ vừa ở nhóm cá nhân (cùng một connection).
+        var missionId = Guid.NewGuid().ToString();
+        var managerId = Guid.NewGuid().ToString();
+        var evt = new MissionLifecycleEventDto { MissionId = missionId, Type = "CHECKED_IN", ManagerId = managerId };
+        var controller = new UavPms.NotificationService.API.Controllers.RealtimeMissionBroadcastController(_service);
+
+        // Act
+        var result = await controller.BroadcastMissionEvent(evt);
+
+        // Assert: spec Luồng 5 mục 4 — đường dự phòng HTTP cũng chỉ phát đúng 1 sự kiện, không thêm NotificationReceived.
+        result.Should().BeOfType<Microsoft.AspNetCore.Mvc.OkObjectResult>();
+        _clientProxyMock.Verify(p => p.SendCoreAsync(
+            "MissionLifecycleEvent", It.IsAny<object[]>(), It.IsAny<CancellationToken>()), Times.Once);
+        _clientProxyMock.Verify(p => p.SendCoreAsync(
+            It.IsAny<string>(), It.IsAny<object[]>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    [Trait("Gate5", "P0-3")]
     public void NotificationHub_ShouldNotExposeClientCallableSendMethods()
     {
         var methods = typeof(NotificationHub).GetMethods(System.Reflection.BindingFlags.Public |

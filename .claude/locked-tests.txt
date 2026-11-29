@@ -33,3 +33,7 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005Report
 # BE-REQ-005 FR-007/008/011/013/014 (2026-11-29): GPS check-in 49/51m, start from Ready only, reject reason, lead technician ticket, before/after proofs, rework reason, AI retry only after Failed
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Be005WorkflowRulesTests.cs
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005MissionFlowTests.cs
+# FR-015 notification (2026-11-29): accept/check-in báo Manager 1 lần, phiếu tự sinh báo Technician + Manager, tiến độ phiếu 2 chiều
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/NotificationRecipientsTests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MaintenanceNotificationRecipientsTests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/ReviewTicketNotificationTests.cs

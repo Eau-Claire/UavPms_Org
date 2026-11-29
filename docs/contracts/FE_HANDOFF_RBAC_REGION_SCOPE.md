@@ -66,6 +66,22 @@
 | Upload ảnh không chọn cột | Có GPS (EXIF hoặc gửi kèm) → tự gắn cột mục tiêu gần nhất | Không bắt chọn cột |
 | `GET /ai-analysis/{id}` | Mở cho Technician (vẫn theo vùng + assignment) | Hiện chi tiết cho Technician |
 
+## 3c. Thông báo (29/11)
+
+Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`) mới, `referenceType` giữ như cũ (`MISSION` / `MaintenanceTicket`) nên điều hướng hiện tại vẫn đúng:
+
+| `type` | Người nhận | Khi nào |
+|---|---|---|
+| `ASSIGNMENT_ACCEPTED` | Manager | Một thành viên nhận nhiệm vụ (người cuối cùng thì vẫn là `MISSION_CONFIRMED` như cũ) |
+| `MISSION_CHECKED_IN` / `MISSION_READY` | Manager | Inspector check-in; `MISSION_READY` khi Inspector cuối cùng check-in |
+| `MAINTENANCE_ASSIGNED` / `MAINTENANCE_ASSIGNED_EMERGENCY` | Technician | Được giao phiếu (tạo tay, giao lại, hoặc tự sinh khi duyệt defect) |
+| `MAINTENANCE_TICKET_CREATED` / `..._EMERGENCY` | Manager của nhiệm vụ | Phiếu tự sinh khi duyệt defect |
+| `MAINTENANCE_STARTED`, `MAINTENANCE_PENDING_VERIFICATION` | Manager | Technician bắt đầu / gửi nghiệm thu |
+| `MAINTENANCE_CLOSED` | Technician | Phiếu được đóng |
+
+- Hậu tố `_EMERGENCY` = việc khẩn (có thêm email). FE nên so `type` theo tiền tố khi gán icon / lọc.
+- Sự kiện `MissionLifecycleEvent` có thêm `type = "CHECKED_IN"`: màn nhiệm vụ tải lại trạng thái, không cần bật toast riêng (thông báo của Manager đã có ở danh sách).
+
 ## 4. Mã lỗi cần thêm vào `business-error-messages.ts`
 
 ```ts

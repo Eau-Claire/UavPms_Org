@@ -340,7 +340,26 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         var ready = mission.RecalculateReadiness();
         Audit(mission.Id, "CHECK_IN");
         if (ready) Audit(mission.Id, "MISSION_READY");
+        // Spec Luồng 3 / Luồng 5: Manager nhận một thông báo (Ready nếu đây là Inspector cuối cùng check-in).
+        NotifyOnce(new[] { mission.ManagerId }, mission, ready ? "MISSION_READY" : "MISSION_CHECKED_IN");
         await SaveConcurrency(ct);
+
+        // Một sự kiện SignalR để màn nhiệm vụ cập nhật ngay, không cần F5.
+        if (_notifier != null)
+        {
+            await _notifier.NotifyAsync(new UavPms.Shared.Contracts.Events.MissionLifecycleEventDto
+            {
+                MissionId = mission.Id.ToString(),
+                Type = "CHECKED_IN",
+                Status = mission.Status.ToString(),
+                ActorRole = MissionAssignment.InspectorRole,
+                ActorId = _current.UserId.ToString(),
+                ActorName = _current.Username ?? "Inspector",
+                ManagerId = mission.ManagerId.ToString(),
+                InspectorId = _current.UserId.ToString(),
+                Timestamp = DateTime.UtcNow
+            }, ct);
+        }
         return checkIn;
     }
 
@@ -362,6 +381,10 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         var mission = await AccessibleMission(missionId, ct, true);
         var (assignment, changed, allConfirmed) = AcceptCurrentUser(mission);
         if (!changed) return assignment;
+        // Spec Luồng 5: Manager nhận một thông báo cho mỗi lần nhận. Người cuối cùng thì AcceptCurrentUser đã báo
+        // "MISSION_CONFIRMED", nên không báo lẻ thêm để tránh trùng.
+        if (!allConfirmed)
+            NotifyOnce(new[] { mission.ManagerId }, mission, "ASSIGNMENT_ACCEPTED", assignment.AssignmentRole);
         await SaveConcurrency(ct);
 
         if (allConfirmed && _notifier != null)
@@ -1483,6 +1506,10 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                     };
 
                     _db.MaintenanceTickets.Add(ticket);
+                    // Spec Luồng 5 mục 3: báo Technician được gán phiếu (DB + SignalR) và Manager của nhiệm vụ.
+                    if (leadTechnicianId is Guid technicianId)
+                        MaintenanceTicketNotifications.NotifyTechnicianAssigned(_db, ticket, technicianId, anomaly.TowerId, now);
+                    MaintenanceTicketNotifications.NotifyManagerTicketCreated(_db, ticket, mission.ManagerId);
                     createdTaskId = ticket.Id.ToString();
                 }
                 else
@@ -2269,6 +2296,18 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             "MISSION_POSTPONED" => (
                 $"[HOÃN NHIỆM VỤ] Toàn bộ nhiệm vụ {m.MissionCode} đã hoãn lịch",
                 $"Nhiệm vụ \"{m.Title}\" ({m.MissionCode}) đã bị hoãn bởi quản lý.{(!string.IsNullOrWhiteSpace(m.PostponeReason) ? $" Lý do: {m.PostponeReason}." : "")}"
+            ),
+            "ASSIGNMENT_ACCEPTED" => (
+                $"[NHẬN NHIỆM VỤ] Nhân sự đã nhận {roleText}: {m.MissionCode}",
+                $"Một thành viên đã xác nhận nhận {roleText} trong nhiệm vụ \"{m.Title}\" ({m.MissionCode})."
+            ),
+            "MISSION_CHECKED_IN" => (
+                $"[CHECK-IN] Inspector đã check-in hiện trường: {m.MissionCode}",
+                $"Inspector đã check-in tại cột đầu tiên của nhiệm vụ \"{m.Title}\" ({m.MissionCode})."
+            ),
+            "MISSION_READY" => (
+                $"[SẴN SÀNG BAY] Nhiệm vụ {m.MissionCode} đã đủ điều kiện bay",
+                $"Mọi Inspector đã check-in, nhiệm vụ \"{m.Title}\" ({m.MissionCode}) sẵn sàng bắt đầu."
             ),
             "ASSIGNMENT_POSTPONED" => (
                 $"[XIN HOÃN PHÂN CÔNG] Nhân sự xin hoãn nhận nhiệm vụ: {m.MissionCode}",

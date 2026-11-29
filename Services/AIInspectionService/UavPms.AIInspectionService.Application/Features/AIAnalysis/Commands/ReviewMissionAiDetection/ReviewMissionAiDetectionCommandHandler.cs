@@ -33,6 +33,7 @@ public class ReviewMissionAiDetectionCommandHandler
     private readonly IGenericRepository<Mission>? _missionRepository;
     private readonly ISystemSettingService? _systemSettingService;
     private readonly IGenericRepository<MissionAssignment>? _assignmentRepository;
+    private readonly IGenericRepository<Notification>? _notificationRepository;
 
     [ActivatorUtilitiesConstructor]
     public ReviewMissionAiDetectionCommandHandler(
@@ -46,7 +47,8 @@ public class ReviewMissionAiDetectionCommandHandler
         IGenericRepository<MaintenanceTicket>? ticketRepository = null,
         IGenericRepository<Mission>? missionRepository = null,
         ISystemSettingService? systemSettingService = null,
-        IGenericRepository<MissionAssignment>? assignmentRepository = null)
+        IGenericRepository<MissionAssignment>? assignmentRepository = null,
+        IGenericRepository<Notification>? notificationRepository = null)
     {
         _anomalyRepository = anomalyRepository;
         _unitOfWork = unitOfWork;
@@ -59,6 +61,7 @@ public class ReviewMissionAiDetectionCommandHandler
         _missionRepository = missionRepository;
         _systemSettingService = systemSettingService;
         _assignmentRepository = assignmentRepository;
+        _notificationRepository = notificationRepository;
     }
 
     public ReviewMissionAiDetectionCommandHandler(
@@ -175,6 +178,7 @@ public class ReviewMissionAiDetectionCommandHandler
                         CreatedAt = now
                     };
                     await _ticketRepository.AddAsync(ticket);
+                    await NotifyTicketCreatedAsync(ticket, anomaly.TowerId, now);
                     createdTaskId = ticket.Id.ToString();
                 }
                 else
@@ -252,6 +256,65 @@ public class ReviewMissionAiDetectionCommandHandler
     /// FR-013 (BRL-09): Technician đầu tiên của nhiệm vụ theo thứ tự phân công bất biến (AssignedAt, rồi Id),
     /// chỉ xét assignment Active vai trò TECHNICIAN. Cùng luật với OperationsService.
     /// </summary>
+    /// <summary>
+    /// Spec Luồng 5 mục 3: phiếu tự sinh khi duyệt defect báo Technician được gán và Manager của nhiệm vụ, cùng transaction
+    /// với phiếu. Sự kiện outbox của Technician do OperationsService dispatch để NotificationService đẩy SignalR cho đúng
+    /// thông báo này (giống luồng duyệt phía Operations).
+    /// </summary>
+    private async Task NotifyTicketCreatedAsync(MaintenanceTicket ticket, Guid? towerId, DateTime now)
+    {
+        if (_notificationRepository == null)
+            return;
+
+        var isEmergency = ticket.Priority == MaintenanceTicket.PriorityEmergency;
+        if (ticket.TechnicianId is Guid technicianId)
+        {
+            await _notificationRepository.AddAsync(new Notification
+            {
+                UserId = technicianId,
+                Title = "Phiếu bảo trì mới",
+                Body = $"Bạn được giao phiếu bảo trì {ticket.TicketCode}.",
+                Type = NotificationTypes.WithUrgency(NotificationTypes.MaintenanceAssigned, isEmergency),
+                ReferenceType = NotificationTypes.MaintenanceTicketReference,
+                ReferenceId = ticket.Id
+            });
+
+            if (_outboxRepository != null)
+            {
+                var assignedEvent = new MaintenanceTicketAssignedEvent
+                {
+                    EventId = Guid.NewGuid(),
+                    TicketId = ticket.Id,
+                    TicketCode = ticket.TicketCode,
+                    Title = $"Phiếu bảo trì {ticket.TicketCode}",
+                    TowerId = towerId ?? Guid.Empty,
+                    AssignedToUserId = technicianId,
+                    Priority = ticket.Priority,
+                    AnomalyDescription = ticket.Description,
+                    AssignedAt = now
+                };
+                await _outboxRepository.AddAsync(assignedEvent.ToOutboxMessage());
+            }
+        }
+
+        // Không có nhiệm vụ thì ManagerId rơi về người duyệt; không tự báo cho chính người vừa thao tác.
+        if (ticket.ManagerId == _currentUser.UserId)
+            return;
+
+        var assignment = ticket.TechnicianId.HasValue
+            ? "đã tự giao cho kỹ thuật viên của nhiệm vụ"
+            : "chưa có kỹ thuật viên, cần giao phiếu";
+        await _notificationRepository.AddAsync(new Notification
+        {
+            UserId = ticket.ManagerId,
+            Title = "Phiếu bảo trì tự sinh",
+            Body = $"Phiếu bảo trì {ticket.TicketCode} được tạo từ khuyết tật đã duyệt, {assignment}.",
+            Type = NotificationTypes.WithUrgency(NotificationTypes.MaintenanceTicketCreated, isEmergency),
+            ReferenceType = NotificationTypes.MaintenanceTicketReference,
+            ReferenceId = ticket.Id
+        });
+    }
+
     private async Task<Guid?> LeadTechnicianIdAsync(Guid missionId)
     {
         if (_assignmentRepository == null || missionId == Guid.Empty)
