@@ -83,6 +83,8 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
 | `MAINTENANCE_DUE_SOON` / `MAINTENANCE_DUE_SOON_EMERGENCY` | Technician + Manager | Trước hạn phiếu 24 giờ (thường) / 2 giờ (Emergency) |
 | `MAINTENANCE_OVERDUE` | Technician + Manager | Phiếu quá hạn |
 | `MISSION_CONFIRMATION_OVERDUE` (đã có) | Manager **+ thành viên chưa nhận** (mới) | Quá hạn xác nhận nhiệm vụ |
+| `CriticalAlert` (đã có, **đổi người nhận**) | Analyst được giao + có vùng của nhiệm vụ (trước: mọi Admin + Manager) | AI phát hiện defect **khẩn**; một lần mỗi defect (`referenceType` `DetectedAnomaly`) |
+| `AI_RESULT_READY` | Analyst được giao + có vùng của nhiệm vụ | Lượt AI xong có khuyết tật; giữ tối đa 1 thông báo chưa đọc mỗi nhiệm vụ (`referenceType` `Mission`) |
 
 - Hậu tố `_EMERGENCY` = việc khẩn (có thêm email); ba loại quá hạn ở trên cũng gửi email. FE nên so `type` theo tiền tố khi gán icon / lọc.
 - Quá hạn xác nhận giờ chỉ phát `MissionLifecycleEvent` (`type = "OVERDUE"`); BE thôi phát `MissionConfirmationOverdue` (trước đây FE nhận trùng vì nghe cả hai). Listener `MissionConfirmationOverdue` có thể giữ hoặc gỡ, không ảnh hưởng.

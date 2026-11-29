@@ -16,6 +16,7 @@ namespace UavPms.NotificationService.Infrastructure.Messaging;
 
 public class AIAnalysisStatusChangedConsumer : BackgroundService
 {
+    private const string CompletedStatus = "Completed";
     private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(5);
     private readonly ILogger<AIAnalysisStatusChangedConsumer> _logger;
     private readonly RabbitMqConnection _rabbitMqConnection;
@@ -90,6 +91,14 @@ public class AIAnalysisStatusChangedConsumer : BackgroundService
                             };
 
                             await realtimeService.SendAiAnalysisStatusToUserAsync(aiEvent.UserId, domainEvent, stoppingToken);
+
+                            // Spec Luồng 5 mục 3: lượt AI xong có khuyết tật thì báo Analyst được giao (người nộp đã nhận trạng thái ở trên).
+                            if (aiEvent.MissionId is Guid missionId
+                                && string.Equals(aiEvent.Status, CompletedStatus, StringComparison.OrdinalIgnoreCase))
+                            {
+                                var aiResultNotifier = scope.ServiceProvider.GetRequiredService<IAiResultNotifier>();
+                                await aiResultNotifier.NotifyResultReadyAsync(missionId, aiEvent.SavedDetections, stoppingToken);
+                            }
                         }
 
                         await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);

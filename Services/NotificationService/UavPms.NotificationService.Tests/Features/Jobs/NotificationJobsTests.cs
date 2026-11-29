@@ -73,7 +73,7 @@ public class NotificationJobsTests
         var uowMock = new Mock<IUnitOfWork>();
         var loggerMock = new Mock<ILogger<PushNotificationsJob>>();
 
-        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync())
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>()))
             .ReturnsAsync(new List<Notification> { notification });
 
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
@@ -91,6 +91,36 @@ public class NotificationJobsTests
         notification.PushedAt.Should().NotBeNull();
         notification.PushedAt!.Value.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(5));
         uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(30, true)]
+    public async Task NOTIF_JOB_023_FailedEmail_RetriedWithinWindow_GivenUpAfter(int ageHours, bool expectedGivenUp)
+    {
+        // Hangfire 1 worker: email lỗi thử lại mãi từng làm mỗi lượt chạy ~18 phút và hàng đợi tồn hơn 50.000 job.
+        var user = new User { Id = Guid.NewGuid(), Email = "tech@example.com" };
+        var notification = new Notification
+        {
+            Id = Guid.NewGuid(), UserId = user.Id, User = user, Title = "T", Body = "B", Type = EmergencyType,
+            SentAt = DateTime.UtcNow.AddHours(-ageHours)
+        };
+        var notifRepoMock = new Mock<INotificationRepository>();
+        var emailServiceMock = new Mock<IEmailService>();
+        var uowMock = new Mock<IUnitOfWork>();
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>()))
+            .ReturnsAsync(new List<Notification> { notification });
+        emailServiceMock.Setup(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ThrowsAsync(new Exception("provider down"));
+        _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
+        _serviceProviderMock.Setup(sp => sp.GetService(typeof(IEmailService))).Returns(emailServiceMock.Object);
+        _serviceProviderMock.Setup(sp => sp.GetService(typeof(IUnitOfWork))).Returns(uowMock.Object);
+
+        await new PushNotificationsJob(new Mock<ILogger<PushNotificationsJob>>().Object, _scopeFactoryMock.Object).Execute();
+
+        (notification.PushedAt != null).Should().Be(expectedGivenUp);
+        // Mỗi lượt chỉ lấy một lô có giới hạn để lượt chạy luôn ngắn.
+        notifRepoMock.Verify(r => r.GetUnpushedNotificationsWithActiveUserAsync(PushNotificationsJob.MaxNotificationsPerRun), Times.Once);
     }
 
     [Theory]
@@ -126,7 +156,7 @@ public class NotificationJobsTests
         var notifRepoMock = new Mock<INotificationRepository>();
         var emailServiceMock = new Mock<IEmailService>();
         var uowMock = new Mock<IUnitOfWork>();
-        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync())
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>()))
             .ReturnsAsync(new List<Notification> { notification });
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(IEmailService))).Returns(emailServiceMock.Object);
@@ -163,7 +193,7 @@ public class NotificationJobsTests
         var uowMock = new Mock<IUnitOfWork>();
         var loggerMock = new Mock<ILogger<PushNotificationsJob>>();
 
-        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync())
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>()))
             .ReturnsAsync(new List<Notification> { notification });
 
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
@@ -191,7 +221,7 @@ public class NotificationJobsTests
         var uowMock = new Mock<IUnitOfWork>();
         var loggerMock = new Mock<ILogger<PushNotificationsJob>>();
 
-        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync())
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>()))
             .ReturnsAsync(new List<Notification>());
 
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
@@ -225,7 +255,7 @@ public class NotificationJobsTests
         var uowMock = new Mock<IUnitOfWork>();
         var loggerMock = new Mock<ILogger<PushNotificationsJob>>();
 
-        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync())
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>()))
             .ReturnsAsync(new List<Notification> { notif1, notif2, notif3 });
 
         emailServiceMock.Setup(e => e.SendEmailAsync(user1.Email, notif1.Title, notif1.Body)).Returns(Task.CompletedTask);
@@ -268,7 +298,7 @@ public class NotificationJobsTests
         var uowMock = new Mock<IUnitOfWork>();
         var loggerMock = new Mock<ILogger<PushNotificationsJob>>();
 
-        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync())
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>()))
             .ReturnsAsync(new List<Notification> { notification });
 
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
@@ -310,7 +340,7 @@ public class NotificationJobsTests
         var uowMock = new Mock<IUnitOfWork>();
         var loggerMock = new Mock<ILogger<PushNotificationsJob>>();
 
-        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync()).ReturnsAsync(batch);
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>())).ReturnsAsync(batch);
 
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(IEmailService))).Returns(emailServiceMock.Object);
@@ -339,7 +369,7 @@ public class NotificationJobsTests
         var uowMock = new Mock<IUnitOfWork>();
         var loggerMock = new Mock<ILogger<PushNotificationsJob>>();
 
-        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync()).ReturnsAsync(new List<Notification> { notif });
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>())).ReturnsAsync(new List<Notification> { notif });
         emailServiceMock.Setup(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
             .ThrowsAsync(new Exception("SendGrid returned status code TooManyRequests for sending email to user@test.com"));
 
@@ -371,7 +401,7 @@ public class NotificationJobsTests
         var uowMock = new Mock<IUnitOfWork>();
         var loggerMock = new Mock<ILogger<PushNotificationsJob>>();
 
-        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync()).ReturnsAsync(new List<Notification> { notif });
+        notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>())).ReturnsAsync(new List<Notification> { notif });
 
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(IEmailService))).Returns(emailServiceMock.Object);

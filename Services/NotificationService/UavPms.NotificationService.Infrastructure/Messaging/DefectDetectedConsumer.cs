@@ -3,15 +3,13 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using UavPms.Shared.Contracts.Events;
-using UavPms.NotificationService.Application.Features.Notifications.Commands.CreateNotification;
-using UavPms.NotificationService.Domain.Interfaces.Repositories;
+using UavPms.NotificationService.Domain.Interfaces.Services;
 
 namespace UavPms.NotificationService.Infrastructure.Messaging;
 
@@ -99,62 +97,14 @@ public class DefectDetectedConsumer : BackgroundService
                         var body = ea.Body.ToArray();
                         var json = Encoding.UTF8.GetString(body);
 
-                        Guid recordId = Guid.Empty;
-                        Guid missionId = Guid.Empty;
-                        string defectType = string.Empty;
-                        bool isDefect = false;
-
-                        if (ea.RoutingKey.Equals(RoutingKey, StringComparison.OrdinalIgnoreCase))
+                        // Sự kiện xác nhận defect (DefectDetectedEvent) đi chung routing key nhưng không mang AnomalyId /
+                        // IsEmergencyClass, nên notifier tự bỏ qua: Analyst vừa xác nhận thì không cần tự báo lại.
+                        var detection = JsonSerializer.Deserialize<AiDetectionCompletedEvent>(json);
+                        if (detection != null)
                         {
-                            var aiEvent = JsonSerializer.Deserialize<AiDetectionCompletedEvent>(json);
-                            if (aiEvent != null)
-                            {
-                                recordId = aiEvent.AnomalyId;
-                                missionId = aiEvent.MissionId;
-                                defectType = aiEvent.DefectType;
-                                isDefect = aiEvent.IsDefect;
-                            }
-                        }
-                        else
-                        {
-                            var defectEvent = JsonSerializer.Deserialize<DefectDetectedEvent>(json);
-                            if (defectEvent != null)
-                            {
-                                recordId = defectEvent.RecordId;
-                                missionId = defectEvent.MissionId;
-                                defectType = defectEvent.DefectType;
-                                isDefect = defectEvent.IsDefect;
-                            }
-                        }
-
-                        if (isDefect)
-                        {
-                            _logger.LogWarning("Received defect notification: {DefectType} on mission {MissionId}",
-                                defectType, missionId);
-
                             using var scope = _scopeFactory.CreateScope();
-                            var mediator = scope.ServiceProvider.GetRequiredService<ISender>();
-                            var userRepository = scope.ServiceProvider.GetRequiredService<IUserRepository>();
-
-                            // Get all users with SystemAdmin or Manager roles to notify
-                            var admins = await userRepository.GetUsersByRoleAsync("SystemAdmin");
-                            var managers = await userRepository.GetUsersByRoleAsync("Manager");
-
-                            var usersToNotify = admins.Concat(managers)
-                                .DistinctBy(u => u.Id)
-                                .ToList();
-
-                            foreach (var user in usersToNotify)
-                            {
-                                await mediator.Send(new CreateNotificationCommand(
-                                    user.Id,
-                                    "CriticalAlert",
-                                    "DetectedAnomaly",
-                                    recordId,
-                                    "⚠️ Phát hiện khuyết tật nghiêm trọng",
-                                    $"Phát hiện khuyết tật '{defectType}' trong nhiệm vụ bay kiểm tra. Cần xử lý ngay."
-                                ), stoppingToken);
-                            }
+                            var aiResultNotifier = scope.ServiceProvider.GetRequiredService<IAiResultNotifier>();
+                            await aiResultNotifier.NotifyEmergencyDefectAsync(detection, stoppingToken);
                         }
 
                         await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);

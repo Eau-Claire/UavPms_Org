@@ -40,3 +40,5 @@ Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysi
 # Spec §5.6 nhắc hạn (2026-11-29): quá hạn check-in, nhắc duyệt defect khẩn, nhắc hạn/quá hạn phiếu, mỗi mốc một lần (mutation bỏ cờ *NotifiedAt → 3/3 fail)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/DeadlineReminderJobTests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/OutboxDispatcherRoutingTests.cs
+# Kết quả AI chỉ báo Analyst được giao có vùng (2026-11-29; mutation bỏ luật vùng → fail)
+Services/NotificationService/UavPms.NotificationService.Tests/Features/Notifications/AiResultNotifierTests.cs

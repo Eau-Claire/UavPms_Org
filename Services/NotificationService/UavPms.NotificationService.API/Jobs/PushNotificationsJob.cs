@@ -10,6 +10,13 @@ namespace UavPms.NotificationService.API.Jobs;
 
 public class PushNotificationsJob
 {
+    // Hangfire chạy 1 worker: mỗi lượt phải ngắn để không chặn các job khác. Trước đây một lượt gửi lại hàng nghìn email lỗi
+    // mất khoảng 18 phút và làm hàng đợi tồn hơn 50.000 job (11/11–29/11/2026).
+    public const int MaxNotificationsPerRun = 200;
+
+    // Email khẩn gửi lỗi được thử lại ở các lượt sau, nhưng quá 24 giờ thì bỏ để không thử lại mãi.
+    public static readonly TimeSpan EmailRetryWindow = TimeSpan.FromHours(24);
+
     private readonly ILogger<PushNotificationsJob> _logger;
     private readonly IServiceScopeFactory _scopeFactory;
 
@@ -31,7 +38,7 @@ public class PushNotificationsJob
             var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
             // Fetch all notifications not pushed yet
-            var unpushedNotifications = await notificationRepository.GetUnpushedNotificationsWithActiveUserAsync();
+            var unpushedNotifications = await notificationRepository.GetUnpushedNotificationsWithActiveUserAsync(MaxNotificationsPerRun);
 
             if (unpushedNotifications.Count == 0)
             {
@@ -70,7 +77,14 @@ public class PushNotificationsJob
                 }
                 catch (Exception ex)
                 {
-                    // Không đánh dấu để lượt sau gửi lại.
+                    if (notification.SentAt < DateTime.UtcNow - EmailRetryWindow)
+                    {
+                        notification.MarkAsPushed();
+                        _logger.LogError(ex, "Giving up email for notification {NotificationId} after the retry window.", notification.Id);
+                        continue;
+                    }
+
+                    // Còn trong cửa sổ thử lại: không đánh dấu để lượt sau gửi lại.
                     _logger.LogError(ex, "Failed to push notification {NotificationId} to user email.", notification.Id);
                 }
             }
