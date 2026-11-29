@@ -40,3 +40,12 @@
 - GREEN: 5/5 passed, exit 0. Full AI unit project rerun: 93/93 passed.
 - Test files locked in `.claude/locked-tests.txt` after RED.
 - Not covered here: AC-AI06 upload on Completed mission through HTTP (policy-level only); Operations/SignalR parity (subsequent slice). Independent Judge for Slice A still required. No commit, push or PR.
+
+## 2026-11-29 — Batch Operations/SignalR + báo cáo + cách ly standalone (Claude)
+
+- Phạm vi: FR-001/002 phía Operations, FR-004, FR-009 (REST + Hub + thu hồi kết nối đang mở), FR-010 (BD-06/07), BD-11 (Manager không chạy lại AI đã ở Slice A), báo cáo theo vùng, FR-005/FR-015 cách ly standalone (không phiếu/cảnh báo/báo cáo).
+- Code chính: `RegionScope` (chỉ vùng trực tiếp), `MissionScope`, `DroneScope`, `TelemetryScope` (mới), `TelemetrySubscriptions.cs` (registry + `TelemetryAccessRevalidator`), `TelemetryHub`, `DroneTelemetryService`, `MissionLifecycleService`, `UploadInspectionImageCommandHandler` (bỏ ctor rút gọn, bỏ nhánh publish không qua outbox), `PreMissionAssessmentService`, `UavManagementService`, `ReportRepository`, `MaintenanceTicketService`, `GeographicAccessFilter`, `MissionCodes` (Shared), 2 handler duyệt (AI + Operations).
+- Test mới (khóa): `Be005OpsAccessTests` (5), `Be005ReportScopeTests` (2). Mutation RED 2/5; test standalone bắt NRE thật trước khi sửa.
+- Test cũ ghi luật bị BD thay thế đã đảo kỳ vọng kèm chú thích BD; fixture thiếu vùng được bổ sung (`Tests/Common/TestRegion.cs`).
+- Kết quả: `dotnet build UavPms.sln -c Release` OK; `dotnet test UavPms.sln -c Release` mọi project xanh (Ops unit 439, Ops integration 149, AI unit 93, AI integration 5, các project khác không đổi).
+- Còn mở: `docs/RBAC_PERMISSIONS.md` §6. Chưa Judge, chưa push/PR.

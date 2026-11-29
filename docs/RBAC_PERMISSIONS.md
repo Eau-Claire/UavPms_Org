@@ -1,110 +1,104 @@
 # Ma trận phân quyền BE (RBAC + phạm vi vùng)
 
-Cập nhật 28/11/2026, branch `feat/rbac-region-scope`. Bảng endpoint sinh tự động từ `[Authorize(Roles = …)]` trong code (trước = `main` `fb7c28f`, sau = branch này). Nguồn yêu cầu: `docs/MASTER_SYSTEM_SPEC.md` §4 (v2.1). Bàn giao FE: [`contracts/FE_HANDOFF_RBAC_REGION_SCOPE.md`](contracts/FE_HANDOFF_RBAC_REGION_SCOPE.md). Truy vết: `specs/RTM.md` dòng `BE-REQ-005`.
+Cập nhật 29/11/2026, branch `feat/rbac-region-scope`, theo [`specs/BE-REQ-005-final-rc`](../specs/BE-REQ-005-final-rc/spec.md) (BD-02/06/07/11/12). Bảng endpoint sinh tự động từ `[Authorize(Roles = …)]` trong code (trước = `main` `fb7c28f`, sau = branch này). Nguồn yêu cầu: `docs/MASTER_SYSTEM_SPEC.md` §4 (v2.1). Bàn giao FE: [`contracts/FE_HANDOFF_RBAC_REGION_SCOPE.md`](contracts/FE_HANDOFF_RBAC_REGION_SCOPE.md). Truy vết: `specs/RTM.md` dòng `BE-REQ-005`.
 
 ## 1. Nguyên tắc
 
-- **SystemAdmin**: toàn quyền, mọi vùng, không lọc `UserGeographicScopes`.
-- **Manager, Inspector, Analyst, Technician**: chỉ dữ liệu trong vùng được gán (vùng trong `UserGeographicScopes` và vùng con trực tiếp). Thao tác trong nhiệm vụ (Inspector, Analyst, Technician) theo nhiệm vụ được giao.
-- Quyền gồm 2 lớp: role ở attribute `[Authorize]` (bảng mục 4) và kiểm tra vùng / phân công trong service (mục 3).
-- Manager chưa được gán vùng **không thấy dữ liệu nào** (trước đây thấy toàn bộ). Admin phải gán vùng.
+- **SystemAdmin**: toàn quyền, mọi vùng.
+- **Vùng**: chỉ vùng được gán trực tiếp trong `UserGeographicScopes`; gán vùng cha **không** kéo theo vùng con. User chưa có vùng không thấy dữ liệu theo vùng.
+- **Nhiệm vụ** (`MissionScope` bên Operations = `MissionAccessPolicy` bên AI):
+  - Manager: nhiệm vụ thuộc vùng, bất kể ai tạo; người tạo / phụ trách không được ngoại lệ.
+  - Inspector, Analyst, Technician: cần **cả** assignment Active có vai trò khớp role tài khoản **và** vùng của nhiệm vụ.
+  - Nhiệm vụ không có vùng: chỉ SystemAdmin. Nhiệm vụ standalone `STD-`: chỉ Analyst đã upload.
+- **Thao tác**: duyệt / đổi cột / chạy lại AI = Analyst được giao + vùng; upload = Inspector/Analyst được giao + vùng.
+- **Telemetry** (`TelemetryScope`): Manager theo vùng, Inspector được giao + vùng; Analyst/Technician một mình không xem. Thấy Drone trong danh mục không cấp quyền telemetry.
+- Quyền gồm 2 lớp: role ở attribute `[Authorize]` (mục 4) và kiểm tra vùng / phân công trong service (mục 3).
 
 ## 2. Thay đổi so với `main`
 
+Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau = working tree). Các dòng *(không đổi role)* là luật lọc mới trong service.
+
 | Endpoint | Trước | Sau | Ghi chú |
 |---|---|---|---|
-| `GET /ai-analysis/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Inspector, Analyst | Chỉ người xem được defect của nhiệm vụ |
-| `GET /missions/{missionId:guid}/ai-analysis/detections` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Inspector, Analyst, Technician | Mọi role; chỉ người tham gia nhiệm vụ, Manager/Analyst của vùng |
-| `PUT /missions/{missionId:guid}/ai-analysis/detections/{detectionId:guid}/review` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst phải được giao hoặc thuộc vùng nhiệm vụ |
-| `POST /ai-analysis/upload` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Inspector, Analyst | Bỏ Manager; vào nhiệm vụ: Inspector/Analyst được giao hoặc Analyst của vùng; standalone: chỉ SystemAdmin, Analyst, file vào nhiệm vụ `STD-` riêng của người upload |
-| `PUT /anomalies/{id:guid}/tower` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst được giao hoặc của vùng |
-| `GET /anomalies/{id:guid}/tower-suggestions` | SystemAdmin, Manager, Analyst | SystemAdmin, Manager, Analyst | Chỉ người xem được defect |
-| `GET /anomalies/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Inspector, Analyst, Technician | Chỉ người tham gia nhiệm vụ, Manager/Analyst của vùng |
-| `GET /anomalies` | SystemAdmin, Manager, Analyst | SystemAdmin, Manager, Analyst | Lọc trong SQL: nhiệm vụ mình phụ trách / được giao / thuộc vùng (Manager, Analyst) |
-| `GET /anomalies/pending` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; lọc theo nhiệm vụ được giao / vùng |
-| `PUT /anomalies/{id:guid}/validate` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst được giao hoặc của vùng |
+| `POST /ai-analysis/upload` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Inspector, Analyst | Bỏ Manager; vào nhiệm vụ: Inspector/Analyst được giao + có vùng; standalone: SystemAdmin, Analyst, vào nhiệm vụ STD- riêng |
+| `GET /anomalies/pending` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; lọc SQL theo luật xem nhiệm vụ |
+| `PUT /anomalies/{id:guid}/tower` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst được giao + có vùng |
+| `PUT /anomalies/{id:guid}/validate` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst được giao + có vùng |
 | `GET /audit-logs` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
+| `POST /drones` | SystemAdmin, Manager, Technician | SystemAdmin, Manager | BD-06: bỏ Technician; Manager chỉ trong vùng |
+| `PUT /drones/{id:guid}` | SystemAdmin, Manager, Technician | SystemAdmin, Manager | BD-06: bỏ Technician; Manager chỉ trong vùng, chuyển vùng thì vùng mới cũng phải thuộc phạm vi |
+| `DELETE /drones/{id:guid}` | Manager, SystemAdmin | SystemAdmin, Manager | BD-06: chỉ SystemAdmin, Manager của vùng |
+| `POST /inspections/upload` | SystemAdmin, Manager, Inspector | SystemAdmin, Inspector, Analyst | Thêm Analyst, bỏ Manager; Inspector/Analyst được giao + có vùng |
+| `GET /maintenance/tickets` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Technician | Bỏ Inspector, Analyst; lọc: Manager theo vùng / phiếu phụ trách, Technician phiếu được giao |
+| `GET /maintenance/tickets/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Technician | Bỏ Inspector, Analyst; cùng luật lọc như danh sách |
+| `POST /maintenance/tickets/{id:guid}/materials` | SystemAdmin, Manager, Technician | SystemAdmin, Technician | Bỏ Manager (chỉ Technician được giao + Admin) |
+| `POST /maintenance/tickets/{id:guid}/proof` | SystemAdmin, Manager, Technician | SystemAdmin, Technician | Bỏ Manager (chỉ Technician được giao + Admin) |
+| `POST /missions/{id:guid}/check-in` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Inspector | Chỉ Inspector được giao (và SystemAdmin khi được giao làm Inspector); mission Ready khi Inspector đã check-in |
+| `GET /missions/{id:guid}/detections` | Analyst | SystemAdmin, Manager, Inspector, Analyst, Technician | Mọi role; theo luật xem nhiệm vụ (Manager vùng; role khác được giao + vùng) |
+| `POST /missions/{id:guid}/media` | SystemAdmin, Manager, Inspector | SystemAdmin, Inspector, Analyst | Thêm Analyst, bỏ Manager; Inspector/Analyst được giao + có vùng |
+| `GET /missions/{id:guid}/telemetry` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Inspector | FR-009: Analyst/Technician một mình bị từ chối; Manager theo vùng, Inspector được giao + vùng |
+| `GET /missions/{missionId:guid}/ai-analysis/detections` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Inspector, Analyst, Technician | Mọi role; theo luật xem nhiệm vụ (Manager vùng; role khác được giao + vùng) |
+| `PUT /missions/{missionId:guid}/ai-analysis/detections/{detectionId:guid}/review` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst được giao + có vùng |
+| `POST /missions/{missionId:guid}/ai-analysis/from-media/{mediaId:guid}` | SystemAdmin, Manager, Analyst | SystemAdmin, Analyst | BD-11: bỏ Manager; Analyst phải được giao + có vùng |
+| `POST /missions/{missionId:guid}/detections/{detectionId:guid}/review` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst được giao + có vùng |
+| `GET /pre-mission-assessments` | SystemAdmin, Manager, Inspector, Technician | SystemAdmin, Manager, Inspector, Analyst, Technician | BD-07: mọi role đọc hồ sơ thuộc vùng được gán; ghi chỉ Admin/Manager |
+| `GET /pre-mission-assessments/{id:guid}` | SystemAdmin, Manager, Inspector, Technician | SystemAdmin, Manager, Inspector, Analyst, Technician | BD-07: SystemAdmin hoặc người có vùng của hồ sơ (người tạo mất vùng thì không) |
+| `GET /pre-mission-assessments/{id:guid}/resource-readiness` | SystemAdmin, Manager, Inspector | SystemAdmin, Manager, Inspector, Analyst, Technician | BD-07: như đọc chi tiết |
+| `GET /reports` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Analyst, Technician | Bỏ Inspector |
+| `POST /reports` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
+| `GET /reports/statistics` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Analyst, Technician | Bỏ Inspector |
+| `GET /reports/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Analyst, Technician | Bỏ Inspector |
+| `PUT /reports/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
+| `DELETE /reports/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
+| `GET /reports/{id:guid}/download` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
+| `POST /reports/{id:guid}/generate` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
+| `PUT /reports/{id:guid}/submit` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
+| `GET /system-settings` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
+| `POST /system-settings/reload` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
+| `GET /system-settings/{key}` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
 | `GET /alerts`, `/alerts/active`, `/alerts/{id:guid}`, `PUT /alerts/{id:guid}/review`, `POST /alerts/{id:guid}/escalate` | (không đổi role) | (không đổi role) | Mới: chỉ cảnh báo của nhiệm vụ người gọi được xem |
 | `POST /alerts/trigger` | (không đổi role) | (không đổi role) | Mới: bắt buộc `missionId`/`anomalyId` được xem; bỏ fallback nhiệm vụ mới nhất (`400 MISSION_REQUIRED`, `403 MISSION_ACCESS_DENIED`) |
 | `GET /monitor/*` | (không đổi role) | (không đổi role) | Mới: chỉ đếm nhiệm vụ / ảnh / defect / cảnh báo của nhiệm vụ được xem |
-| `GET /drones` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Inspector, Analyst, Technician | Mới: chỉ liệt kê Drone trong vùng (Admin: mọi vùng) |
 | `GET /drones/available`, `GET /drones/{id:guid}/status` | (không đổi role) | (không đổi role) | Mới: Drone trong vùng hoặc của nhiệm vụ được giao (`403 DRONE_ACCESS_DENIED`) |
 | `GET /drones/{droneCode}/telemetry/latest` | (không đổi role) | (không đổi role) | Mới: cùng luật Drone; Manager không còn xem mọi vùng (`403 DRONE_TELEMETRY_ACCESS_DENIED`) |
-| `GET /drones/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Inspector, Analyst, Technician | Mới: Drone trong vùng, hoặc Drone của nhiệm vụ mình đang được giao |
-| `POST /drones` | SystemAdmin, Manager, Technician | SystemAdmin, Manager, Technician | Mới: chỉ tạo Drone trong vùng của mình |
-| `PUT /drones/{id:guid}` | SystemAdmin, Manager, Technician | SystemAdmin, Manager, Technician | Mới: chỉ sửa Drone trong vùng; chuyển vùng thì vùng mới cũng phải thuộc phạm vi |
-| `DELETE /drones/{id:guid}` | SystemAdmin, Manager | SystemAdmin, Manager, Technician | Thêm Technician; mọi role trừ Admin chỉ xóa Drone trong vùng |
-| `POST /inspections/upload` | SystemAdmin, Manager, Inspector | SystemAdmin, Inspector, Analyst | Thêm Analyst, bỏ Manager; Inspector/Analyst được giao hoặc Analyst của vùng |
-| `POST /maintenance/tickets` | SystemAdmin, Manager | SystemAdmin, Manager | Mới: Manager chỉ tạo phiếu cho defect trong vùng |
-| `PUT /maintenance/tickets/{id:guid}/assign` | SystemAdmin, Manager | SystemAdmin, Manager | Mới: Manager chỉ giao phiếu trong vùng / phiếu phụ trách |
-| `PUT /maintenance/tickets/{id:guid}/status` | SystemAdmin, Manager, Technician | SystemAdmin, Manager, Technician | Mới: Manager chỉ thao tác phiếu trong vùng / phiếu phụ trách |
-| `POST /maintenance/tickets/{id:guid}/proof` | SystemAdmin, Manager, Technician | SystemAdmin, Technician | Bỏ Manager (chỉ Technician được giao + Admin) |
-| `POST /maintenance/tickets/{id:guid}/materials` | SystemAdmin, Manager, Technician | SystemAdmin, Technician | Bỏ Manager (chỉ Technician được giao + Admin) |
-| `PUT /maintenance/tickets/{id:guid}/close` | SystemAdmin, Manager | SystemAdmin, Manager | Mới: Manager chỉ đóng phiếu trong vùng / phiếu phụ trách |
-| `GET /maintenance/tickets` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Technician | Bỏ Inspector, Analyst; lọc: Manager theo vùng / phiếu phụ trách, Technician phiếu được giao |
-| `GET /maintenance/tickets/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Technician | Bỏ Inspector, Analyst; cùng luật lọc như danh sách |
-| `POST /missions/{id:guid}/check-in` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Inspector | Chỉ Inspector được giao (và SystemAdmin khi được giao làm Inspector); mission Ready khi Inspector đã check-in |
-| `GET /missions/{id:guid}/telemetry` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Inspector, Analyst | Bỏ Technician |
-| `POST /missions/{id:guid}/media` | SystemAdmin, Manager, Inspector | SystemAdmin, Inspector, Analyst | Thêm Analyst, bỏ Manager; Inspector/Analyst được giao hoặc Analyst của vùng |
-| `GET /missions/{id:guid}/detections` | Analyst | SystemAdmin, Manager, Inspector, Analyst, Technician | Mọi role; chỉ người tham gia nhiệm vụ, Manager/Analyst của vùng |
-| `POST /missions/{missionId:guid}/detections/{detectionId:guid}/review` | Analyst | SystemAdmin, Analyst | Thêm SystemAdmin; Analyst được giao hoặc của vùng |
-| `GET /pre-mission-assessments` | SystemAdmin, Manager, Inspector, Technician | SystemAdmin, Manager, Inspector, Technician | Chỉ SystemAdmin và Manager của vùng (bỏ Inspector, Technician) |
-| `GET /pre-mission-assessments/{id:guid}` | SystemAdmin, Manager, Inspector, Technician | SystemAdmin, Manager, Inspector, Technician | Chỉ SystemAdmin, người tạo, Manager của vùng |
-| `GET /pre-mission-assessments/{id:guid}/resource-readiness` | SystemAdmin, Manager, Inspector | SystemAdmin, Manager, Inspector, Technician | Chỉ SystemAdmin và Manager của vùng (bỏ Inspector) |
-| `GET /regions` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Inspector, Analyst, Technician | Manager chưa được gán vùng không còn thấy mọi vùng |
-| `GET /reports` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Analyst, Technician | Bỏ Inspector |
-| `GET /reports/statistics` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Analyst, Technician | Bỏ Inspector |
-| `GET /reports/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Analyst, Technician | Bỏ Inspector |
-| `POST /reports` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
-| `PUT /reports/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
-| `DELETE /reports/{id:guid}` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
-| `PUT /reports/{id:guid}/submit` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
-| `POST /reports/{id:guid}/generate` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
-| `GET /reports/{id:guid}/download` | SystemAdmin, Manager, Inspector, Analyst | SystemAdmin, Manager, Analyst | Bỏ Inspector |
-| `GET /system-settings` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
-| `GET /system-settings/{key}` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
-| `POST /system-settings/reload` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
-| `GET /towers` | SystemAdmin, Manager, Inspector, Analyst, Technician | SystemAdmin, Manager, Inspector, Analyst, Technician | Manager chưa được gán vùng không còn thấy mọi vùng |
-| `PUT /users/{userId:guid}/geographic-scopes` | SystemAdmin, Manager | SystemAdmin, Manager | Mới: Manager chỉ gán/gỡ vùng của chính mình; vùng khác của user được giữ |
 
 ## 3. Luật trong service (không thấy ở attribute)
 
 | Chức năng | Luật | Nơi kiểm tra |
 |---|---|---|
-| Drone: tạo / sửa / xóa | SystemAdmin mọi vùng; Manager, Technician chỉ Drone thuộc vùng của mình; chuyển vùng thì vùng mới cũng phải thuộc phạm vi | `UavManagementService` + `DroneRegionScope` |
-| Drone: danh sách, chi tiết, `available`, `status`, `telemetry/latest` | SystemAdmin mọi Drone; người khác Drone thuộc vùng mình (gồm vùng con) hoặc Drone của nhiệm vụ mình đang được giao | `DroneScope` (dùng ở `UavManagementService`, `UavRepository`, `DroneTelemetryService`) |
-| Dashboard `monitor/*` | Chỉ đếm nhiệm vụ / ảnh / defect / cảnh báo của nhiệm vụ người gọi được xem: phụ trách, được giao (Active) hoặc thuộc vùng; SystemAdmin tất cả | `MissionScope` (dùng ở `MonitorRepository`) |
-| Cảnh báo khẩn `alerts/*` | Danh sách, chi tiết, duyệt, leo thang chỉ cảnh báo của nhiệm vụ người gọi được xem; tạo cảnh báo bắt buộc `missionId` hoặc `anomalyId` người gọi được xem (`MISSION_REQUIRED`, `MISSION_ACCESS_DENIED`) | `EmergencyAlertService` |
-| Check-in hiện trường | Chỉ thành viên được giao với vai trò INSPECTOR; mission Ready khi mọi Inspector đã Accept đều check-in (Analyst, Technician chỉ Accept) | `MissionLifecycleService.CheckInAsync`, `Mission.RecalculateReadiness` |
-| Pre-Mission: xem | SystemAdmin, người tạo, Manager có vùng của hồ sơ | `PreMissionAssessmentService` |
-| Defect / kết quả AI: xem | SystemAdmin, Manager phụ trách nhiệm vụ, thành viên được giao, Manager/Analyst có vùng của nhiệm vụ | `IMissionAccessPolicy` (AI), `MissionLifecycleService` (Operations) |
-| Defect: duyệt, đổi cột | SystemAdmin; Analyst được giao hoặc Analyst có vùng của nhiệm vụ | `IMissionAccessPolicy` (AI), `MissionLifecycleService` (Operations) |
-| Danh sách defect | Lọc trong SQL theo `MissionVisibility` (nhiệm vụ phụ trách / được giao / thuộc vùng) | `AnomalyRepository` |
-| Upload ảnh/video | SystemAdmin; Inspector hoặc Analyst được giao; Analyst của vùng. Standalone: SystemAdmin, Analyst. Manager, Technician không upload | `IMissionAccessPolicy` (AI), `UploadInspectionImageCommandHandler` (Operations) |
-| Upload standalone (không `missionId`) | Chỉ gom vào nhiệm vụ `STD-` của chính người gọi, chưa có thì tạo mới; không bao giờ gắn vào nhiệm vụ thật hay nhiệm vụ người khác | `UploadStandaloneAnalysisCommandHandler.ResolveMissionAsync` |
-| Phiếu bảo trì | Admin tất cả; Manager phiếu phụ trách hoặc trong vùng; Technician phiếu được giao; minh chứng/vật tư chỉ Technician được giao | `MaintenanceTicketService` |
-| Gán vùng cho người dùng | SystemAdmin tùy ý; Manager chỉ vùng của chính mình, giữ nguyên vùng khác của người dùng | `SetUserGeographicScopesCommandHandler` |
-| Cột điện, khu vực | Manager chưa có vùng không còn thấy toàn bộ | `GeographicAccessFilter` |
+| Xem nhiệm vụ, defect, ảnh, dashboard `monitor/*`, cảnh báo `alerts/*` | Luật nhiệm vụ ở mục 1; lọc trong SQL | `MissionScope` (Operations), `MissionAccessPolicy` + `AnomalyRepository` (AI) |
+| Duyệt defect, đổi cột, chạy lại AI | SystemAdmin; Analyst được giao vai trò ANALYST + có vùng nhiệm vụ | `MissionLifecycleService.RequireReviewMissionDefects`, `MissionAccessPolicy.CanReviewAsync` |
+| Upload ảnh/video | SystemAdmin; Inspector/Analyst được giao (role khớp) + có vùng. Standalone: SystemAdmin, Analyst, vào nhiệm vụ `STD-` riêng | `UploadInspectionImageCommandHandler`, `MissionAccessPolicy.CanUploadAsync` |
+| Standalone `STD-` | Chỉ người upload xem; không vào dashboard / báo cáo; duyệt không sinh cảnh báo hay phiếu bảo trì | `MissionCodes.IsStandalone` dùng ở MissionScope, ReportRepository, 2 handler duyệt |
+| Danh mục Drone (`/drones`, `available`, `status`) | Drone thuộc vùng được gán | `DroneScope` |
+| Dữ liệu gốc UAV (tạo / sửa / xóa) | SystemAdmin; Manager trong vùng. Technician chỉ BIST/FC | `UavManagementService.EnsureDroneManagementRole` + `DroneRegionScope` |
+| Telemetry REST, `JoinMission`, `JoinDrone` | `TelemetryScope`; kết nối đang mở bị gỡ khỏi group trong ≤ 30 giây khi mất vùng / assignment / tài khoản không Active | `DroneTelemetryService`, `TelemetryHub`, `TelemetryAccessRevalidator` |
+| Pre-Mission | Đọc: mọi role có vùng của hồ sơ (người tạo mất vùng thì không). Ghi: SystemAdmin, Manager của vùng | `PreMissionAssessmentService` |
+| Check-in hiện trường | Chỉ Inspector được giao; mission Ready khi mọi Inspector đã Accept đều check-in | `MissionLifecycleService.CheckInAsync`, `Mission.RecalculateReadiness` |
+| Phiếu bảo trì | Admin tất cả; Manager phiếu trong vùng (phụ trách không được ngoại lệ); Technician phiếu được giao; minh chứng / vật tư chỉ Technician được giao | `MaintenanceTicketService` |
+| Báo cáo | Danh sách / chi tiết / thống kê: báo cáo thuộc vùng được gán (báo cáo không vùng chỉ Admin). Quản lý: có vùng của báo cáo. Nội dung không tính defect standalone, không kéo vùng con | `ReportRepository` |
+| Gán vùng cho người dùng | SystemAdmin tùy ý; Manager chỉ vùng của chính mình | `SetUserGeographicScopesCommandHandler` |
+| Cột điện, khu vực (bản đồ) | Vùng được gán, hoặc cột của nhiệm vụ / phiếu đang được giao | `GeographicAccessFilter` |
 
 ## 4. Bảng đầy đủ sau thay đổi
 
-✓ = được gọi. "—" = endpoint không dùng JWT (đăng nhập, khóa nội bộ). Cột **Đổi** đánh dấu dòng khác `main` hoặc có luật vùng mới.
+✓ = được gọi. "—" = endpoint không dùng JWT. Cột **Đổi** đánh dấu role khác `main`. Phạm vi vùng / assignment xem mục 3.
 
 ### AIInspection
 
 | Method | Endpoint | Admin | Manager | Inspector | Analyst | Technician | Đổi |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|
 | POST | `/ai-analysis/upload` | ✓ |  | ✓ | ✓ |  | ● |
-| GET | `/ai-analysis/{id:guid}` | ✓ | ✓ | ✓ | ✓ |  | ● |
-| GET | `/anomalies` | ✓ | ✓ |  | ✓ |  | ● |
+| GET | `/ai-analysis/{id:guid}` | ✓ | ✓ | ✓ | ✓ |  |  |
+| GET | `/anomalies` | ✓ | ✓ |  | ✓ |  |  |
 | GET | `/anomalies/pending` | ✓ |  |  | ✓ |  | ● |
-| GET | `/anomalies/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
+| GET | `/anomalies/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | PUT | `/anomalies/{id:guid}/tower` | ✓ |  |  | ✓ |  | ● |
-| GET | `/anomalies/{id:guid}/tower-suggestions` | ✓ | ✓ |  | ✓ |  | ● |
+| GET | `/anomalies/{id:guid}/tower-suggestions` | ✓ | ✓ |  | ✓ |  |  |
 | PUT | `/anomalies/{id:guid}/validate` | ✓ |  |  | ✓ |  | ● |
 | GET | `/missions/{missionId:guid}/ai-analysis/detections` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
 | PUT | `/missions/{missionId:guid}/ai-analysis/detections/{detectionId:guid}/review` | ✓ |  |  | ✓ |  | ● |
-| POST | `/missions/{missionId:guid}/ai-analysis/from-media/{mediaId:guid}` | ✓ | ✓ |  | ✓ |  |  |
+| POST | `/missions/{missionId:guid}/ai-analysis/from-media/{mediaId:guid}` | ✓ |  |  | ✓ |  | ● |
 
 ### Identity
 
@@ -153,8 +147,8 @@ Cập nhật 28/11/2026, branch `feat/rbac-region-scope`. Bảng endpoint sinh t
 | GET | `/audit-logs` | ✓ |  |  |  |  | ● |
 | POST | `/drone-technical-inspections` | ✓ |  |  |  | ✓ |  |
 | GET | `/drone-technical-inspections/drone/{droneId:guid}/latest` | ✓ | ✓ | ✓ |  | ✓ |  |
-| GET | `/drones` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
-| POST | `/drones` | ✓ | ✓ |  |  | ✓ | ● |
+| GET | `/drones` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| POST | `/drones` | ✓ | ✓ |  |  |  | ● |
 | GET | `/drones/available` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | GET | `/drones/eligible` | ✓ | ✓ | ✓ |  | ✓ |  |
 | GET | `/drones/estimate-gis-scope` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
@@ -164,9 +158,9 @@ Cập nhật 28/11/2026, branch `feat/rbac-region-scope`. Bảng endpoint sinh t
 | GET | `/drones/{droneId:guid}/flight-controller` | ✓ | ✓ | ✓ |  | ✓ |  |
 | POST | `/drones/{droneId:guid}/flight-controller` | ✓ |  |  |  | ✓ |  |
 | GET | `/drones/{droneId:guid}/flight-controller/history` | ✓ | ✓ | ✓ |  | ✓ |  |
-| DELETE | `/drones/{id:guid}` | ✓ | ✓ |  |  | ✓ | ● |
-| GET | `/drones/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
-| PUT | `/drones/{id:guid}` | ✓ | ✓ |  |  | ✓ | ● |
+| DELETE | `/drones/{id:guid}` | ✓ | ✓ |  |  |  | ● |
+| GET | `/drones/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| PUT | `/drones/{id:guid}` | ✓ | ✓ |  |  |  | ● |
 | POST | `/drones/{id:guid}/basic-technical-check` | ✓ |  |  |  | ✓ |  |
 | GET | `/drones/{id:guid}/status` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | GET | `/drones/{id:guid}/technical-inspections` | ✓ | ✓ | ✓ |  | ✓ |  |
@@ -185,15 +179,15 @@ Cập nhật 28/11/2026, branch `feat/rbac-region-scope`. Bảng endpoint sinh t
 | GET | `/inspections/report/{id:guid}` | ✓ | ✓ | ✓ | ✓ |  |  |
 | POST | `/inspections/upload` | ✓ |  | ✓ | ✓ |  | ● |
 | GET | `/maintenance/tickets` | ✓ | ✓ |  |  | ✓ | ● |
-| POST | `/maintenance/tickets` | ✓ | ✓ |  |  |  | ● |
+| POST | `/maintenance/tickets` | ✓ | ✓ |  |  |  |  |
 | GET | `/maintenance/tickets/my` |  |  |  |  | ✓ |  |
 | GET | `/maintenance/tickets/technicians` | ✓ | ✓ |  |  |  |  |
 | GET | `/maintenance/tickets/{id:guid}` | ✓ | ✓ |  |  | ✓ | ● |
-| PUT | `/maintenance/tickets/{id:guid}/assign` | ✓ | ✓ |  |  |  | ● |
-| PUT | `/maintenance/tickets/{id:guid}/close` | ✓ | ✓ |  |  |  | ● |
+| PUT | `/maintenance/tickets/{id:guid}/assign` | ✓ | ✓ |  |  |  |  |
+| PUT | `/maintenance/tickets/{id:guid}/close` | ✓ | ✓ |  |  |  |  |
 | POST | `/maintenance/tickets/{id:guid}/materials` | ✓ |  |  |  | ✓ | ● |
 | POST | `/maintenance/tickets/{id:guid}/proof` | ✓ |  |  |  | ✓ | ● |
-| PUT | `/maintenance/tickets/{id:guid}/status` | ✓ | ✓ |  |  | ✓ | ● |
+| PUT | `/maintenance/tickets/{id:guid}/status` | ✓ | ✓ |  |  | ✓ |  |
 | GET | `/missions` | ✓ | ✓ |  | ✓ |  |  |
 | POST | `/missions/check-resource-conflicts` | ✓ | ✓ |  |  |  |  |
 | GET | `/missions/my` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
@@ -229,7 +223,7 @@ Cập nhật 28/11/2026, branch `feat/rbac-region-scope`. Bảng endpoint sinh t
 | POST | `/missions/{id:guid}/scope/resolve` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{id:guid}/start` | ✓ | ✓ | ✓ |  |  |  |
 | POST | `/missions/{id:guid}/suspend` | ✓ | ✓ |  |  |  |  |
-| GET | `/missions/{id:guid}/telemetry` | ✓ | ✓ | ✓ | ✓ |  | ● |
+| GET | `/missions/{id:guid}/telemetry` | ✓ | ✓ | ✓ |  |  | ● |
 | PUT | `/missions/{id:guid}/towers` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{missionId:guid}/detections/{detectionId:guid}/review` | ✓ |  |  | ✓ |  | ● |
 | GET | `/monitor/alerts` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
@@ -238,9 +232,9 @@ Cập nhật 28/11/2026, branch `feat/rbac-region-scope`. Bảng endpoint sinh t
 | GET | `/monitor/mission-status` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | GET | `/monitor/recent-defects` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | GET | `/monitor/summary` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| GET | `/pre-mission-assessments` | ✓ | ✓ | ✓ |  | ✓ | ● |
+| GET | `/pre-mission-assessments` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
 | POST | `/pre-mission-assessments` | ✓ | ✓ |  |  |  |  |
-| GET | `/pre-mission-assessments/{id:guid}` | ✓ | ✓ | ✓ |  | ✓ | ● |
+| GET | `/pre-mission-assessments/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
 | POST | `/pre-mission-assessments/{id:guid}/cancel` | ✓ | ✓ |  |  |  |  |
 | POST | `/pre-mission-assessments/{id:guid}/confirm` | ✓ | ✓ |  |  |  |  |
 | POST | `/pre-mission-assessments/{id:guid}/consume` | ✓ | ✓ |  |  |  |  |
@@ -248,8 +242,8 @@ Cập nhật 28/11/2026, branch `feat/rbac-region-scope`. Bảng endpoint sinh t
 | POST | `/pre-mission-assessments/{id:guid}/evaluate` | ✓ | ✓ |  |  |  |  |
 | POST | `/pre-mission-assessments/{id:guid}/mark-completed` | ✓ | ✓ |  |  |  |  |
 | POST | `/pre-mission-assessments/{id:guid}/re-evaluate` | ✓ | ✓ |  |  |  |  |
-| GET | `/pre-mission-assessments/{id:guid}/resource-readiness` | ✓ | ✓ | ✓ |  | ✓ | ● |
-| GET | `/regions` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
+| GET | `/pre-mission-assessments/{id:guid}/resource-readiness` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
+| GET | `/regions` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | POST | `/regions` | ✓ | ✓ |  |  |  |  |
 | DELETE | `/regions/{id:guid}` | ✓ | ✓ |  |  |  |  |
 | GET | `/regions/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
@@ -269,7 +263,7 @@ Cập nhật 28/11/2026, branch `feat/rbac-region-scope`. Bảng endpoint sinh t
 | POST | `/system-settings/reload` | ✓ |  |  |  |  | ● |
 | GET | `/system-settings/{key}` | ✓ |  |  |  |  | ● |
 | PUT | `/system-settings/{key}` | ✓ |  |  |  |  |  |
-| GET | `/towers` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
+| GET | `/towers` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | POST | `/towers` | ✓ | ✓ |  |  |  |  |
 | POST | `/towers/import` | ✓ | ✓ |  |  |  |  |
 | POST | `/towers/spatial-query` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
@@ -279,7 +273,7 @@ Cập nhật 28/11/2026, branch `feat/rbac-region-scope`. Bảng endpoint sinh t
 | GET | `/towers/{id:guid}/history` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | POST | `/uavs/{droneId:guid}/inspections` | ✓ |  |  |  | ✓ |  |
 | GET | `/users/{userId:guid}/geographic-scopes` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| PUT | `/users/{userId:guid}/geographic-scopes` | ✓ | ✓ |  |  |  | ● |
+| PUT | `/users/{userId:guid}/geographic-scopes` | ✓ | ✓ |  |  |  |  |
 
 ## 5. Spec
 
@@ -287,25 +281,26 @@ Cập nhật 28/11/2026, branch `feat/rbac-region-scope`. Bảng endpoint sinh t
 
 ## 6. Còn lại (checklist)
 
-**Lỗi / lệch spec trong BE**
+**Cần batch riêng (đổi hợp đồng, dữ liệu hoặc schema)**
 
-- [ ] **P1** `TelemetryHub.JoinDrone`: Manager join được nhóm telemetry của **mọi** Drone (chưa lọc vùng như REST `telemetry/latest`). Sửa: kiểm tra `DroneScope`.
-- [ ] **P2** `TelemetryHub.JoinMission`: Manager của vùng (không phải người tạo) không join được, trong khi REST cho xem. Sửa: dùng `MissionScope`.
-- [ ] **P2** Check-in: spec cho `SystemAdmin` check-in, code đòi assignment (`USER_NOT_ASSIGNED`). Có từ trước, chưa sửa.
-- [ ] **P2** Upload bên OperationsService chỉ xét vùng được gán trực tiếp, chưa tính vùng con (AIInspectionService đã tính).
-- [ ] **P3** `POST missions/{id}/ai-analysis/from-media/{mediaId}` (chạy lại AI) vẫn cho Manager. Không phải upload; chờ quyết định.
-- [ ] **Lệch spec có từ trước**: spec §2 gỡ `/alerts*` và bảng `EmergencyAlerts`, code vẫn còn (nay đã lọc vùng); spec cấm ghi `DroneTelemetry`, `DroneTelemetryService` vẫn ghi; spec §4B `MissionId = NULL`, code dùng nhiệm vụ `STD-`.
-- [ ] Spec và `HANDOFF.md` trỏ tới file không tồn tại: `docs/AI_SECURITY_AND_GOVERNANCE.md`, `CODING_STANDARDS.md`, `docs/TEAM_MVP_ACTION_PLAN.md`.
+- [ ] **FR-013 / spec §2**: duyệt defect khẩn vẫn sinh `EmergencyAlert` legacy (Operations + AI) và API `/alerts*` còn tồn tại. Gỡ cần đổi response (`emergencyAlertId`) và phối hợp FE.
+- [ ] **Spec §2 / BR-054**: `DroneTelemetryService` vẫn ghi bảng `DroneTelemetry`; flight log tổng hợp từ bảng này. Cần thiết kế lại theo RAM-only + migration.
+- [ ] **FR-005**: standalone vẫn dùng nhiệm vụ `STD-` (đã cách ly: chỉ người upload xem, không vào dashboard/báo cáo, không sinh phiếu/cảnh báo). Chuyển sang `MissionId = NULL` cần migration `InspectionMedia.MissionId` qua GitHub Actions. Dedup ảnh standalone giữa các user bên AI chưa kiểm.
+- [ ] **FR-006/008/011/012/013 (thứ tự gán Technician)/014/015**: chưa rà trong batch này.
 
-**Quy trình trước khi merge**
+**Cần Human Owner quyết định**
 
-- [ ] Chạy 1 lượt Independent Judge (Tier 1, `.agents/skills/pr-review-judge`) cho 3 commit.
-- [ ] Push + mở PR vào `main` (chờ Human Owner duyệt).
-- [ ] Xuất lại `openapi.json` qua Gateway thật nếu FE cần (schema không đổi, chỉ đổi role).
-- [ ] Trước deploy: gán vùng cho mọi Manager / Inspector chưa có vùng (xem §8).
+- [ ] `GET /ai-analysis/{id}` không cho Technician (test khóa `AiRbacAuthorizationAuditTests` giữ kỳ vọng này), trong khi Technician được giao xem được defect qua `/missions/{id}/detections`. Mở cho Technician thì phải mở khóa hẹp test đó.
+- [ ] **FR-007 / BD-11**: chưa có cơ chế Admin hỗ trợ check-in đáng tin; hiện Admin chỉ check-in được khi được giao làm Inspector (giới hạn đã công bố, không làm giả điểm danh).
+
+**Trước khi merge / deploy**
+
+- [ ] Một lượt Judge độc lập cho batch Operations/SignalR (Tier 1), rồi push + PR.
+- [ ] Gán vùng cho mọi user cần dùng hệ thống, gồm Inspector/Analyst/Technician đang được giao nhiệm vụ (xem §8).
 - [ ] FE làm theo `contracts/FE_HANDOFF_RBAC_REGION_SCOPE.md`.
+- [ ] HC-04: chưa có bằng chứng staging, phần cứng, NFR (≤10s telemetry, >30s offline). Chưa thể tuyên bố production-ready.
 
-**Đã xong** (không còn trong danh sách): dashboard `monitor/*`, cảnh báo `alerts/*`, Drone `available`/`status`/`telemetry/latest` lọc vùng; upload standalone không còn gắn vào nhiệm vụ mới nhất của hệ thống; spec §4 cập nhật v2.1.
+**Đã xong trong BE-REQ-005**: luật nhiệm vụ / vùng thống nhất giữa Operations và AI (vùng trực tiếp; role hiện trường cần assignment + vùng; bỏ ngoại lệ người tạo / phụ trách), telemetry REST + SignalR + thu hồi kết nối đang mở, Technician không CRUD UAV, mọi role đọc MF01 trong vùng, Manager không chạy lại AI, báo cáo theo vùng, cách ly standalone, dashboard / cảnh báo / Drone theo vùng.
 
 ## 7. FE cần làm theo
 
@@ -313,17 +308,18 @@ Chuyển sang [`contracts/FE_HANDOFF_RBAC_REGION_SCOPE.md`](contracts/FE_HANDOFF
 
 ## 8. Ảnh hưởng khi deploy
 
-- Manager chưa có vùng không thấy gì: production có 1 tài khoản `khanhnqse19+manager@gmail.com`.
-- 4/7 Inspector chưa có vùng: danh sách Drone trống; dữ liệu nhiệm vụ được giao vẫn xem được.
-- Production đang có check-in của Analyst/Technician (luồng cũ); sau deploy họ bị `403 CHECK_IN_INSPECTOR_ONLY`, nhiệm vụ không còn chờ họ check-in.
-- Production có 17 file do Manager upload; sau deploy Manager không upload được.
-- Dashboard và cảnh báo khẩn của Manager/Inspector/Analyst/Technician chỉ còn số liệu nhiệm vụ trong vùng hoặc được giao; người chưa có vùng và chưa được giao thấy 0.
-- `POST /alerts/trigger` không còn tự lấy nhiệm vụ mới nhất; client phải gửi `missionId` hoặc `anomalyId`.
-- Upload standalone cũ đã nằm trong nhiệm vụ của người khác thì giữ nguyên; chỉ upload mới đi vào nhiệm vụ `STD-` riêng.
+- **User chưa có vùng mất quyền theo vùng**, kể cả Inspector/Analyst/Technician đang được giao nhiệm vụ (BD-02 cần cả assignment lẫn vùng). Production trước đây có 1 Manager và 4/7 Inspector chưa có vùng: phải gán vùng trước khi deploy.
+- **Vùng cha không còn kéo theo vùng con**: ai làm ở vùng con phải được gán đúng vùng con.
+- Người tạo nhiệm vụ / phụ trách phiếu không còn thấy dữ liệu khi đã mất vùng.
+- Technician mất nút / API tạo, sửa, xóa UAV; Analyst, Technician mất telemetry.
+- Check-in cũ của Analyst/Technician không còn được tính (`403 CHECK_IN_INSPECTOR_ONLY`); Manager không upload, không chạy lại AI.
+- Báo cáo chỉ hiện theo vùng; báo cáo không gắn vùng chỉ Admin thấy.
+- `POST /alerts/trigger` cần `missionId` hoặc `anomalyId`.
+- Upload standalone cũ đã nằm trong nhiệm vụ người khác giữ nguyên; upload mới vào nhiệm vụ `STD-` riêng.
 
-## 9. Kiểm chứng
+## 9. Kiểm chứng (29/11/2026)
 
-- `dotnet build UavPms.sln -c Release`: thành công.
-- OperationsService: unit 440/440 (gồm `RegionVisibilityTests`), integration (PostgreSQL thật, Testcontainers, gồm các test khóa BE-REQ-101 và `RegionVisibilityQueryTests`) 142/142.
-- AIInspectionService: 85/85 (gồm `MissionAccessPolicyTests`, `StandaloneMissionResolutionTests`).
-- IdentityService: 93/93.
+- `dotnet build UavPms.sln -c Release`: thành công. `dotnet test UavPms.sln -c Release`: mọi project xanh.
+- OperationsService: unit 439/439; integration 149/149 (PostgreSQL thật, gồm `Be005OpsAccessTests`, `Be005ReportScopeTests` và các test khóa BE-REQ-101).
+- AIInspectionService: unit 93/93; integration 5/5 (`AiAccessAcceptanceTests`: PostgreSQL thật + JWT thật).
+- RED: Slice A thay code về HEAD → 4/5 fail; batch Operations mutation (vùng con + Analyst telemetry) → 2/5 fail; test standalone bắt lỗi NRE thật trước khi sửa. Các file test mới đã khóa trong `.claude/locked-tests.txt`.
