@@ -14,6 +14,9 @@ public class DetectedAnomaly : BaseEntity
     public const string StatusRejected = "Rejected";
     public const string StatusResolved = "Resolved";
 
+    /// <summary>Loại lỗi có SeverityWeight từ mức này trở lên được coi là khẩn (cùng luật với IsEmergencySeverity).</summary>
+    public const int EmergencySeverityWeight = 4;
+
     public Guid MediaId { get; set; }
 
     /// <summary>Lần chạy AI sinh ra bất thường; NULL = tạo tay</summary>
@@ -38,6 +41,8 @@ public class DetectedAnomaly : BaseEntity
     public string AnalystNotes { get; set; } = string.Empty;
     public string? AnalystFeedback { get; set; } = "{}";
     public DateTime? ValidatedAt { get; set; }
+    /// <summary>NULL = chưa nhắc duyệt defect khẩn quá hạn (spec §5.6)</summary>
+    public DateTime? EmergencyReviewNotifiedAt { get; set; }
 
     public virtual InspectionMedia? Media { get; set; }
     public virtual AIAnalysisRun? AnalysisRun { get; set; }
@@ -105,7 +110,7 @@ public class DetectedAnomaly : BaseEntity
             return true;
         }
 
-        return Category != null && (Category.IsEmergencyClass || Category.SeverityWeight >= 4);
+        return Category != null && (Category.IsEmergencyClass || Category.SeverityWeight >= EmergencySeverityWeight);
     }
 
     public static bool TryParseReviewDecision(string? decisionOrStatus, out bool isApproved)

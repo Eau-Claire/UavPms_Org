@@ -94,6 +94,26 @@ public class NotificationJobsTests
     }
 
     [Theory]
+    [InlineData("MISSION_CHECKIN_OVERDUE")]
+    [InlineData("EMERGENCY_DEFECT_REVIEW_OVERDUE")]
+    [InlineData("MAINTENANCE_OVERDUE")]
+    [InlineData("MAINTENANCE_DUE_SOON_EMERGENCY")]
+    public void NOTIF_JOB_021_OverdueAndEmergencyTypes_SendEmail(string type)
+    {
+        // Spec §5.6: các mốc quá hạn và nhắc hạn phiếu Emergency gửi kèm email.
+        NotificationTypes.SendsEmail(type).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("MAINTENANCE_DUE_SOON")]
+    [InlineData("MISSION_CONFIRMATION_OVERDUE")]
+    [InlineData(null)]
+    public void NOTIF_JOB_022_NormalReminderTypes_DoNotSendEmail(string? type)
+    {
+        NotificationTypes.SendsEmail(type).Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData("MISSION_READY")]
     [InlineData("MAINTENANCE_ASSIGNED")]
     [InlineData("MISSION_CONFIRMATION_OVERDUE")]

@@ -48,4 +48,14 @@ public static class SettingKeys
     public const string MaintenanceEmergencySlaDays = "Maintenance:EmergencySlaDays";
     /// <summary>Default due-date SLA in days for standard/high maintenance tickets auto-created from AI review.</summary>
     public const string MaintenanceStandardSlaDays = "Maintenance:StandardSlaDays";
+
+    // Nhắc hạn & quá hạn tự động (spec §5.6)
+    /// <summary>Minutes after the planned start before an assigned inspector without check-in is reported overdue (default 15).</summary>
+    public const string ReminderCheckInOverdueMinutes = "Reminder:CheckInOverdueMinutes";
+    /// <summary>Minutes an emergency defect may wait for review before the mission analyst is reminded (default 30).</summary>
+    public const string ReminderEmergencyReviewMinutes = "Reminder:EmergencyReviewMinutes";
+    /// <summary>Hours before the due date to remind about a normal maintenance ticket (default 24).</summary>
+    public const string ReminderMaintenanceDueHours = "Reminder:MaintenanceDueHours";
+    /// <summary>Hours before the due date to remind about an emergency maintenance ticket (default 2).</summary>
+    public const string ReminderMaintenanceEmergencyDueHours = "Reminder:MaintenanceEmergencyDueHours";
 }

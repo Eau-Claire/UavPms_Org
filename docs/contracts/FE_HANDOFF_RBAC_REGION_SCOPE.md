@@ -78,8 +78,13 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
 | `MAINTENANCE_TICKET_CREATED` / `..._EMERGENCY` | Manager của nhiệm vụ | Phiếu tự sinh khi duyệt defect |
 | `MAINTENANCE_STARTED`, `MAINTENANCE_PENDING_VERIFICATION` | Manager | Technician bắt đầu / gửi nghiệm thu |
 | `MAINTENANCE_CLOSED` | Technician | Phiếu được đóng |
+| `MISSION_CHECKIN_OVERDUE` | Inspector chưa check-in + Manager | Quá giờ bắt đầu 15 phút mà chưa check-in (`referenceType` `Mission`) |
+| `EMERGENCY_DEFECT_REVIEW_OVERDUE` | Analyst được giao | Defect khẩn chờ duyệt quá 30 phút (`referenceType` `DetectedAnomaly`) |
+| `MAINTENANCE_DUE_SOON` / `MAINTENANCE_DUE_SOON_EMERGENCY` | Technician + Manager | Trước hạn phiếu 24 giờ (thường) / 2 giờ (Emergency) |
+| `MAINTENANCE_OVERDUE` | Technician + Manager | Phiếu quá hạn |
 
-- Hậu tố `_EMERGENCY` = việc khẩn (có thêm email). FE nên so `type` theo tiền tố khi gán icon / lọc.
+- Hậu tố `_EMERGENCY` = việc khẩn (có thêm email); ba loại quá hạn ở trên cũng gửi email. FE nên so `type` theo tiền tố khi gán icon / lọc.
+- Thông báo nhắc hạn đến realtime qua sự kiện `NotificationReceived` như thông báo thường (một sự kiện cho mỗi người nhận). Ngưỡng do SystemAdmin chỉnh trong Cài đặt hệ thống, nhóm `Reminder`.
 - Sự kiện `MissionLifecycleEvent` có thêm `type = "CHECKED_IN"`: màn nhiệm vụ tải lại trạng thái, không cần bật toast riêng (thông báo của Manager đã có ở danh sách).
 
 ## 4. Mã lỗi cần thêm vào `business-error-messages.ts`

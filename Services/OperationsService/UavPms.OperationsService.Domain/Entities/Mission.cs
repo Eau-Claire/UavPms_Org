@@ -38,6 +38,8 @@ public class Mission : BaseEntity
     public DateTime? ConfirmationDeadline { get; set; }
     /// <summary>NULL = chưa gửi thông báo quá hạn xác nhận</summary>
     public DateTime? OverdueNotifiedAt { get; set; }
+    /// <summary>NULL = chưa gửi thông báo quá hạn check-in (spec §5.6)</summary>
+    public DateTime? CheckInOverdueNotifiedAt { get; set; }
     public string? ManagerInstructions { get; set; }
 
     public virtual User? Manager { get; set; }

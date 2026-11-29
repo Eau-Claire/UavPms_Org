@@ -134,6 +134,7 @@ public static class DependencyInjection
         services.AddHostedService<DroneTelemetryMaintenanceJob>();
 
         services.AddHostedService<PreMissionAssessmentExpiryJob>();
+        services.AddHostedService<DeadlineReminderJob>();
         services.AddScoped<InspectionScheduleService>();
         services.AddScoped<IInspectionScheduleService>(sp => sp.GetRequiredService<InspectionScheduleService>());
         services.AddHostedService<InspectionScheduleRunnerJob>();

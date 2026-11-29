@@ -165,7 +165,13 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         ticket.TechnicianId = tech.Id;
         ticket.Technician = tech;
         ticket.Status = TicketStatus.Assigned;
-        ticket.DueDate = request.DueDate ?? ticket.DueDate;
+        if (request.DueDate.HasValue && request.DueDate != ticket.DueDate)
+        {
+            // Hạn mới thì các mốc nhắc / quá hạn tính lại từ đầu (spec §5.6).
+            ticket.DueDate = request.DueDate;
+            ticket.DueReminderNotifiedAt = null;
+            ticket.OverdueNotifiedAt = null;
+        }
         ticket.AssignedAt = now;
         ticket.UpdatedAt = now;
 
