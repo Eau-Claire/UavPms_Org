@@ -26,6 +26,8 @@ using UavPms.Shared.Contracts.Events;
 using Xunit;
 using UavPms.AIInspectionService.Tests.Common;
 
+using UavPms.AIInspectionService.Application.Common.Security;
+
 namespace UavPms.AIInspectionService.Tests.Features.AIAnalysis;
 
 /// <summary>
@@ -42,6 +44,11 @@ public class AiBottomUpModularIntegrationTests
             .Options;
         return new ApplicationDbContext(options, currentUser ?? Mock.Of<ICurrentUserServices>());
     }
+
+    /// <summary>Policy phân quyền thật trên cùng DbContext của test.</summary>
+    private static IMissionAccessPolicy AccessPolicy(ApplicationDbContext db, ICurrentUserServices user) =>
+        new MissionAccessPolicy(new GenericRepository<MissionAssignment>(db), new GenericRepository<UserGeographicScope>(db),
+            new GenericRepository<Region>(db), user);
 
     private static ICurrentUserServices UserContext(Guid userId, string role)
     {
@@ -62,6 +69,7 @@ public class AiBottomUpModularIntegrationTests
         var managerId = Guid.NewGuid();
         var otherManagerId = Guid.NewGuid();
         var missionId = Guid.NewGuid();
+        var regionId = Guid.NewGuid();
         var mediaId = Guid.NewGuid();
         var towerId = Guid.NewGuid();
 
@@ -89,8 +97,10 @@ public class AiBottomUpModularIntegrationTests
             MissionCode = "MS-AI-PAIR-A",
             Title = "500kV Corridor Inspection",
             ManagerId = managerId,
+            RegionId = regionId,
             Status = "Completed"
         });
+        db.UserGeographicScopes.Add(new UserGeographicScope { UserId = analystId, RegionId = regionId });
         db.MissionAssignments.Add(new MissionAssignment
         {
             Id = Guid.NewGuid(),
@@ -110,7 +120,7 @@ public class AiBottomUpModularIntegrationTests
         });
         await db.SaveChangesAsync();
 
-        // 1. A different Manager who does not manage this mission is blocked by ForbiddenException
+        // 1. Manager không được chạy lại AI (chỉ SystemAdmin hoặc Analyst được giao) -> ForbiddenException
         var otherManagerHandler = new AnalyzeExistingMediaCommandHandler(
             new GenericRepository<Mission>(db),
             new InspectionMediaRepository(db),
@@ -118,6 +128,7 @@ public class AiBottomUpModularIntegrationTests
             new UnitOfWork(db),
             Mock.Of<IEventPublisher>(),
             UserContext(otherManagerId, UserRoles.Manager),
+            AccessPolicy(db, UserContext(otherManagerId, UserRoles.Manager)),
             new GenericRepository<OutboxMessage>(db),
             NullLogger<AnalyzeExistingMediaCommandHandler>.Instance);
 
@@ -138,6 +149,7 @@ public class AiBottomUpModularIntegrationTests
             new UnitOfWork(db),
             Mock.Of<IEventPublisher>(),
             userCtx,
+            AccessPolicy(db, userCtx),
             new GenericRepository<OutboxMessage>(db),
             NullLogger<AnalyzeExistingMediaCommandHandler>.Instance);
 

@@ -30,7 +30,7 @@ public class AiRbacAuthorizationAuditTests
             .Should().Contain(new[] { UserRoles.SystemAdmin, UserRoles.Technician });
 
         GetRoles(typeof(AIAnalysisController), nameof(AIAnalysisController.AnalyzeExistingMedia))
-            .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Manager, UserRoles.Analyst });
+            .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Analyst });
 
         GetRoles(typeof(AIAnalysisController), nameof(AIAnalysisController.UploadStandaloneAnalysis))
             .Should().NotContain(UserRoles.Technician);

@@ -40,8 +40,7 @@ public class AnomalyRepository : GenericRepository<DetectedAnomaly>, IAnomalyRep
     }
 
     /// <summary>
-    /// Defect kèm dữ liệu hiển thị, chỉ gồm nhiệm vụ người gọi được xem (lọc trong SQL): nhiệm vụ mình phụ trách,
-    /// được giao, hoặc thuộc vùng của mình (theo vùng nhiệm vụ hoặc vùng của cột điện).
+    /// Lọc theo vùng nhiệm vụ và phân công; đổi cột không được mở rộng quyền xem.
     /// </summary>
     private IQueryable<DetectedAnomaly> WithDetails(MissionVisibility visibility)
     {
@@ -58,11 +57,17 @@ public class AnomalyRepository : GenericRepository<DetectedAnomaly>, IAnomalyRep
 
         var userId = visibility.UserId;
         var regionIds = visibility.RegionIds;
+        var assignedRegionIds = visibility.AssignedRegionIds;
+        var assignmentRoles = visibility.AssignmentRoles;
         return query.Where(a =>
-            a.Media!.Mission!.ManagerId == userId ||
-            a.Media.Mission.Assignments.Any(s => s.UserId == userId && s.Status == MissionAssignment.ActiveStatus) ||
-            (a.Media.Mission.RegionId != null && regionIds.Contains(a.Media.Mission.RegionId.Value)) ||
-            (a.Tower != null && regionIds.Contains(a.Tower.RegionId)));
+            (visibility.CanViewStandalone && a.Media!.Mission!.ManagerId == userId &&
+                a.Media.Mission.MissionCode.StartsWith(Mission.StandaloneCodePrefix)) ||
+            (!a.Media!.Mission!.MissionCode.StartsWith(Mission.StandaloneCodePrefix) &&
+                a.Media.Mission.RegionId != null &&
+                (regionIds.Contains(a.Media.Mission.RegionId.Value) ||
+                 (assignedRegionIds.Contains(a.Media.Mission.RegionId.Value) &&
+                  a.Media.Mission.Assignments.Any(s => s.UserId == userId &&
+                      s.Status == MissionAssignment.ActiveStatus && assignmentRoles.Contains(s.AssignmentRole.ToUpper()))))));
     }
 
     public async Task<IReadOnlyList<DetectedAnomaly>> GetByTowerIdWithDetailsAsync(Guid towerId)

@@ -82,7 +82,7 @@ public class AIAnalysisController : ControllerBase
     /// Phân tích AI sử dụng file InspectionMedia đã tồn tại trong mission.
     /// </summary>
     [HttpPost("/api/v{version:apiVersion}/missions/{missionId:guid}/ai-analysis/from-media/{mediaId:guid}")]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
+    [Authorize(Roles = UserRoles.AdminAnalyst)]
     public async Task<IActionResult> AnalyzeExistingMedia(
         Guid missionId,
         Guid mediaId,

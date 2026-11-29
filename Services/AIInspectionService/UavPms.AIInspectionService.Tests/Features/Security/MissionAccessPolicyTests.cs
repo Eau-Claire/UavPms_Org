@@ -73,14 +73,16 @@ public class MissionAccessPolicyTests
     }
 
     [Fact]
-    public async Task RegionAnalyst_CanViewAndReview_IncludingChildRegion_ButNotOtherRegions()
+    public async Task RegionAnalyst_WithoutAssignment_CannotViewReviewOrUpload()
     {
         await using var db = CreateContext();
         await GrantRegionAsync(db);
         var policy = Policy(db, _userId, UserRoles.Analyst);
 
-        (await policy.CanReviewAsync(NewMission(_regionId))).Should().BeTrue();
-        (await policy.CanReviewAsync(NewMission(_childRegionId))).Should().BeTrue();
+        (await policy.CanReviewAsync(NewMission(_regionId))).Should().BeFalse();
+        (await policy.CanReviewAsync(NewMission(_childRegionId))).Should().BeFalse();
+        (await policy.CanViewAsync(NewMission(_regionId))).Should().BeFalse();
+        (await policy.CanUploadAsync(NewMission(_regionId))).Should().BeFalse();
         (await policy.CanViewAsync(NewMission(Guid.NewGuid()))).Should().BeFalse();
         (await policy.CanReviewAsync(NewMission(Guid.NewGuid()))).Should().BeFalse();
     }
@@ -100,16 +102,16 @@ public class MissionAccessPolicyTests
     }
 
     [Fact]
-    public async Task Upload_AssignedInspector_RegionAnalyst_AndStandaloneOnlyForAnalyst()
+    public async Task Upload_RequiresAssignedRoleAndRegion_StandaloneOnlyForAnalyst()
     {
         await using var db = CreateContext();
         await GrantRegionAsync(db);
-        var mission = NewMission(Guid.NewGuid());
+        var mission = NewMission(_regionId);
         await AssignAsync(db, mission, "INSPECTOR");
 
         (await Policy(db, _userId, UserRoles.Inspector).CanUploadAsync(mission)).Should().BeTrue();
         (await Policy(db, _userId, UserRoles.Inspector).CanUploadAsync(null)).Should().BeFalse();
-        (await Policy(db, _userId, UserRoles.Analyst).CanUploadAsync(NewMission(_regionId))).Should().BeTrue();
+        (await Policy(db, _userId, UserRoles.Analyst).CanUploadAsync(NewMission(_regionId))).Should().BeFalse();
         (await Policy(db, _userId, UserRoles.Analyst).CanUploadAsync(null)).Should().BeTrue();
         (await Policy(db, _userId, UserRoles.Technician).CanUploadAsync(mission)).Should().BeFalse();
     }
@@ -128,13 +130,13 @@ public class MissionAccessPolicyTests
     }
 
     [Fact]
-    public async Task Visibility_RegionsOnlyForManagerAndAnalyst()
+    public async Task Visibility_DoesNotGrantAnalystRegionalReadPermission()
     {
         await using var db = CreateContext();
         await GrantRegionAsync(db);
 
         (await Policy(db, _userId, UserRoles.Analyst).GetVisibilityAsync()).RegionIds
-            .Should().BeEquivalentTo(new[] { _regionId, _childRegionId });
+            .Should().BeEmpty();
         (await Policy(db, _userId, UserRoles.Technician).GetVisibilityAsync()).RegionIds.Should().BeEmpty();
     }
 
@@ -161,9 +163,52 @@ public class MissionAccessPolicyTests
         }
         await db.SaveChangesAsync();
 
-        var visibility = await Policy(db, _userId, UserRoles.Analyst).GetVisibilityAsync();
+        var visibility = await Policy(db, _userId, UserRoles.Manager).GetVisibilityAsync();
         var anomalies = await new AnomalyRepository(db).GetPendingWithDetailsAsync(visibility);
 
         anomalies.Should().ContainSingle().Which.Media!.MissionId.Should().Be(inRegion.Id);
+    }
+
+    [Fact]
+    public async Task AssignedAnalyst_RequiresExplicitRegion_AndRevocationApplies()
+    {
+        await using var db = CreateContext();
+        var mission = NewMission(_regionId);
+        await AssignAsync(db, mission, MissionAssignment.AnalystRole);
+        var policy = Policy(db, _userId, UserRoles.Analyst);
+        (await policy.CanViewAsync(mission)).Should().BeFalse();
+        (await policy.CanReviewAsync(mission)).Should().BeFalse();
+        (await policy.CanUploadAsync(mission)).Should().BeFalse();
+
+        await GrantRegionAsync(db);
+        (await policy.CanReviewAsync(mission)).Should().BeTrue();
+        (await policy.CanUploadAsync(mission)).Should().BeTrue();
+
+        db.UserGeographicScopes.RemoveRange(db.UserGeographicScopes);
+        await db.SaveChangesAsync();
+        (await policy.CanReviewAsync(mission)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Manager_DoesNotInheritChildRegionOrCreatorAccess()
+    {
+        await using var db = CreateContext();
+        await GrantRegionAsync(db);
+        var mission = NewMission(_childRegionId);
+        mission.ManagerId = _userId;
+        (await Policy(db, _userId, UserRoles.Manager).CanViewAsync(mission)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ManagerAnalyst_RegionalViewDoesNotGrantReview()
+    {
+        await using var db = CreateContext();
+        await GrantRegionAsync(db);
+        var mission = NewMission(_regionId);
+        var policy = Policy(db, _userId, UserRoles.Manager, UserRoles.Analyst);
+        (await policy.CanViewAsync(mission)).Should().BeTrue();
+        (await policy.CanReviewAsync(mission)).Should().BeFalse();
+        await AssignAsync(db, mission, MissionAssignment.AnalystRole);
+        (await policy.CanReviewAsync(mission)).Should().BeTrue();
     }
 }

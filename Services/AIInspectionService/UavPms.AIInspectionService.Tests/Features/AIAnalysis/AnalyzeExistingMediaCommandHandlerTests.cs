@@ -14,6 +14,8 @@ using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using Xunit;
 
+using UavPms.AIInspectionService.Tests.Common;
+
 namespace UavPms.AIInspectionService.Tests.Features.AIAnalysis;
 
 public class AnalyzeExistingMediaCommandHandlerTests
@@ -52,6 +54,7 @@ public class AnalyzeExistingMediaCommandHandlerTests
             _unitOfWorkMock.Object,
             _eventPublisherMock.Object,
             _currentUserMock.Object,
+            AccessPolicyStub.AllowAll(),
             _loggerMock.Object
         );
     }

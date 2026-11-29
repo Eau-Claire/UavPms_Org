@@ -13,3 +13,14 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be101AuditF
 
 # BE-REQ-101 Fix vòng 2 (Codex Auditor), RED verified 2026-11-27
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be101AuditFixR2Tests.cs
+
+# BE-REQ-005 AI policy, Human BD-02 approved; RED 11 cases, 2 fail (2026-11-28)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/Security/MissionAccessPolicyTests.cs
+# BE-REQ-005 list/detail parity RED: 5 cases, 1 fail (2026-11-28)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/Security/AnomalyVisibilityParityTests.cs
+# BE-REQ-005 approved obsolete role and fixture corrections; full-suite RED 88 cases, 2 fail (2026-11-29)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/AiRbacAuthorizationAuditTests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/AiBottomUpModularIntegrationTests.cs
+# BE-REQ-005 Slice A Gate 5 PostgreSQL + API/JWT (AC-AI01..10); RED vs HEAD policy 4/5 fail, GREEN 5/5 (2026-11-29)
+Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/AiPostgresApiFixture.cs
+Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/AiAccessAcceptanceTests.cs

@@ -14,6 +14,8 @@ using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Events;
 using System.Text.Json;
 
+using UavPms.AIInspectionService.Application.Common.Security;
+
 namespace UavPms.AIInspectionService.Application.Features.AIAnalysis.Commands.AnalyzeExistingMedia;
 
 public class AnalyzeExistingMediaCommandHandler
@@ -25,6 +27,7 @@ public class AnalyzeExistingMediaCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IEventPublisher _eventPublisher;
     private readonly ICurrentUserServices _currentUser;
+    private readonly IMissionAccessPolicy _accessPolicy;
     private readonly ILogger<AnalyzeExistingMediaCommandHandler> _logger;
     private readonly IGenericRepository<OutboxMessage>? _outboxRepository;
 
@@ -36,6 +39,7 @@ public class AnalyzeExistingMediaCommandHandler
         IUnitOfWork unitOfWork,
         IEventPublisher eventPublisher,
         ICurrentUserServices currentUser,
+        IMissionAccessPolicy accessPolicy,
         IGenericRepository<OutboxMessage> outboxRepository,
         ILogger<AnalyzeExistingMediaCommandHandler> logger)
     {
@@ -45,6 +49,7 @@ public class AnalyzeExistingMediaCommandHandler
         _unitOfWork = unitOfWork;
         _eventPublisher = eventPublisher;
         _currentUser = currentUser;
+        _accessPolicy = accessPolicy;
         _outboxRepository = outboxRepository;
         _logger = logger;
     }
@@ -56,9 +61,10 @@ public class AnalyzeExistingMediaCommandHandler
         IUnitOfWork unitOfWork,
         IEventPublisher eventPublisher,
         ICurrentUserServices currentUser,
+        IMissionAccessPolicy accessPolicy,
         ILogger<AnalyzeExistingMediaCommandHandler> logger)
         : this(missionRepository, mediaRepository, runRepository, unitOfWork, eventPublisher,
-            currentUser, null!, logger) { }
+            currentUser, accessPolicy, null!, logger) { }
 
     public async Task<AIAnalysisReanalysisResult> Handle(
         AnalyzeExistingMediaCommand request,
@@ -73,10 +79,10 @@ public class AnalyzeExistingMediaCommandHandler
             throw new KeyNotFoundException($"Mission with ID '{request.MissionId}' was not found.");
         }
 
-        if ((_currentUser.Roles ?? Array.Empty<string>()).Contains(UavPms.Shared.Contracts.Constants.UserRoles.Manager) &&
-            mission.ManagerId != currentUserId)
+        // Chạy lại AI là thao tác giám định: cùng quyền duyệt defect (SystemAdmin hoặc Analyst được giao trong nhiệm vụ).
+        if (!await _accessPolicy.CanReviewAsync(mission))
         {
-            throw new ForbiddenException("Managers may only request reanalysis for missions they manage.");
+            throw new ForbiddenException("DEFECT_REVIEW_DENIED");
         }
 
         // 2. Kiểm tra InspectionMedia tồn tại
