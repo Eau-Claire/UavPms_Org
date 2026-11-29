@@ -54,7 +54,7 @@ public class MissionStateGuardTests
         // In progress, then completed.
         var i3 = await w.AddUserAsync();
         var running = await w.CreateMissionAsync(Hour(0), Hour(2), i3, await w.AddDroneAsync());
-        await w.AcceptAllAsync(running);
+        await w.ReadyAsync(running);
         await w.AsInspector(i3, s => s.StartAsync(running.Id, default));
         await Expect("INVALID_MISSION_STATE", () => w.AsInspector(i3, s => s.PostponeAssignmentAsync(running.Id, "Too late", default)));
         await w.AsInspector(i3, s => s.CompleteAsync(running.Id, default));
@@ -101,7 +101,7 @@ public class MissionStateGuardTests
         var spare = await w.AddUserAsync();
         var spareDrone = await w.AddDroneAsync();
         var mission = await w.CreateMissionAsync(Hour(0), Hour(2), inspector, await w.AddDroneAsync());
-        await w.AcceptAllAsync(mission);
+        await w.ReadyAsync(mission);
         await w.AsInspector(inspector, s => s.StartAsync(mission.Id, default));
         await w.AsManager(s => s.SuspendMissionAsync(mission.Id, "Wind", default));
         var assignmentId = (await w.LoadMissionAsync(mission.Id)).Assignments.Single().Id;
@@ -129,7 +129,7 @@ public class MissionStateGuardTests
         var analyst2 = await w.AddUserAsync(UserRoles.Analyst);
         var mission = await w.CreateMissionAsync(Hour(0), Hour(2), inspector, await w.AddDroneAsync());
         await w.AcceptAllAsync(mission);
-        await w.AsInspector(inspector, s => s.CheckInAsync(mission.Id, default));
+        await w.CheckInAtFirstTargetAsync(inspector, mission.Id);
         (await w.LoadMissionAsync(mission.Id)).Status.Should().Be(MissionStatus.Ready);
 
         // An optional member does not block anything.
@@ -175,7 +175,7 @@ public class MissionStateGuardTests
         var mission = await w.CreateMissionAsync(Hour(0), Hour(2), inspector, await w.AddDroneAsync(), new MissionPersonnelAssignmentRequest(analyst, "ANALYST", true));
         await w.CreateMissionAsync(Hour(1), Hour(3), busy, await w.AddDroneAsync());
         await w.AcceptAllAsync(mission);
-        await w.AsInspector(inspector, s => s.CheckInAsync(mission.Id, default));
+        await w.CheckInAtFirstTargetAsync(inspector, mission.Id);
         var inspectorSeat = (await w.LoadMissionAsync(mission.Id)).Assignments.Single(a => a.UserId == inspector);
 
         var unknown = () => w.AsManager(s => s.ReassignAsync(mission.Id, Guid.NewGuid(), replacement, null, null, default));
@@ -207,7 +207,7 @@ public class MissionStateGuardTests
         var replacementSeat = after.Assignments.Single(a => a.UserId == replacement && a.Status == MissionAssignmentStatus.Active);
         await w.AsManager(s => s.ReassignAsync(mission.Id, replacementSeat.Id, inspector, null, "Recovered", default));
         await w.AsInspector(inspector, s => s.AcceptAssignmentAsync(mission.Id, default));
-        await w.AsInspector(inspector, s => s.CheckInAsync(mission.Id, default));
+        await w.CheckInAtFirstTargetAsync(inspector, mission.Id);
         (await w.LoadMissionAsync(mission.Id)).CheckIns.Single(c => c.UserId == inspector).Status.Should().Be(MissionCheckInStatus.CheckedIn);
     }
 

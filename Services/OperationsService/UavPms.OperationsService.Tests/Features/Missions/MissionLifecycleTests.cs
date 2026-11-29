@@ -10,7 +10,7 @@ public class MissionLifecycleTests
     public void CannotStartIfPending()
     {
         var mission = new Mission { Status = MissionStatus.Draft };
-        mission.Invoking(x => x.Start()).Should().Throw<InvalidOperationException>().WithMessage("*Mission must be Ready, Assigned, or Preparing*");
+        mission.Invoking(x => x.Start()).Should().Throw<InvalidOperationException>().WithMessage("*Mission must be Ready*"); // FR-008: chỉ bay từ Ready
     }
 
     [Fact]
@@ -26,7 +26,8 @@ public class MissionLifecycleTests
     [Fact]
     public void CannotStartWhileARequiredMemberHasNotAccepted()
     {
-        var mission = new Mission { Status = MissionStatus.Confirmed, UavId = Guid.NewGuid() };
+        // Dữ liệu Ready lệch (còn người chưa Accept) vẫn không được bay.
+        var mission = new Mission { Status = MissionStatus.Ready, UavId = Guid.NewGuid() };
         mission.Assignments.Add(new MissionAssignment { UserId = Guid.NewGuid(), ResponseStatus = MissionAssignmentResponse.Pending });
         mission.Invoking(x => x.Start()).Should().Throw<InvalidOperationException>().WithMessage("*required member*");
     }

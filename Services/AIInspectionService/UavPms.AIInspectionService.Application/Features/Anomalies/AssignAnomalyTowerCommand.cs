@@ -47,10 +47,10 @@ public class AssignAnomalyTowerCommandHandler : IRequestHandler<AssignAnomalyTow
             throw new BusinessRuleException("ANOMALY_SUPERSEDED",
                 $"The anomaly was superseded by {anomaly.SupersededById}; assign the tower on that anomaly instead.");
         }
-        // A resolved anomaly is closed maintenance history: moving it would rewrite another tower's history.
-        if (string.Equals(anomaly.ValidationStatus, "Resolved", StringComparison.OrdinalIgnoreCase))
+        // FR-011: TowerId chỉ đổi được khi defect còn chờ duyệt; sau Approve/Reject (và khi đã Resolved) cột bị khóa cùng kết quả duyệt.
+        if (!anomaly.IsAwaitingReview)
         {
-            throw new BusinessRuleException("ANOMALY_RESOLVED", "The tower of a resolved anomaly cannot be changed.");
+            throw new BusinessRuleException("ANOMALY_REVIEW_FINALIZED", "The tower cannot be changed after the anomaly has been reviewed.");
         }
 
         var tower = await _towerRepository.GetByIdAsync(request.TowerId, false, cancellationToken);

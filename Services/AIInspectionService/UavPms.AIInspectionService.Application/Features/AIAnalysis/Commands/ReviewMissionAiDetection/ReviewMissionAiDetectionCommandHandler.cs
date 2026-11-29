@@ -32,6 +32,7 @@ public class ReviewMissionAiDetectionCommandHandler
     private readonly IGenericRepository<MaintenanceTicket>? _ticketRepository;
     private readonly IGenericRepository<Mission>? _missionRepository;
     private readonly ISystemSettingService? _systemSettingService;
+    private readonly IGenericRepository<MissionAssignment>? _assignmentRepository;
 
     [ActivatorUtilitiesConstructor]
     public ReviewMissionAiDetectionCommandHandler(
@@ -44,7 +45,8 @@ public class ReviewMissionAiDetectionCommandHandler
         IGenericRepository<EmergencyAlert>? alertRepository = null,
         IGenericRepository<MaintenanceTicket>? ticketRepository = null,
         IGenericRepository<Mission>? missionRepository = null,
-        ISystemSettingService? systemSettingService = null)
+        ISystemSettingService? systemSettingService = null,
+        IGenericRepository<MissionAssignment>? assignmentRepository = null)
     {
         _anomalyRepository = anomalyRepository;
         _unitOfWork = unitOfWork;
@@ -56,6 +58,7 @@ public class ReviewMissionAiDetectionCommandHandler
         _ticketRepository = ticketRepository;
         _missionRepository = missionRepository;
         _systemSettingService = systemSettingService;
+        _assignmentRepository = assignmentRepository;
     }
 
     public ReviewMissionAiDetectionCommandHandler(
@@ -155,15 +158,17 @@ public class ReviewMissionAiDetectionCommandHandler
                         : defaultSlaDays;
                     var slaDays = configuredSlaDays > 0 ? configuredSlaDays : defaultSlaDays;
 
+                    // FR-013: giao ngay cho Technician hợp lệ đầu tiên của nhiệm vụ; không có thì để Open cho Manager giao.
+                    var leadTechnicianId = await LeadTechnicianIdAsync(missionId);
                     var ticket = new MaintenanceTicket
                     {
                         Id = Guid.NewGuid(),
                         TicketCode = $"TKT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
                         AnomalyId = anomaly.Id,
                         ManagerId = managerId,
-                        TechnicianId = null,
-                        AssignedAt = null,
-                        Status = MaintenanceTicket.StatusOpen,
+                        TechnicianId = leadTechnicianId,
+                        AssignedAt = leadTechnicianId.HasValue ? now : null,
+                        Status = leadTechnicianId.HasValue ? MaintenanceTicket.StatusAssigned : MaintenanceTicket.StatusOpen,
                         Priority = priority,
                         Description = $"[AI Review] {anomaly.Category?.CategoryName ?? "Defect"}: {request.Notes ?? anomaly.AnalystNotes}",
                         DueDate = now.AddDays(slaDays),
@@ -192,6 +197,9 @@ public class ReviewMissionAiDetectionCommandHandler
         }
         else
         {
+            // FR-011: từ chối phải có lý do để kết quả duyệt bất biến còn truy vết được.
+            if (string.IsNullOrWhiteSpace(request.Notes))
+                throw new BusinessRuleException("REJECT_REASON_REQUIRED", "A reason is required to reject an anomaly.");
             anomaly.Reject(_currentUser.UserId, request.Notes, request.AnalystFeedbackJson);
 
             // Resolve any Open EmergencyAlert for a rejected false-positive anomaly
@@ -239,4 +247,24 @@ public class ReviewMissionAiDetectionCommandHandler
         DefectType = anomaly.Category?.CategoryName ?? anomaly.CategoryId.ToString(),
         DetectedAt = anomaly.ValidatedAt ?? DateTime.UtcNow
     };
+
+    /// <summary>
+    /// FR-013 (BRL-09): Technician đầu tiên của nhiệm vụ theo thứ tự phân công bất biến (AssignedAt, rồi Id),
+    /// chỉ xét assignment Active vai trò TECHNICIAN. Cùng luật với OperationsService.
+    /// </summary>
+    private async Task<Guid?> LeadTechnicianIdAsync(Guid missionId)
+    {
+        if (_assignmentRepository == null || missionId == Guid.Empty)
+            return null;
+
+        var technicians = await _assignmentRepository.FindAsync(a =>
+            a.MissionId == missionId &&
+            a.Status == MissionAssignment.ActiveStatus &&
+            a.AssignmentRole.ToUpper() == MissionAssignment.TechnicianRole);
+        return technicians
+            .OrderBy(a => a.AssignedAt)
+            .ThenBy(a => a.Id)
+            .Select(a => (Guid?)a.UserId)
+            .FirstOrDefault();
+    }
 }

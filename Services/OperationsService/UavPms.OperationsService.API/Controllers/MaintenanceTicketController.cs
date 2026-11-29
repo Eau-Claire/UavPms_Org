@@ -64,7 +64,7 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Roles = UserRoles.AdminManagerTechnician)]
     public async Task<IActionResult> UpdateStatus([FromRoute] Guid id, [FromBody] UpdateTicketStatusRequest request, CancellationToken ct)
     {
-        var result = await _ticketService.UpdateTicketStatusAsync(id, request.Status, ct);
+        var result = await _ticketService.UpdateTicketStatusAsync(id, request.Status, request.Reason, ct);
         return Ok(new ApiResponse(true, "Maintenance ticket status updated successfully.", result));
     }
 
@@ -80,9 +80,11 @@ public class MaintenanceTicketController : ControllerBase
         // No [FromForm] on IFormFile: Swashbuckle rejects it and the whole swagger.json fails (500).
         IFormFile file,
         [FromForm] string? technicianNotes,
+        // Before | After (FR-014: gửi nghiệm thu cần đủ cả hai); không gửi thì mặc định After như trước.
+        [FromForm] string? proofType,
         CancellationToken ct)
     {
-        var result = await _ticketService.UploadProofAsync(id, file, technicianNotes, ct);
+        var result = await _ticketService.UploadProofAsync(id, file, technicianNotes, proofType, ct);
         return Ok(new ApiResponse(true, "Repair proof photo uploaded successfully.", result));
     }
 

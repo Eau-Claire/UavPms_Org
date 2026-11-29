@@ -163,7 +163,7 @@ public class AssignmentAcceptPostponeTests
 
         var service = new MissionLifecycleService(db, user.Object);
 
-        var act = () => service.CheckInAsync(mission.Id, CancellationToken.None);
+        var act = () => service.CheckInAsync(mission.Id, 21.03, 105.85, CancellationToken.None);
         await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*ASSIGNMENT_NOT_ACCEPTED*");
     }
 

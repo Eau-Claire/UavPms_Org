@@ -259,8 +259,38 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         Audit(mission.Id, replaced ? "DRONE_REPLACED" : "DRONE_ASSIGNED"); await SaveConcurrency(ct);
     }
 
-    public Task<MissionCheckIn> CheckInAsync(Guid missionId, CancellationToken ct)
-        => CheckInAsync(missionId, null, null, ct);
+    /// <summary>
+    /// FR-007: check-in bắt buộc GPS hữu hạn của thiết bị và tọa độ cột mục tiêu thứ tự đầu tiên (sequence 1);
+    /// khoảng cách Haversine phải &lt;= bán kính cấu hình (mặc định 50 m, tính cả biên). Thông báo lỗi chỉ nêu khoảng cách và
+    /// giới hạn, không trả lại tọa độ của người dùng (HC-01).
+    /// </summary>
+    private async Task<NetTopologySuite.Geometries.Point> VerifyCheckInPositionAsync(
+        Mission mission, double? latitude, double? longitude, CancellationToken ct)
+    {
+        if (latitude is not double lat || longitude is not double lon || !double.IsFinite(lat) || !double.IsFinite(lon))
+            throw new BusinessRuleException("CHECK_IN_GPS_REQUIRED", "Cần vị trí GPS hợp lệ của thiết bị để check-in.");
+        if (lat is < -90 or > 90 || lon is < -180 or > 180)
+            throw new BusinessRuleException("INVALID_COORDINATES", "Latitude must be in [-90, 90] and Longitude in [-180, 180].");
+
+        var firstTarget = mission.MissionTargets.Where(t => !t.IsDeleted).OrderBy(t => t.Sequence).FirstOrDefault()
+            ?? throw new BusinessRuleException("CHECK_IN_TARGET_REQUIRED", "Nhiệm vụ chưa có cột mục tiêu để check-in.");
+        var towerGeom = await _db.Towers.AsNoTracking()
+            .Where(t => t.Id == firstTarget.TowerId && !t.IsDeleted)
+            .Select(t => t.Geom)
+            .FirstOrDefaultAsync(ct)
+            ?? throw new BusinessRuleException("CHECK_IN_TARGET_GEOMETRY_REQUIRED", "Cột mục tiêu đầu tiên chưa có tọa độ.");
+
+        var radiusMeters = await MissionResourceGuard.GetPositiveDoubleSettingAsync(
+            _db, SettingKeys.MissionCheckInGeofenceRadiusMeters, MissionResourceGuard.DefaultCheckInGeofenceRadiusMeters, ct);
+        var distanceMeters = CalculateGeodesicDistanceMeters(lat, lon, towerGeom.Coordinate.Y, towerGeom.Coordinate.X);
+        if (distanceMeters > radiusMeters)
+        {
+            throw new BusinessRuleException("CHECKIN_OUTSIDE_GEOFENCE",
+                $"Vị trí check-in cách cột mục tiêu {distanceMeters:F1}m, vượt quá bán kính cho phép {radiusMeters:F0}m.");
+        }
+
+        return new NetTopologySuite.Geometries.Point(lon, lat) { SRID = 4326 };
+    }
 
     public async Task<MissionCheckIn> CheckInAsync(Guid missionId, double? latitude, double? longitude, CancellationToken ct)
     {
@@ -284,36 +314,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         if (previous?.Status == MissionCheckInStatus.CheckedIn)
             throw new BusinessRuleException("DUPLICATE_CHECK_IN");
 
-        NetTopologySuite.Geometries.Point? checkInLocation = null;
-        if (latitude.HasValue && longitude.HasValue)
-        {
-            if (latitude.Value is < -90 or > 90 || longitude.Value is < -180 or > 180)
-                throw new BusinessRuleException("INVALID_COORDINATES", "Latitude must be in [-90, 90] and Longitude in [-180, 180].");
-
-            var firstTargetTowerId = mission.MissionTargets.Select(t => t.TowerId).FirstOrDefault(id => id != Guid.Empty);
-            if (firstTargetTowerId != Guid.Empty)
-            {
-                var towerGeom = await _db.Towers.AsNoTracking()
-                    .Where(t => t.Id == firstTargetTowerId && !t.IsDeleted)
-                    .Select(t => t.Geom)
-                    .FirstOrDefaultAsync(ct);
-
-                if (towerGeom != null)
-                {
-                    var geofenceRadiusMeters = await MissionResourceGuard.GetPositiveDoubleSettingAsync(
-                        _db, SettingKeys.MissionCheckInGeofenceRadiusMeters, MissionResourceGuard.DefaultCheckInGeofenceRadiusMeters, ct);
-                    var distanceMeters = CalculateGeodesicDistanceMeters(
-                        latitude.Value, longitude.Value, towerGeom.Coordinate.Y, towerGeom.Coordinate.X);
-                    if (distanceMeters > geofenceRadiusMeters)
-                    {
-                        throw new BusinessRuleException("CHECKIN_OUTSIDE_GEOFENCE",
-                            $"Vị trí hiện trường ({latitude.Value:F5}, {longitude.Value:F5}) cách cột mục tiêu {distanceMeters:F1}m, vượt quá bán kính cho phép {geofenceRadiusMeters:F0}m.");
-                    }
-                }
-            }
-
-            checkInLocation = new NetTopologySuite.Geometries.Point(longitude.Value, latitude.Value) { SRID = 4326 };
-        }
+        var checkInLocation = await VerifyCheckInPositionAsync(mission, latitude, longitude, ct);
 
         MissionCheckIn checkIn;
         if (previous != null)
@@ -322,7 +323,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             checkIn = previous;
             checkIn.Status = MissionCheckInStatus.CheckedIn;
             checkIn.CheckedInAt = DateTime.UtcNow;
-            if (checkInLocation != null) checkIn.CheckInLocation = checkInLocation;
+            checkIn.CheckInLocation = checkInLocation;
         }
         else
         {
@@ -420,11 +421,11 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task StartAsync(Guid missionId, CancellationToken ct)
     {
         var m = await AccessibleMission(missionId, ct, true);
-        EnsureAssignedInspectorOrManager(m);
 
-        // BR-05/BR-38: Ready or Confirmed, and only once every required member has accepted (BR-30).
-        if (m.Status is not (MissionStatus.Ready or MissionStatus.Confirmed) || m.StartedAt != null)
+        // FR-008: chỉ chạy một lần từ Ready (mọi Inspector đã check-in); Confirmed chưa đủ điều kiện bay.
+        if (m.Status != MissionStatus.Ready || m.StartedAt != null)
             throw new BusinessRuleException("INVALID_MISSION_STATE", $"Cannot start mission with status {m.Status}.");
+        EnsureCheckedInInspectorOrAdmin(m);
         if (!m.AllRequiredAccepted())
             throw new BusinessRuleException("REQUIRED_ACCEPTANCE_PENDING", "Every required member must accept before the start.");
 
@@ -451,25 +452,11 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         if (drone.FlightStatus is not (DroneStatus.Idle or DroneStatus.Online))
             throw new BusinessRuleException("DRONE_IN_USE", $"UAV {drone.UavCode} flight status is {drone.FlightStatus}, not Idle.");
 
-        // MF03: starting from Confirmed/Ready records the starter's check-in if not already checked in.
-        var now = DateTime.UtcNow;
-        var starterAssignment = m.ActiveAssignments().FirstOrDefault(a => a.UserId == _current.UserId && a.ResponseStatus == MissionAssignmentResponse.Accepted);
-        if (starterAssignment != null)
-        {
-            var checkIn = m.CheckIns.FirstOrDefault(c => !c.IsDeleted && c.UserId == _current.UserId);
-            if (checkIn == null)
-            {
-                checkIn = new MissionCheckIn { Id = Guid.NewGuid(), MissionId = m.Id, UserId = _current.UserId, CheckedInAt = now, Status = MissionCheckInStatus.CheckedIn };
-                _db.MissionCheckIns.Add(checkIn);
-                m.CheckIns.Add(checkIn);
-            }
-            else if (checkIn.Status != MissionCheckInStatus.CheckedIn)
-            {
-                checkIn.Status = MissionCheckInStatus.CheckedIn;
-                checkIn.CheckedInAt = now;
-            }
-        }
+        // FR-008: hồ sơ Pre-Mission gốc phải còn hiệu lực lúc bay.
+        await EnsureLinkedAssessmentValidAsync(m, ct);
 
+        // FR-008: start không tự tạo check-in (điểm danh chỉ qua CheckInAsync có GPS).
+        var now = DateTime.UtcNow;
         try
         {
             m.Start(now);
@@ -1478,15 +1465,17 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                         ? await MissionResourceGuard.GetPositiveIntSettingAsync(_db, SettingKeys.MaintenanceEmergencySlaDays, MissionResourceGuard.DefaultEmergencySlaDays, ct)
                         : await MissionResourceGuard.GetPositiveIntSettingAsync(_db, SettingKeys.MaintenanceStandardSlaDays, MissionResourceGuard.DefaultStandardSlaDays, ct);
 
+                    // FR-013: giao ngay cho Technician hợp lệ đầu tiên của nhiệm vụ; không có thì để Open cho Manager giao.
+                    var leadTechnicianId = LeadTechnicianId(mission);
                     var ticket = new MaintenanceTicket
                     {
                         Id = Guid.NewGuid(),
                         TicketCode = $"TKT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
                         AnomalyId = anomaly.Id,
                         ManagerId = mission.ManagerId,
-                        TechnicianId = null,
-                        AssignedAt = null,
-                        Status = TicketStatus.Open,
+                        TechnicianId = leadTechnicianId,
+                        AssignedAt = leadTechnicianId.HasValue ? now : null,
+                        Status = leadTechnicianId.HasValue ? TicketStatus.Assigned : TicketStatus.Open,
                         Priority = priority,
                         Description = $"[AI Review] {anomaly.Category?.CategoryName ?? "Khuyết tật đường dây"}: {request.ReviewNotes ?? anomaly.AnalystNotes}",
                         DueDate = now.AddDays(slaDays),
@@ -1504,6 +1493,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
         else
         {
+            // FR-011: từ chối phải có lý do để kết quả duyệt bất biến còn truy vết được.
+            if (string.IsNullOrWhiteSpace(request.ReviewNotes))
+                throw new BusinessRuleException("REJECT_REASON_REQUIRED", "Cần nhập lý do khi từ chối khuyết tật.");
             anomaly.Reject(_current.UserId, request.ReviewNotes, request.AnalystFeedbackJson);
 
             // Tự động Resolve các EmergencyAlert đang Open của bất thường bị từ chối (false positive)
@@ -2117,6 +2109,20 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         if (!isAssignedAnalyst || !await RegionScope.IsGrantedAsync(_db, _current, mission.RegionId, ct))
             throw new ForbiddenException("DEFECT_REVIEW_DENIED");
     }
+    /// <summary>
+    /// FR-013 (BRL-09): Technician hợp lệ đầu tiên của nhiệm vụ theo thứ tự phân công bất biến (AssignedAt, rồi Id):
+    /// assignment Active vai trò TECHNICIAN, chưa bị thay / hủy, tài khoản đang hoạt động.
+    /// </summary>
+    private static Guid? LeadTechnicianId(Mission mission) => mission.ActiveAssignments()
+        .Where(a => a.HasRole(MissionAssignment.TechnicianRole)
+                    && a.ResponseStatus != MissionAssignmentResponse.Replaced
+                    && a.ResponseStatus != MissionAssignmentResponse.Cancelled
+                    && a.User != null && IsActive(a.User.Status))
+        .OrderBy(a => a.AssignedAt)
+        .ThenBy(a => a.Id)
+        .Select(a => (Guid?)a.UserId)
+        .FirstOrDefault();
+
     private static bool IsActive(string status) => status.Equals("Active", StringComparison.OrdinalIgnoreCase) || status.Equals("Enabled", StringComparison.OrdinalIgnoreCase);
     /// <summary>BR-32: personnel, UAV, targets and priority are frozen once the mission has started (also while suspended after the start).</summary>
     private static void RequirePreExecution(Mission m) { if (m.Status is MissionStatus.InProgress or MissionStatus.Completed or MissionStatus.Cancelled || m.StartedAt != null) throw new BusinessRuleException("MISSION_IMMUTABLE_AFTER_START"); }
@@ -2193,6 +2199,34 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     {
         foreach (var userId in userIds.Where(id => id != Guid.Empty).Distinct())
             Notify(userId, m, type, role);
+    }
+
+    /// <summary>FR-008: người bấm bay là SystemAdmin hoặc Inspector được giao, đã Accept và đã check-in hợp lệ.</summary>
+    private void EnsureCheckedInInspectorOrAdmin(Mission m)
+    {
+        if (IsGlobal)
+            return;
+
+        var uid = _current.UserId;
+        var isAssignedInspector = RegionScope.HasRole(_current, UserRoles.Inspector) && m.ActiveAssignments().Any(a =>
+            a.UserId == uid && a.HasRole(MissionAssignment.InspectorRole) && a.ResponseStatus == MissionAssignmentResponse.Accepted);
+        var hasCheckedIn = m.CheckIns.Any(c => !c.IsDeleted && c.UserId == uid && c.Status == MissionCheckInStatus.CheckedIn);
+        if (!isAssignedInspector || !hasCheckedIn)
+            throw new ForbiddenException("START_REQUIRES_CHECKED_IN_INSPECTOR");
+    }
+
+    /// <summary>Nhiệm vụ tạo từ Pre-Mission chỉ được bay khi hồ sơ gốc chưa hết hạn (FR-008).</summary>
+    private async Task EnsureLinkedAssessmentValidAsync(Mission m, CancellationToken ct)
+    {
+        if (m.PreMissionAssessmentId is not Guid assessmentId)
+            return;
+
+        var validUntil = await _db.PreMissionAssessments.AsNoTracking()
+            .Where(a => a.Id == assessmentId)
+            .Select(a => a.ValidUntil)
+            .FirstOrDefaultAsync(ct);
+        if (validUntil.HasValue && validUntil.Value <= DateTime.UtcNow)
+            throw new BusinessRuleException("ASSESSMENT_EXPIRED", "Hồ sơ đánh giá tiền bay của nhiệm vụ đã hết hiệu lực.");
     }
 
     private void EnsureAssignedInspectorOrManager(Mission m)

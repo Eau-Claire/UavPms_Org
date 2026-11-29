@@ -90,6 +90,8 @@ public class MaintenanceAssignmentTests
             var ticket = await db.MaintenanceTickets.SingleAsync(t => t.Id == ticketId);
             ticket.TechnicianId = technicianId;
             ticket.Status = TicketStatus.InProgress;
+            // FR-014: gửi nghiệm thu cần đủ ảnh trước và sau khi sửa.
+            db.MaintenanceProofs.Add(new MaintenanceProof { TicketId = ticketId, UploadedBy = technicianId, ProofType = MaintenanceProof.ProofTypeBefore, FileUrl = "uav-media/before.jpg", TechnicianNotes = "" });
             db.MaintenanceProofs.Add(new MaintenanceProof { TicketId = ticketId, UploadedBy = technicianId, FileUrl = "uav-media/proof.jpg", TechnicianNotes = "" });
             await db.SaveChangesAsync();
         }

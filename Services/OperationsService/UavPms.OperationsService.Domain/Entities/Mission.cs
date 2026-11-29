@@ -84,8 +84,9 @@ public class Mission : BaseEntity
 
     public void Start(DateTime? startTime = null)
     {
-        if (Status is not (MissionStatus.Ready or MissionStatus.Confirmed or MissionStatus.Confirmed))
-            throw new InvalidOperationException($"Cannot start mission with status {Status}. Mission must be Ready, Assigned, or Preparing.");
+        // FR-008: chỉ bay từ Ready (mọi Inspector đã check-in).
+        if (Status != MissionStatus.Ready)
+            throw new InvalidOperationException($"Cannot start mission with status {Status}. Mission must be Ready.");
         if (!AllRequiredAccepted())
             throw new InvalidOperationException("Cannot start mission before every required member has accepted.");
 

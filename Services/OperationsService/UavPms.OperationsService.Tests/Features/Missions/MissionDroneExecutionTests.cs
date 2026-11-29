@@ -102,6 +102,8 @@ public class MissionDroneExecutionTests
             RegionId = _regionId,
             ManagerId = _managerId,
             Assignments = { new MissionAssignment { UserId = _userId, AssignmentRole = "INSPECTOR", ResponseStatus = MissionAssignmentResponse.Accepted } },
+            // FR-008: Inspector bấm bay phải đã check-in (nhiệm vụ Ready).
+            CheckIns = { new MissionCheckIn { UserId = _userId, Status = MissionCheckInStatus.CheckedIn, CheckedInAt = DateTime.UtcNow } },
             UavId = _droneId,
             Status = MissionStatus.Ready
         };

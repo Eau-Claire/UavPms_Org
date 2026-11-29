@@ -676,6 +676,16 @@ public class BottomUpModularIntegrationTests
                 FileUrl = $"uav-media/proof-{tag}.jpg",
                 TechnicianNotes = "Replaced damaged insulator"
             });
+            // FR-014: gửi nghiệm thu cần đủ ảnh trước và sau khi sửa.
+            db.MaintenanceProofs.Add(new MaintenanceProof
+            {
+                Id = Guid.NewGuid(),
+                TicketId = ticketId,
+                UploadedBy = technicianId,
+                ProofType = MaintenanceProof.ProofTypeBefore,
+                FileUrl = $"uav-media/before-{tag}.jpg",
+                TechnicianNotes = "Damaged insulator before repair"
+            });
             await db.SaveChangesAsync();
 
             (await ticketService.UpdateTicketStatusAsync(ticketId, "PendingVerification")).Status.Should().Be("PendingVerification");

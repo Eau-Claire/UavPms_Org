@@ -272,7 +272,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         return tech;
     }
 
-    public async Task<MaintenanceTicketDto> UpdateTicketStatusAsync(Guid ticketId, string newStatus, CancellationToken ct = default)
+    public async Task<MaintenanceTicketDto> UpdateTicketStatusAsync(Guid ticketId, string newStatus, string? reason = null, CancellationToken ct = default)
     {
         var ticket = await _db.MaintenanceTickets
             .Include(t => t.MaintenanceProofs)
@@ -302,6 +302,11 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 {
                     throw new ForbiddenException("TICKET_REJECT_REQUIRES_MANAGER: Only a Manager or SystemAdmin can reject repair proofs for rework.");
                 }
+                // FR-014: trả về làm lại phải có lý do để Technician biết cần sửa gì.
+                if (string.IsNullOrWhiteSpace(reason))
+                {
+                    throw new BusinessRuleException("REWORK_REASON_REQUIRED", "A reason is required to return the ticket for rework.");
+                }
                 ticket.Status = TicketStatus.InProgress;
                 if (ticket.TechnicianId.HasValue)
                 {
@@ -309,7 +314,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                     {
                         UserId = ticket.TechnicianId.Value,
                         Title = "Yêu cầu sửa chữa lại",
-                        Body = $"Minh chứng cho phiếu bảo trì {ticket.TicketCode} bị từ chối. Vui lòng thực hiện và tải lại minh chứng.",
+                        Body = $"Minh chứng cho phiếu bảo trì {ticket.TicketCode} bị từ chối: {reason.Trim()}. Vui lòng thực hiện và tải lại minh chứng.",
                         Type = "MAINTENANCE_REWORK_REQUIRED",
                         ReferenceType = "MaintenanceTicket",
                         ReferenceId = ticket.Id,
@@ -336,10 +341,15 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             {
                 throw new BusinessRuleException($"Cannot transition ticket directly from {ticket.Status} to PendingVerification");
             }
-            var hasProof = await _db.MaintenanceProofs.AnyAsync(p => p.TicketId == ticketId && !p.IsDeleted, ct);
-            if (!hasProof)
+            // FR-014: gửi nghiệm thu cần đủ ảnh trước và sau khi sửa.
+            var proofTypes = await _db.MaintenanceProofs
+                .Where(p => p.TicketId == ticketId && !p.IsDeleted)
+                .Select(p => p.ProofType)
+                .Distinct()
+                .ToListAsync(ct);
+            if (!proofTypes.Contains(MaintenanceProof.ProofTypeBefore) || !proofTypes.Contains(MaintenanceProof.ProofTypeAfter))
             {
-                throw new BusinessRuleException("Cannot submit ticket for verification without repair proof photo");
+                throw new BusinessRuleException("REPAIR_PROOF_BEFORE_AFTER_REQUIRED", "Both before-repair and after-repair photos are required before verification.");
             }
             ticket.Status = TicketStatus.PendingVerification;
         }
@@ -402,7 +412,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         return MapToDto(ticket);
     }
 
-    public async Task<MaintenanceProofDto> UploadProofAsync(Guid ticketId, IFormFile file, string? technicianNotes, CancellationToken ct = default)
+    public async Task<MaintenanceProofDto> UploadProofAsync(Guid ticketId, IFormFile file, string? technicianNotes, string? proofType = null, CancellationToken ct = default)
     {
         var ticket = await _db.MaintenanceTickets.FirstOrDefaultAsync(t => t.Id == ticketId && !t.IsDeleted, ct);
         if (ticket == null)
@@ -452,7 +462,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             Id = Guid.NewGuid(),
             TicketId = ticket.Id,
             UploadedBy = _currentUser.UserId != Guid.Empty ? _currentUser.UserId : ticket.TechnicianId ?? ticket.ManagerId,
-            ProofType = "After",
+            ProofType = NormalizeProofType(proofType),
             FileUrl = fileUrl,
             TechnicianNotes = technicianNotes ?? "",
             UploadedAt = DateTime.UtcNow,
@@ -469,7 +479,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             TicketId = proof.TicketId,
             UploadedBy = proof.UploadedBy,
             FileUrl = proof.FileUrl,
-            AfterRepairImageUrl = proof.ProofType == "After" ? proof.FileUrl : string.Empty,
+            AfterRepairImageUrl = proof.ProofType == MaintenanceProof.ProofTypeAfter ? proof.FileUrl : string.Empty,
             TechnicianNotes = proof.TechnicianNotes,
             UploadedAt = proof.UploadedAt
         };
@@ -836,7 +846,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 UploadedBy = p.UploadedBy,
                 ProofType = p.ProofType,
                 FileUrl = p.FileUrl,
-                AfterRepairImageUrl = p.ProofType == "After" ? p.FileUrl : string.Empty,
+                AfterRepairImageUrl = p.ProofType == MaintenanceProof.ProofTypeAfter ? p.FileUrl : string.Empty,
                 TechnicianNotes = p.TechnicianNotes,
                 UploadedAt = p.UploadedAt
             }).ToList() ?? new(),
@@ -853,5 +863,17 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 LoggedAt = m.LoggedAt
             }).ToList() ?? new()
         };
+    }
+
+    /// <summary>Loại minh chứng hợp lệ: Before / After (không gửi thì After để tương thích client cũ).</summary>
+    private static string NormalizeProofType(string? proofType)
+    {
+        if (string.IsNullOrWhiteSpace(proofType))
+            return MaintenanceProof.ProofTypeAfter;
+        if (string.Equals(proofType.Trim(), MaintenanceProof.ProofTypeBefore, StringComparison.OrdinalIgnoreCase))
+            return MaintenanceProof.ProofTypeBefore;
+        if (string.Equals(proofType.Trim(), MaintenanceProof.ProofTypeAfter, StringComparison.OrdinalIgnoreCase))
+            return MaintenanceProof.ProofTypeAfter;
+        throw new BusinessRuleException("INVALID_PROOF_TYPE", "proofType must be Before or After.");
     }
 }

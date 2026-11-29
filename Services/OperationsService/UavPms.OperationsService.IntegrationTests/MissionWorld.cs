@@ -202,6 +202,28 @@ internal sealed class MissionWorld
         _ => UserRoles.Inspector
     };
 
+    /// <summary>Inspector check-in bằng GPS đúng tọa độ cột mục tiêu đầu tiên của nhiệm vụ (FR-007).</summary>
+    public async Task CheckInAtFirstTargetAsync(Guid inspectorId, Guid missionId)
+    {
+        var position = await Read(db => db.MissionTargets.AsNoTracking()
+            .Where(t => t.MissionId == missionId)
+            .OrderBy(t => t.Sequence)
+            .Select(t => t.Tower!.Geom)
+            .FirstAsync());
+        await AsInspector(inspectorId, s => s.CheckInAsync(missionId, position.Coordinate.Y, position.Coordinate.X, default));
+    }
+
+    /// <summary>FR-007/008: mọi thành viên Accept và mọi Inspector check-in GPS tại cột đầu tiên, nhiệm vụ sang Ready để bay.</summary>
+    public async Task ReadyAsync(Mission mission)
+    {
+        await AcceptAllAsync(mission);
+        var inspectors = mission.Assignments
+            .Where(a => a.Status == MissionAssignmentStatus.Active && a.HasRole(MissionAssignment.InspectorRole))
+            .Select(a => a.UserId);
+        foreach (var inspectorId in inspectors)
+            await CheckInAtFirstTargetAsync(inspectorId, mission.Id);
+    }
+
     public static ICurrentUserServices Current(Guid userId, string role)
     {
         var current = new Mock<ICurrentUserServices>();

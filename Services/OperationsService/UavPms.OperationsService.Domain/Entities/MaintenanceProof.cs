@@ -8,7 +8,10 @@ public class MaintenanceProof : BaseEntity
 {
     public Guid TicketId { get; set; }
     public Guid UploadedBy { get; set; }
-    public string ProofType { get; set; } = "After";
+    public const string ProofTypeBefore = "Before";
+    public const string ProofTypeAfter = "After";
+
+    public string ProofType { get; set; } = ProofTypeAfter;
     public string FileUrl { get; set; } = string.Empty;
     public string TechnicianNotes { get; set; } = string.Empty;
     public DateTime UploadedAt { get; set; } = DateTime.UtcNow;

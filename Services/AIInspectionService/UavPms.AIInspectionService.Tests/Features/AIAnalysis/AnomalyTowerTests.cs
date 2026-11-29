@@ -116,7 +116,9 @@ public class AnomalyTowerTests
     }
 
     [Theory]
-    [InlineData("Resolved", false, "ANOMALY_RESOLVED")]
+    // FR-011: sau khi duyệt (kể cả Resolved) cột bị khóa.
+    [InlineData("Resolved", false, "ANOMALY_REVIEW_FINALIZED")]
+    [InlineData("Confirmed", false, "ANOMALY_REVIEW_FINALIZED")]
     [InlineData("Pending", true, "ANOMALY_SUPERSEDED")]
     public async Task Assign_RejectsResolvedOrSupersededAnomaly(string status, bool superseded, string expectedCode)
     {

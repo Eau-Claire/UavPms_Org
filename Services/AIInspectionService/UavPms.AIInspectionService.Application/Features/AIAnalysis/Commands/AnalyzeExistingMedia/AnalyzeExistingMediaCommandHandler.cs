@@ -98,7 +98,19 @@ public class AnalyzeExistingMediaCommandHandler
             throw new BusinessRuleException("The specified inspection media does not belong to the selected mission.");
         }
 
-        // 4. Tạo bản ghi AIAnalysisRun (Cloud). Media không gắn tower vẫn được phân tích (TowerId = null).
+        // 4. FR-011: chỉ chạy lại khi lượt gần nhất thất bại; không chồng lên lượt đang chạy, không chạy lại lượt đã xong.
+        var previousRuns = await _runRepository.FindAsync(r => r.MediaId == media.Id);
+        if (previousRuns.Any(r => r.Status is AIAnalysisStatus.Queued or AIAnalysisStatus.Processing))
+        {
+            throw new BusinessRuleException("AI_RUN_ACTIVE", "An AI analysis for this media is still running.");
+        }
+        var latestRun = previousRuns.OrderByDescending(r => r.CreatedAt).FirstOrDefault();
+        if (latestRun != null && latestRun.Status != AIAnalysisStatus.Failed)
+        {
+            throw new BusinessRuleException("AI_RETRY_ONLY_FAILED", "Only a failed AI analysis can be retried.");
+        }
+
+        // 5. Tạo bản ghi AIAnalysisRun (Cloud). Media không gắn tower vẫn được phân tích (TowerId = null).
         var run = new AIAnalysisRun
         {
             Id = Guid.NewGuid(),
