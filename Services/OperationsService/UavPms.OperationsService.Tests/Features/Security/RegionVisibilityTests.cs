@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using UavPms.OperationsService.Application.Common.Exceptions;
-using UavPms.OperationsService.Application.Features.Alerts.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -66,9 +65,6 @@ public class RegionVisibilityTests
         return db;
     }
 
-    private EmergencyAlertService Alerts(ApplicationDbContext db, ICurrentUserServices user) =>
-        new(db, NullLogger<EmergencyAlertService>.Instance, user);
-
     [Fact]
     public async Task Dashboard_CountsOnlyVisibleMissions_SystemAdminSeesAll()
     {
@@ -105,21 +101,6 @@ public class RegionVisibilityTests
 
         summary.TotalMissions.Should().Be(1);
         summary.TotalDefects.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Alerts_ListAndDetail_OnlyVisibleMissions()
-    {
-        var manager = User(_userId, UserRoles.Manager);
-        await using var db = await SeedAsync(manager);
-        var service = Alerts(db, manager);
-        var otherAlertId = await db.EmergencyAlerts.Where(a => a.Anomaly!.Media!.MissionId == _otherMission).Select(a => a.Id).SingleAsync();
-
-        (await service.GetActiveAlertsAsync()).Should().ContainSingle();
-        (await service.GetAlertHistoryAsync(null, 1, 10)).TotalCount.Should().Be(1);
-        (await service.GetAlertByIdAsync(otherAlertId)).Should().BeNull();
-        (await service.ReviewAlertAsync(otherAlertId, _userId, new ReviewEmergencyAlertRequest { Status = "Acknowledged" })).Should().BeFalse();
-        (await Alerts(db, User(Guid.NewGuid(), UserRoles.SystemAdmin)).GetActiveAlertsAsync()).Should().HaveCount(2);
     }
 
     [Fact]

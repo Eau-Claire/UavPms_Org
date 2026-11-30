@@ -15,10 +15,8 @@ using UavPms.OperationsService.Application.Common.Interfaces;
 using UavPms.OperationsService.Application.Features.Missions;
 using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Features.Maintenance;
-using UavPms.OperationsService.Application.Features.Alerts;
 using UavPms.OperationsService.Application.Features.FlightControllers;
 using UavPms.OperationsService.Application.Features.Drones;
-using UavPms.OperationsService.Application.Features.Schedules;
 using UavPms.OperationsService.Application.Features.Telemetry.DTOs;
 using UavPms.Shared.Contracts.Interfaces;
 
@@ -135,9 +133,6 @@ public static class DependencyInjection
 
         services.AddHostedService<PreMissionAssessmentExpiryJob>();
         services.AddHostedService<DeadlineReminderJob>();
-        services.AddScoped<InspectionScheduleService>();
-        services.AddScoped<IInspectionScheduleService>(sp => sp.GetRequiredService<InspectionScheduleService>());
-        services.AddHostedService<InspectionScheduleRunnerJob>();
 
         // Đăng ký HttpContextAccessor và CurrentUserServices
         services.AddHttpContextAccessor();
@@ -159,7 +154,6 @@ public static class DependencyInjection
         }
 
         services.AddScoped<ISystemSettingService, SystemSettingService>();
-        services.AddScoped<IEmergencyAlertService, EmergencyAlertService>();
 
         return services;
     }

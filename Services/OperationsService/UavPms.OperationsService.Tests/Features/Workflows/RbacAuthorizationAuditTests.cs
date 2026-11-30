@@ -101,13 +101,16 @@ public class RbacAuthorizationAuditTests
     }
 
     [Fact]
-    public void AlertsAndMaintenanceControllers_ShouldEnforceMf04Roles()
+    public void LegacyAlertAndScheduleApis_AreRemoved_AndMaintenanceEnforcesMf04Roles()
     {
-        GetRoles(typeof(AlertsController), nameof(AlertsController.ReviewAlert))
-            .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Manager, UserRoles.Analyst });
+        // Cảnh báo khẩn legacy (spec §2, FR-013) và lịch kiểm tra định kỳ (SRS §1: ngoài phạm vi) đã gỡ khỏi API.
+        var apiAssembly = typeof(MissionController).Assembly;
+        apiAssembly.GetType("UavPms.OperationsService.API.Controllers.AlertsController").Should().BeNull();
+        apiAssembly.GetType("UavPms.OperationsService.API.Controllers.InspectionSchedulesController").Should().BeNull();
 
-        // POST /alerts/trigger đã gỡ (spec §2, FR-013): cảnh báo legacy không còn được tạo mới.
-        typeof(AlertsController).GetMethod("TriggerAlert").Should().BeNull();
+        // SRS UC-MF03-04: tiến độ từng cột chỉ Inspector được giao và SystemAdmin.
+        GetRoles(typeof(MissionController), nameof(MissionController.RecordTargetProgress))
+            .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Inspector });
 
         GetRoles(typeof(MaintenanceTicketController), nameof(MaintenanceTicketController.UpdateStatus))
             .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Manager, UserRoles.Technician });

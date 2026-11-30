@@ -56,7 +56,6 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | `GET /system-settings` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
 | `POST /system-settings/reload` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
 | `GET /system-settings/{key}` | SystemAdmin, Manager | SystemAdmin | Bỏ Manager |
-| `GET /alerts`, `/alerts/active`, `/alerts/{id:guid}`, `PUT /alerts/{id:guid}/review`, `POST /alerts/{id:guid}/escalate` | (không đổi role) | (không đổi role) | Mới: chỉ cảnh báo của nhiệm vụ người gọi được xem |
 | `GET /monitor/*` | (không đổi role) | (không đổi role) | Mới: chỉ đếm nhiệm vụ / ảnh / defect / cảnh báo của nhiệm vụ được xem |
 | `GET /drones/available`, `GET /drones/{id:guid}/status` | (không đổi role) | (không đổi role) | Mới: Drone trong vùng hoặc của nhiệm vụ được giao (`403 DRONE_ACCESS_DENIED`) |
 | `GET /drones/{droneCode}/telemetry/latest` | (không đổi role) | (không đổi role) | Mới: cùng luật Drone; Manager không còn xem mọi vùng (`403 DRONE_TELEMETRY_ACCESS_DENIED`) |
@@ -66,14 +65,16 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | Endpoint | Lý do |
 |---|---|
 | `POST /alerts/trigger` | Spec §2 / FR-013: cảnh báo khẩn legacy không còn được tạo mới (bước 1 của gỡ 2 bước) |
-| `POST /alerts/{id}/escalate` | Như trên; lịch sử leo thang cũ vẫn đọc được ở chi tiết cảnh báo |
+| `POST /alerts/{id}/escalate` | Như trên; lịch sử leo thang cũ còn trong DB, API đọc đã gỡ ngày 30/11 |
 | `GET /missions/{id}/telemetry` | Spec §2 / BR-054: telemetry chỉ giữ trên RAM, không còn lịch sử để phát lại; tóm tắt chuyến bay nằm ở flight log |
+| `GET /alerts`, `/alerts/active`, `/alerts/{id}`, `PUT /alerts/{id}/review` (30/11) | Bước 2 gỡ cảnh báo khẩn legacy: FE đã bỏ màn hình; bảng `EmergencyAlerts` giữ nguyên (không DROP) |
+| `/inspection-schedules` (CRUD, activate, deactivate, toggle, trigger) và job chạy lịch (30/11) | SRS §1: lịch kiểm tra định kỳ nằm ngoài phạm vi; FE không dùng; bảng `InspectionSchedules` giữ nguyên |
 
 ## 3. Luật trong service (không thấy ở attribute)
 
 | Chức năng | Luật | Nơi kiểm tra |
 |---|---|---|
-| Xem nhiệm vụ, defect, ảnh, dashboard `monitor/*`, cảnh báo `alerts/*` | Luật nhiệm vụ ở mục 1; lọc trong SQL | `MissionScope` (Operations), `MissionAccessPolicy` + `AnomalyRepository` (AI) |
+| Xem nhiệm vụ, defect, ảnh, dashboard `monitor/*` | Luật nhiệm vụ ở mục 1; lọc trong SQL | `MissionScope` (Operations), `MissionAccessPolicy` + `AnomalyRepository` (AI) |
 | Duyệt defect, đổi cột, chạy lại AI | SystemAdmin; Analyst được giao vai trò ANALYST + có vùng nhiệm vụ | `MissionLifecycleService.RequireReviewMissionDefects`, `MissionAccessPolicy.CanReviewAsync` |
 | Upload ảnh/video | SystemAdmin; Inspector/Analyst được giao (role khớp) + có vùng. Standalone: SystemAdmin, Analyst, vào nhiệm vụ `STD-` riêng | `UploadInspectionImageCommandHandler`, `MissionAccessPolicy.CanUploadAsync` |
 | Standalone `STD-` | Chỉ người upload xem; không vào dashboard / báo cáo; duyệt không sinh cảnh báo hay phiếu bảo trì | `MissionCodes.IsStandalone` dùng ở MissionScope, ReportRepository, 2 handler duyệt |
@@ -84,6 +85,7 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | Check-in hiện trường | Chỉ Inspector được giao; mission Ready khi mọi Inspector đã Accept đều check-in | `MissionLifecycleService.CheckInAsync`, `Mission.RecalculateReadiness` |
 | Tiến độ từng cột (SRS UC-MF03-04, BR-048) | SystemAdmin; Inspector được giao đã Accept; chỉ khi mission InProgress. Skipped cần lý do 5–500 ký tự, ghi audit, báo Manager | `MissionLifecycleService.RecordTargetProgressAsync` |
 | Xác nhận ảnh không lỗi (SRS BR-066) | Như duyệt defect (Analyst được giao + vùng, SystemAdmin), cùng endpoint review với id media. Chỉ media đã chạy AI xong và không có defect; từ chối cần lý do; quyết định khóa; không sinh phiếu | `MissionLifecycleService.ReviewCleanMediaAsync` |
+| Tạo nhiệm vụ / gỡ người (SRS BR-039) | Phải có người bắt buộc cho đủ Inspector, Analyst, Technician (`MISSING_REQUIRED_ROLE`); vai trò khác 3 vai trò này bị từ chối (`INVALID_ASSIGNMENT_ROLE`); không gỡ được người bắt buộc cuối cùng của một vai trò | `PreMissionAssessmentService.CreateMissionFromAssessmentAsync`, `MissionLifecycleService.RemoveAssignmentAsync` |
 | Phiếu bảo trì | Admin tất cả; Manager phiếu trong vùng (phụ trách không được ngoại lệ); Technician phiếu được giao; minh chứng / vật tư chỉ Technician được giao | `MaintenanceTicketService` |
 | Báo cáo | Danh sách / chi tiết / thống kê: báo cáo thuộc vùng được gán (báo cáo không vùng chỉ Admin). Quản lý: có vùng của báo cáo. Nội dung không tính defect standalone, không kéo vùng con | `ReportRepository` |
 | Gán vùng cho người dùng | SystemAdmin tùy ý; Manager chỉ vùng của chính mình | `SetUserGeographicScopesCommandHandler` |
@@ -147,10 +149,6 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 
 | Method | Endpoint | Admin | Manager | Inspector | Analyst | Technician | Đổi |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| GET | `/alerts` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| GET | `/alerts/active` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| GET | `/alerts/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| PUT | `/alerts/{id:guid}/review` | ✓ | ✓ |  | ✓ |  |  |
 | GET | `/audit-logs` | ✓ |  |  |  |  | ● |
 | POST | `/drone-technical-inspections` | ✓ |  |  |  | ✓ |  |
 | GET | `/drone-technical-inspections/drone/{droneId:guid}/latest` | ✓ | ✓ | ✓ |  | ✓ |  |
@@ -173,15 +171,6 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | GET | `/drones/{id:guid}/technical-inspections` | ✓ | ✓ | ✓ |  | ✓ |  |
 | GET | `/flight-controllers/{uid}/drone` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | GET | `/infrastructure` | — | — | — | — | — |  |
-| GET | `/inspection-schedules` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| POST | `/inspection-schedules` | ✓ | ✓ |  |  |  |  |
-| DELETE | `/inspection-schedules/{id:guid}` | ✓ | ✓ |  |  |  |  |
-| GET | `/inspection-schedules/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| PUT | `/inspection-schedules/{id:guid}` | ✓ | ✓ |  |  |  |  |
-| POST | `/inspection-schedules/{id:guid}/activate` | ✓ | ✓ |  |  |  |  |
-| POST | `/inspection-schedules/{id:guid}/deactivate` | ✓ | ✓ |  |  |  |  |
-| PATCH | `/inspection-schedules/{id:guid}/toggle` | ✓ | ✓ |  |  |  |  |
-| POST | `/inspection-schedules/{id:guid}/trigger` | ✓ | ✓ |  |  |  |  |
 | GET | `/inspections/mission/{missionId:guid}` | ✓ | ✓ | ✓ | ✓ |  |  |
 | GET | `/inspections/report/{id:guid}` | ✓ | ✓ | ✓ | ✓ |  |  |
 | POST | `/inspections/upload` | ✓ |  | ✓ | ✓ |  | ● |

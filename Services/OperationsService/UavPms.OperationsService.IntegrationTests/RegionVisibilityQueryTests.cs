@@ -75,9 +75,6 @@ public class RegionVisibilityQueryTests
             var (recent, _) = await new MonitorRepository(db, manager).GetRecentDefectsAsync(1, 10, CancellationToken.None);
             recent.Select(r => r.MissionId).Should().Equal(ownMission);
 
-            var alerts = await new EmergencyAlertService(db, NullLogger<EmergencyAlertService>.Instance, manager)
-                .GetActiveAlertsAsync();
-            alerts.Should().ContainSingle();
 
             var drones = await new UavRepository(db).GetVisibleAsync();
             drones.Select(d => d.Id).Should().Contain(ownDrone).And.NotContain(otherDrone);

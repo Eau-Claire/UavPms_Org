@@ -840,6 +840,14 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             if (!request.Personnel.Any(p => p.IsRequired))
                 throw new BusinessRuleException("REQUIRED_MEMBER_REQUIRED", "At least one person must be required.");
 
+            // BR-039 / MSG-201: chỉ nhận 3 vai trò hiện trường và phải có người bắt buộc cho đủ cả 3.
+            var invalidRole = request.Personnel.FirstOrDefault(p => !MissionAssignment.IsFieldRole(p.Role));
+            if (invalidRole != null)
+                throw new BusinessRuleException("INVALID_ASSIGNMENT_ROLE", $"Vai trò '{invalidRole.Role}' không hợp lệ; chỉ nhận INSPECTOR, ANALYST, TECHNICIAN.");
+            var missingRole = MissionAssignment.FirstMissingRequiredRole(request.Personnel.Select(p => (p.Role, p.IsRequired)));
+            if (missingRole != null)
+                throw new BusinessRuleException("MISSING_REQUIRED_ROLE", $"Nhiệm vụ cần ít nhất một {missingRole} bắt buộc (đủ Inspector, Analyst và Technician).");
+
             // Gap #10: Validate candidates
             foreach (var p in request.Personnel)
             {

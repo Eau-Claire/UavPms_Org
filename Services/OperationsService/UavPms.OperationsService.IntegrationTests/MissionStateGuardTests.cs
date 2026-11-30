@@ -83,12 +83,16 @@ public class MissionStateGuardTests
         await inspectorPostpone.Should().ThrowAsync<ForbiddenException>();
 
         await w.AsInspector(inspector, s => s.ConfirmMissionAsync(mission.Id, "Ready", default));
+        // BR-039: Analyst ở đây không bắt buộc nên nhiệm vụ còn Analyst/Technician bắt buộc của fixture phải nhận nốt.
+        (await w.LoadMissionAsync(mission.Id)).Status.Should().Be(MissionStatus.PendingAcceptance);
+        await w.AcceptPendingAsync(mission.Id);
         (await w.LoadMissionAsync(mission.Id)).Status.Should().Be(MissionStatus.Confirmed);
 
         await w.AsManager(s => s.PostponeMissionAsync(mission.Id, "Line maintenance", default));
         (await w.LoadMissionAsync(mission.Id)).Status.Should().Be(MissionStatus.Postponed);
         var notified = await w.Read(db => db.Notifications.Where(n => n.ReferenceId == mission.Id && n.Type == "MISSION_POSTPONED").Select(n => n.UserId).ToListAsync());
-        notified.Should().BeEquivalentTo(new[] { inspector, analyst });
+        var members = (await w.LoadMissionAsync(mission.Id)).Assignments.Where(a => a.Status == MissionAssignmentStatus.Active).Select(a => a.UserId);
+        notified.Should().Contain(new[] { inspector, analyst }).And.BeEquivalentTo(members, "every member is notified once");
         await Expect("INVALID_MISSION_STATE", () => w.AsManager(s => s.PostponeMissionAsync(mission.Id, "Again", default)));
     }
 
@@ -104,7 +108,7 @@ public class MissionStateGuardTests
         await w.ReadyAsync(mission);
         await w.AsInspector(inspector, s => s.StartAsync(mission.Id, default));
         await w.AsManager(s => s.SuspendMissionAsync(mission.Id, "Wind", default));
-        var assignmentId = (await w.LoadMissionAsync(mission.Id)).Assignments.Single().Id;
+        var assignmentId = (await w.LoadMissionAsync(mission.Id)).Assignments.Single(a => a.UserId == inspector).Id;
 
         const string code = "MISSION_IMMUTABLE_AFTER_START";
         await Expect(code, () => w.AsManager(s => s.AssignAsync(mission.Id, new Mf01Assignment(spare, "INSPECTOR"), default)));
@@ -152,12 +156,13 @@ public class MissionStateGuardTests
         await w.AsManager(s => s.ResumeMissionAsync(mission.Id, null, default));
         (await w.LoadMissionAsync(mission.Id)).Status.Should().Be(MissionStatus.PendingAcceptance);
 
-        // Removing the pending required member completes the acceptance; the last required one cannot be removed.
+        // Removing the pending required member completes the acceptance (the fixture's Analyst still covers the role);
+        // the only required Inspector cannot be removed (BR-039).
         var pending = (await w.LoadMissionAsync(mission.Id)).Assignments.Single(a => a.UserId == analyst2 && a.Status == MissionAssignmentStatus.Active);
         await w.AsManager(s => s.RemoveAssignmentAsync(mission.Id, pending.Id, default));
         (await w.LoadMissionAsync(mission.Id)).Status.Should().Be(MissionStatus.Ready);
         var last = (await w.LoadMissionAsync(mission.Id)).Assignments.Single(a => a.UserId == inspector && a.Status == MissionAssignmentStatus.Active);
-        await Expect("REQUIRED_MEMBER_REQUIRED", () => w.AsManager(s => s.RemoveAssignmentAsync(mission.Id, last.Id, default)));
+        await Expect("MISSING_REQUIRED_ROLE", () => w.AsManager(s => s.RemoveAssignmentAsync(mission.Id, last.Id, default)));
         (await w.BookingsAsync(mission.Id)).Single(b => b.UserId == analyst2).Status.Should().Be(ResourceBookingStatus.Cancelled);
     }
 
@@ -184,7 +189,8 @@ public class MissionStateGuardTests
         await Expect("ASSIGNEE_ROLE_NOT_ELIGIBLE", () => w.AsManager(s => s.ReassignAsync(mission.Id, inspectorSeat.Id, manager2, null, null, default)));
         await Expect("ASSIGNEE_OUT_OF_SCOPE", () => w.AsManager(s => s.ReassignAsync(mission.Id, inspectorSeat.Id, outOfScope, null, null, default)));
         await Expect("RESOURCE_BOOKING_CONFLICT", () => w.AsManager(s => s.ReassignAsync(mission.Id, inspectorSeat.Id, busy, null, null, default)));
-        (await w.LoadMissionAsync(mission.Id)).Assignments.Count(a => a.Status == MissionAssignmentStatus.Active).Should().Be(2, "refused reassignments add nobody");
+        // Inspector + Analyst + Technician của fixture (BR-039).
+        (await w.LoadMissionAsync(mission.Id)).Assignments.Count(a => a.Status == MissionAssignmentStatus.Active).Should().Be(3, "refused reassignments add nobody");
 
         var seat = await w.AsManager(s => s.ReassignAsync(mission.Id, inspectorSeat.Id, replacement, null, "Sick", default));
         seat.UserId.Should().Be(replacement);
@@ -212,15 +218,17 @@ public class MissionStateGuardTests
     }
 
     [Fact]
-    public async Task SuspendAndResume_WithoutAnInspector_NotifyEachMemberOnce()
+    public async Task SuspendAndResume_NotifyEachMemberOnce()
     {
         if (!_pg.Available) return;
         var w = await MissionWorld.CreateAsync(_pg);
         var analyst = await w.AddUserAsync(UserRoles.Analyst);
         var drone = await w.AddDroneAsync();
-        var assessment = await w.AddAssessmentAsync(Hour(1), Hour(3), new[] { analyst }, new[] { drone });
-        var mission = await w.CreateMissionAsync(MissionWorld.Request(assessment, new[] { new MissionPersonnelAssignmentRequest(analyst, "ANALYST", true) }, new[] { drone }));
-        await w.As(analyst, UserRoles.Analyst, s => s.AcceptAssignmentAsync(mission.Id, default));
+        // BR-039: không còn tạo được nhiệm vụ thiếu Inspector, nên fixture bổ sung đủ 3 vai trò.
+        var people = await w.WithAllRolesAsync(new[] { new MissionPersonnelAssignmentRequest(analyst, "ANALYST", true) });
+        var assessment = await w.AddAssessmentAsync(Hour(1), Hour(3), people.Select(p => p.UserId), new[] { drone });
+        var mission = await w.CreateMissionAsync(MissionWorld.Request(assessment, people, new[] { drone }));
+        await w.AcceptAllAsync(mission);
 
         await w.AsManager(s => s.SuspendMissionAsync(mission.Id, "Check", default));
         await w.AsManager(s => s.ResumeMissionAsync(mission.Id, null, default));

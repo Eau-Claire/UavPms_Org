@@ -31,12 +31,13 @@ public class CreateMissionFromAssessmentTests
         if (!_pg.Available) return;
 
         var tag = Guid.NewGuid().ToString("N")[..8];
-        Guid managerId, inspectorId, analystId, droneId, assessmentId;
+        Guid managerId, inspectorId, analystId, technicianId, droneId, assessmentId;
         await using (var db = _pg.CreateContext())
         {
             managerId = await InsertUserAsync(db, $"m-{tag}@it.test");
             inspectorId = await InsertUserAsync(db, $"i-{tag}@it.test", UserRoles.Inspector);
             analystId = await InsertUserAsync(db, $"a-{tag}@it.test", UserRoles.Analyst);
+            technicianId = await InsertUserAsync(db, $"t-{tag}@it.test", UserRoles.Technician);
 
             var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = "Central", Type = "Province" };
             var towers = Enumerable.Range(1, 2)
@@ -64,7 +65,7 @@ public class CreateMissionFromAssessmentTests
             };
             assessmentId = assessment.Id;
             assessment.Towers = towers.Select((t, i) => new PreMissionAssessmentTower { AssessmentId = assessment.Id, TowerId = t.Id, Sequence = i + 1 }).ToList();
-            assessment.PersonnelCandidates = new[] { inspectorId, analystId }
+            assessment.PersonnelCandidates = new[] { inspectorId, analystId, technicianId }
                 .Select(userId => new PreMissionAssessmentPersonnel
                 {
                     AssessmentId = assessment.Id, UserId = userId, SnapshotAt = DateTime.UtcNow,
@@ -84,7 +85,7 @@ public class CreateMissionFromAssessmentTests
             // Write actions on an assessment need the manager's current region scope (BR-02).
             db.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
             // BR-18 is re-checked at creation: field role and a scope for the region.
-            db.UserGeographicScopes.AddRange(new UserGeographicScope { UserId = inspectorId, RegionId = region.Id }, new UserGeographicScope { UserId = analystId, RegionId = region.Id });
+            db.UserGeographicScopes.AddRange(new UserGeographicScope { UserId = inspectorId, RegionId = region.Id }, new UserGeographicScope { UserId = analystId, RegionId = region.Id }, new UserGeographicScope { UserId = technicianId, RegionId = region.Id });
             db.AddRange(towers);
             db.AddRange(drone, assessment);
             await db.SaveChangesAsync();
@@ -100,7 +101,7 @@ public class CreateMissionFromAssessmentTests
             assessmentId,
             "Kiểm tra Central",
             null,
-            new List<MissionPersonnelAssignmentRequest> { new(inspectorId, "INSPECTOR"), new(analystId, "ANALYST") },
+            new List<MissionPersonnelAssignmentRequest> { new(inspectorId, "INSPECTOR"), new(analystId, "ANALYST"), new(technicianId, "TECHNICIAN") },
             new List<Guid> { droneId },
             Guid.NewGuid().ToString(),
             MissionPriority.Normal,
@@ -124,7 +125,7 @@ public class CreateMissionFromAssessmentTests
             var saved = await db.Missions.Include(m => m.MissionTargets).Include(m => m.Assignments).SingleAsync(m => m.Id == mission.Id);
             saved.Status.Should().Be(MissionStatus.PendingAcceptance);
             saved.MissionTargets.Should().HaveCount(2);
-            saved.Assignments.Should().HaveCount(2);
+            saved.Assignments.Should().HaveCount(3);
             (await db.PreMissionAssessments.SingleAsync(a => a.Id == assessmentId)).Status.Should().Be(PreMissionAssessmentStatus.Completed);
         }
     }

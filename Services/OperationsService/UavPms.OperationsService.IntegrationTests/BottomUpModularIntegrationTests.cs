@@ -12,7 +12,6 @@ using Moq;
 using NetTopologySuite.Geometries;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Common.Options;
-using UavPms.OperationsService.Application.Features.Alerts.DTOs;
 using UavPms.OperationsService.Application.Features.Assessments.DTOs;
 using UavPms.OperationsService.Application.Features.FlightControllers.DTOs;
 using UavPms.OperationsService.Application.Features.Gis.Infrastructure;
@@ -275,7 +274,7 @@ public class BottomUpModularIntegrationTests
         var managerId = await scope.SeedUserAsync(tag, UserRoles.Manager, regionId);
         var inspectorId = await scope.SeedUserAsync(tag, UserRoles.Inspector, regionId);
         var analystId = await scope.SeedUserAsync(tag, UserRoles.Analyst, regionId);
-        await scope.SeedUserAsync(tag, UserRoles.Technician, regionId);
+        var technicianId = await scope.SeedUserAsync(tag, UserRoles.Technician, regionId);
 
         // 1. Create Ready Assessment
         var plannedStart = DateTime.UtcNow.AddHours(1);
@@ -303,7 +302,8 @@ public class BottomUpModularIntegrationTests
                     new List<MissionPersonnelAssignmentRequest>
                     {
                         new(inspectorId, "INSPECTOR", true),
-                        new(analystId, "ANALYST", true)
+                        new(analystId, "ANALYST", true),
+                        new(technicianId, "TECHNICIAN", true)
                     },
                     new List<Guid> { droneId }),
                 CancellationToken.None);
@@ -320,13 +320,18 @@ public class BottomUpModularIntegrationTests
             var activeBookings = await db.ResourceBookings
                 .Where(b => b.MissionId == missionId && b.Status == ResourceBookingStatus.Active)
                 .ToListAsync();
-            activeBookings.Should().HaveCount(3); // Inspector, Analyst, Drone
+            activeBookings.Should().HaveCount(4); // Inspector, Analyst, Technician, Drone (BR-039)
         }
 
-        // 3. Inspector accepts -> still PendingAcceptance because Analyst is also required
+        // 3. Inspector and Technician accept -> still PendingAcceptance because Analyst is also required
         await using (var db = scope.CreateContext(UserContext(inspectorId, UserRoles.Inspector)))
         {
             var lifecycle = new MissionLifecycleService(db, UserContext(inspectorId, UserRoles.Inspector));
+            await lifecycle.AcceptAssignmentAsync(missionId, CancellationToken.None);
+        }
+        await using (var db = scope.CreateContext(UserContext(technicianId, UserRoles.Technician)))
+        {
+            var lifecycle = new MissionLifecycleService(db, UserContext(technicianId, UserRoles.Technician));
             await lifecycle.AcceptAssignmentAsync(missionId, CancellationToken.None);
         }
 
@@ -521,7 +526,7 @@ public class BottomUpModularIntegrationTests
     }
 
     // =========================================================================================================
-    // LEVEL 4 (MF03 -> MF04): AI Detection Review + EmergencyAlertService + MaintenanceTicketService + SLA Settings
+    // LEVEL 4 (MF03 -> MF04): AI Detection Review + MaintenanceTicketService + SLA Settings (không sinh EmergencyAlert)
     // =========================================================================================================
     [Fact]
     public async Task Level4_Mf03ToMf04_ConfirmEmergencyAnomaly_ShouldCreateSlaTicketWithoutLegacyAlert_AndCloseResolvesAnomaly()
@@ -703,78 +708,6 @@ public class BottomUpModularIntegrationTests
         {
             var resolvedAnomaly = await db.DetectedAnomalies.SingleAsync(a => a.Id == anomalyId);
             resolvedAnomaly.ValidationStatus.Should().Be("Resolved");
-        }
-    }
-
-    // =========================================================================================================
-    // LEVEL 5 (MF01): InspectionScheduleService + SystemSettings + PreMissionAssessmentService
-    // =========================================================================================================
-    [Fact]
-    public async Task Level5_Mf01_InspectionScheduleAndSystemSettings_ShouldTriggerAssessmentWithRegionTowersAndConfiguredWindow()
-    {
-        await using var scope = new TestDatabaseScope(_pg);
-        var tag = Mf01Seed.Tag();
-
-        Guid regionId, tower1Id, tower2Id;
-        await using (var db = scope.CreateContext())
-        {
-            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
-            var t1 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = $"T-{tag}-1", Geom = new Point(105.85, 21.03) { SRID = 4326 } };
-            var t2 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = $"T-{tag}-2", Geom = new Point(105.86, 21.04) { SRID = 4326 } };
-            regionId = region.Id;
-            tower1Id = t1.Id;
-            tower2Id = t2.Id;
-            db.AddRange(region, t1, t2);
-            await db.SaveChangesAsync();
-        }
-
-        var managerId = await scope.SeedUserAsync(tag, UserRoles.Manager, regionId);
-
-        // 1. Configure SystemSettings: Schedule:DefaultPlannedDurationHours = 6, Assessment:ValidityHours = 120
-        await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
-        {
-            var settingService = new SystemSettingService(db, NullLogger<SystemSettingService>.Instance);
-            await settingService.UpdateAsync(SettingKeys.ScheduleDefaultPlannedDurationHours, "6");
-            await settingService.UpdateAsync(SettingKeys.AssessmentValidityHours, "120");
-        }
-
-        // 2. Manager creates an InspectionSchedule and triggers it -> Auto-creates PreMissionAssessment for all region towers
-        Guid scheduleId, assessmentId;
-        await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
-        {
-            var userCtx = UserContext(managerId, UserRoles.Manager);
-            var scheduleService = new InspectionScheduleService(db, userCtx, new GeographicAccessFilter(db, userCtx));
-
-            var schedule = await scheduleService.CreateAsync(
-                regionId,
-                $"Weekly Schedule {tag}",
-                "FREQ=WEEKLY;BYDAY=MO,FR",
-                new TimeOnly(7, 30),
-                isActive: true,
-                CancellationToken.None);
-
-            scheduleId = schedule.Id;
-            var triggerResult = await scheduleService.TriggerAsync(scheduleId, CancellationToken.None);
-            triggerResult.TowerCount.Should().Be(2);
-            assessmentId = triggerResult.AssessmentId;
-        }
-
-        // 3. Verify created PreMissionAssessment honors SystemSettings and includes all region towers
-        await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
-        {
-            var assessmentService = new PreMissionAssessmentService(db, UserContext(managerId, UserRoles.Manager));
-            var assessment = await assessmentService.GetAsync(assessmentId, CancellationToken.None);
-
-            assessment.Should().NotBeNull();
-            assessment!.RegionId.Should().Be(regionId);
-            (assessment.PlannedEnd - assessment.PlannedStart).TotalHours.Should().BeApproximately(6.0, 0.01);
-            assessment.ValidUntil.Should().BeCloseTo(DateTime.UtcNow.AddHours(120), TimeSpan.FromMinutes(2));
-            assessment.Towers.Select(t => t.TowerId).Should().BeEquivalentTo(new[] { tower1Id, tower2Id });
-
-            // Restore defaults for other tests in the shared container
-            var settingService = new SystemSettingService(db, NullLogger<SystemSettingService>.Instance);
-            await settingService.UpdateAsync(SettingKeys.ScheduleDefaultPlannedDurationHours, "4");
-            await settingService.UpdateAsync(SettingKeys.AssessmentValidityHours, "168");
         }
     }
 

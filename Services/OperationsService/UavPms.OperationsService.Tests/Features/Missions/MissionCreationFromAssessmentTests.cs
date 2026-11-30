@@ -79,7 +79,7 @@ public class MissionCreationFromAssessmentTests
             assessment.Id,
             "Inspection Mission 101",
             "High priority inspection",
-            new List<MissionPersonnelAssignmentRequest> { new(inspectorId, "INSPECTOR", true) },
+            FieldUsers.WithSupportRoles(db, assessment, new MissionPersonnelAssignmentRequest(inspectorId, "INSPECTOR", true)),
             new List<Guid> { drone.Id },
             "IDEMP-KEY-101"
         );
@@ -90,8 +90,9 @@ public class MissionCreationFromAssessmentTests
         mission.Status.Should().Be(MissionStatus.PendingAcceptance);
         mission.PreMissionAssessmentId.Should().Be(assessment.Id);
         mission.UavId.Should().Be(drone.Id);
-        mission.Assignments.Should().HaveCount(1);
-        mission.Assignments.Single().ResponseStatus.Should().Be(MissionAssignmentResponse.Pending);
+        // BR-039: Inspector + Analyst + Technician bắt buộc.
+        mission.Assignments.Should().HaveCount(3);
+        mission.Assignments.Should().OnlyContain(a => a.ResponseStatus == MissionAssignmentResponse.Pending);
         mission.MissionTargets.Should().HaveCount(1);
 
         // Verify Assessment is completed
@@ -100,7 +101,7 @@ public class MissionCreationFromAssessmentTests
 
         // Verify ResourceBookings were created
         var bookings = await db.ResourceBookings.Where(b => b.MissionId == mission.Id).ToListAsync();
-        bookings.Should().HaveCount(2); // 1 for user, 1 for drone
+        bookings.Should().HaveCount(4); // 3 người (đủ 3 vai trò) + 1 drone
         bookings.Should().Contain(b => b.UserId == inspectorId && b.Status == ResourceBookingStatus.Active);
         bookings.Should().Contain(b => b.DroneId == drone.Id && b.Status == ResourceBookingStatus.Active);
 
@@ -153,7 +154,7 @@ public class MissionCreationFromAssessmentTests
             assessment.Id,
             "Mission Idempotency Test",
             null,
-            new List<MissionPersonnelAssignmentRequest> { new(inspectorId, "INSPECTOR", true) },
+            FieldUsers.WithSupportRoles(db, assessment, new MissionPersonnelAssignmentRequest(inspectorId, "INSPECTOR", true)),
             new List<Guid> { drone.Id },
             "IDEMP-KEY-999"
         );
@@ -204,7 +205,7 @@ public class MissionCreationFromAssessmentTests
             assessment.Id,
             "Test Invalid Inspector",
             null,
-            new List<MissionPersonnelAssignmentRequest> { new(unlistedInspectorId, "INSPECTOR", true) },
+            FieldUsers.WithSupportRoles(db, assessment, new MissionPersonnelAssignmentRequest(unlistedInspectorId, "INSPECTOR", true)),
             new List<Guid> { drone.Id }
         );
 
@@ -245,7 +246,7 @@ public class MissionCreationFromAssessmentTests
             assessment.Id,
             "Test Already Consumed",
             null,
-            new List<MissionPersonnelAssignmentRequest> { new(inspectorId, "INSPECTOR", true) },
+            FieldUsers.WithSupportRoles(db, assessment, new MissionPersonnelAssignmentRequest(inspectorId, "INSPECTOR", true)),
             new List<Guid> { drone.Id }
         );
 

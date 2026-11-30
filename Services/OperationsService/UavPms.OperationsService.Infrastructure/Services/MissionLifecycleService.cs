@@ -187,6 +187,13 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         if (assignment.IsRequired && !mission.ActiveAssignments().Any(a => a.Id != assignment.Id && a.IsRequired))
             throw new BusinessRuleException("REQUIRED_MEMBER_REQUIRED", "The last required member cannot be removed; reassign it instead.");
 
+        // BR-039: gỡ người không được làm nhiệm vụ mất hẳn một vai trò; muốn đổi người thì dùng thay người (reassign).
+        // Chỉ xét vai trò của người bị gỡ, để nhiệm vụ cũ vốn thiếu vai trò khác vẫn gỡ được người.
+        var roleStillCovered = mission.ActiveAssignments()
+            .Any(a => a.Id != assignment.Id && a.IsRequired && a.HasRole(assignment.AssignmentRole));
+        if (assignment.IsRequired && MissionAssignment.IsFieldRole(assignment.AssignmentRole) && !roleStillCovered)
+            throw new BusinessRuleException("MISSING_REQUIRED_ROLE", $"Không thể gỡ người {assignment.AssignmentRole} bắt buộc cuối cùng; hãy thay người khác.");
+
         assignment.Status = MissionAssignmentStatus.Revoked;
         assignment.ResponseStatus = MissionAssignmentResponse.Cancelled;
         assignment.EndedAt = DateTime.UtcNow;

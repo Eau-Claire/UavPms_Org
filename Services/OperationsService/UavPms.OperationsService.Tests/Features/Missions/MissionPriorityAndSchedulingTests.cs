@@ -83,7 +83,7 @@ public class MissionPriorityAndSchedulingTests
             assessment.Id,
             "Urgent Tower Check",
             "Emergency mission",
-            new List<MissionPersonnelAssignmentRequest> { new(inspectorId, "INSPECTOR", true) },
+            FieldUsers.WithSupportRoles(db, assessment, new MissionPersonnelAssignmentRequest(inspectorId, "INSPECTOR", true)),
             new List<Guid> { drone.Id },
             Priority: MissionPriority.Emergency,
             EmergencyReason: ""
@@ -134,7 +134,7 @@ public class MissionPriorityAndSchedulingTests
             assessment.Id,
             "Urgent Conductor Check",
             "Emergency mission description",
-            new List<MissionPersonnelAssignmentRequest> { new(inspectorId, "INSPECTOR", true) },
+            FieldUsers.WithSupportRoles(db, assessment, new MissionPersonnelAssignmentRequest(inspectorId, "INSPECTOR", true)),
             new List<Guid> { drone.Id },
             Priority: MissionPriority.Emergency,
             Objective: InspectionObjective.IncidentFollowUp,
@@ -221,7 +221,7 @@ public class MissionPriorityAndSchedulingTests
             assessment.Id,
             "Emergency Overlapping Check",
             "Urgent request",
-            new List<MissionPersonnelAssignmentRequest> { new(inspectorId, "INSPECTOR", true) },
+            FieldUsers.WithSupportRoles(db, assessment, new MissionPersonnelAssignmentRequest(inspectorId, "INSPECTOR", true)),
             new List<Guid> { drone.Id },
             Priority: MissionPriority.Emergency,
             EmergencyReason: "Flashover occurred on line segment."

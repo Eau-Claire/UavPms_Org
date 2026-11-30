@@ -38,6 +38,21 @@ public class MissionAssignment : BaseEntity
     public virtual User? AssignedBy { get; set; }
 
     public bool HasRole(string role) => string.Equals(AssignmentRole, role, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>BR-039: ba vai trò hiện trường của một nhiệm vụ.</summary>
+    public static readonly IReadOnlyList<string> FieldRoles = new[] { InspectorRole, AnalystRole, TechnicianRole };
+
+    public static bool IsFieldRole(string? role) => FieldRoles.Contains(role?.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// BR-039: mỗi vai trò cần ít nhất một người bắt buộc (người không bắt buộc không cần Accept nên không tính).
+    /// Trả vai trò đầu tiên còn thiếu, hoặc null khi đã đủ.
+    /// </summary>
+    public static string? FirstMissingRequiredRole(IEnumerable<(string Role, bool IsRequired)> members)
+    {
+        var requiredRoles = members.Where(m => m.IsRequired).Select(m => m.Role?.Trim()).ToList();
+        return FieldRoles.FirstOrDefault(role => !requiredRoles.Contains(role, StringComparer.OrdinalIgnoreCase));
+    }
 }
 
 public sealed class ResourceBooking : BaseEntity

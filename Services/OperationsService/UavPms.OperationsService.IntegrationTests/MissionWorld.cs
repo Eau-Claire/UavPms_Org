@@ -134,8 +134,22 @@ internal sealed class MissionWorld
     {
         var people = new List<MissionPersonnelAssignmentRequest> { new(inspectorId, "INSPECTOR", true) };
         people.AddRange(extra);
+        people = await WithAllRolesAsync(people);
         var assessmentId = await AddAssessmentAsync(start, end, people.Select(p => p.UserId), new[] { droneId });
         return await CreateMissionAsync(Request(assessmentId, people, new[] { droneId }));
+    }
+
+    /// <summary>
+    /// BR-039: nhiệm vụ cần người bắt buộc cho đủ Inspector, Analyst, Technician. Vai trò nào còn thiếu thì thêm một
+    /// người hợp lệ (đúng role tài khoản, có vùng) để test tập trung vào luồng đang kiểm.
+    /// </summary>
+    public async Task<List<MissionPersonnelAssignmentRequest>> WithAllRolesAsync(IEnumerable<MissionPersonnelAssignmentRequest> people)
+    {
+        var roster = people.ToList();
+        string? missing;
+        while ((missing = MissionAssignment.FirstMissingRequiredRole(roster.Select(p => (p.Role, p.IsRequired)))) != null)
+            roster.Add(new MissionPersonnelAssignmentRequest(await AddUserAsync(AccountRoleFor(missing)), missing, true));
+        return roster;
     }
 
     public async Task<T> As<T>(Guid userId, string role, Func<MissionLifecycleService, Task<T>> action)
@@ -193,6 +207,16 @@ internal sealed class MissionWorld
     {
         foreach (var a in mission.Assignments.Where(a => a.Status == MissionAssignmentStatus.Active && a.IsRequired))
             await As(a.UserId, AccountRoleFor(a.AssignmentRole), s => s.AcceptAssignmentAsync(mission.Id, default));
+    }
+
+    /// <summary>Thành viên bắt buộc nào còn Pending thì Accept (dùng sau khi test đã tự cho một người nhận).</summary>
+    public async Task AcceptPendingAsync(Guid missionId)
+    {
+        var mission = await LoadMissionAsync(missionId);
+        var pending = mission.Assignments.Where(a =>
+            a.Status == MissionAssignmentStatus.Active && a.IsRequired && a.ResponseStatus == MissionAssignmentResponse.Pending);
+        foreach (var a in pending)
+            await As(a.UserId, AccountRoleFor(a.AssignmentRole), s => s.AcceptAssignmentAsync(missionId, default));
     }
 
     private static string AccountRoleFor(string assignmentRole) => assignmentRole.ToUpperInvariant() switch

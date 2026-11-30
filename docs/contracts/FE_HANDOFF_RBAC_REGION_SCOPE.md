@@ -120,6 +120,15 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
 - Hoàn thành nhiệm vụ **chưa** bị chặn khi còn cột `Pending` (`TARGETS_INCOMPLETE` chưa bật), để không phá luồng hiện tại khi FE chưa có nút.
 - Gợi ý UI cho SCR-16 cột 3: hai nút "Đánh dấu đã kiểm tra" / "Bỏ qua cột", và hộp nhập lý do khi bỏ qua.
 
+## 3f. Tạo nhiệm vụ đủ 3 vai trò; gỡ API cũ (30/11)
+
+- **Tạo nhiệm vụ** (`POST /pre-mission-assessments/{id}/create-mission`, SRS BR-039): `personnel` phải có ít nhất một người `isRequired: true` cho mỗi vai trò `INSPECTOR`, `ANALYST`, `TECHNICIAN`.
+  - Thiếu vai trò: `MISSING_REQUIRED_ROLE`. Vai trò khác 3 vai trò này: `INVALID_ASSIGNMENT_ROLE`.
+  - Form `/missions/new` của FE đã bắt mỗi vai trò ≥ 1 người, nên không phải sửa.
+- **Gỡ người** (`DELETE /missions/{id}/assignments/{assignmentId}`): không gỡ được người bắt buộc cuối cùng của một vai trò (`MISSING_REQUIRED_ROLE`). Muốn đổi người thì dùng thay người (reassign).
+- **Đã gỡ khỏi API và Gateway:** `/alerts*` (cảnh báo khẩn legacy) và `/inspection-schedules*` (lịch kiểm tra định kỳ). FE hiện không gọi các API này.
+  - `GET /monitor/alerts` (thông báo của chính người dùng) **giữ nguyên**.
+
 ## 4. Mã lỗi cần thêm vào `business-error-messages.ts`
 
 ```ts
@@ -151,6 +160,8 @@ MEDIA_HAS_DETECTIONS: 'Ảnh có khuyết tật, hãy thẩm định từng khuy
 SKIP_REASON_REQUIRED: 'Bỏ qua cột cần lý do từ 5 đến 500 ký tự.',
 INVALID_TARGET_STATUS: 'Trạng thái cột không hợp lệ.',
 TARGET_PROGRESS_INSPECTOR_ONLY: 'Chỉ Inspector được giao mới ghi tiến độ cột.',
+MISSING_REQUIRED_ROLE: 'Nhiệm vụ cần đủ Inspector, Analyst và Technician bắt buộc.',
+INVALID_ASSIGNMENT_ROLE: 'Vai trò phân công không hợp lệ.',
 ```
 
 Đã có sẵn, giữ nguyên: `MISSION_ACCESS_DENIED`, `DRONE_ACCESS_DENIED`, `MISSION_REQUIRED`, `ASSESSMENT_ACCESS_DENIED`.
