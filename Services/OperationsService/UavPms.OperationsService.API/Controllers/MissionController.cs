@@ -101,6 +101,15 @@ public class MissionController : ControllerBase
         return Ok(new ApiResponse(true, "Checked in", MapCheckIn(checkIn)));
     }
 
+    [HttpPut("{id:guid}/targets/{towerId:guid}/inspection")]
+    // UC-MF03-04: Inspector được giao (hoặc SystemAdmin) đánh dấu cột Inspected/Skipped khi đang bay; service kiểm tra phân công.
+    [Authorize(Roles = UserRoles.AdminInspector)]
+    public async Task<IActionResult> RecordTargetProgress(Guid id, Guid towerId, [FromBody] RecordTargetProgressRequest request, CancellationToken ct)
+    {
+        var progress = await _lifecycle!.RecordTargetProgressAsync(id, towerId, request.Status, request.SkipReason, ct);
+        return Ok(new ApiResponse(true, "Target progress recorded", progress));
+    }
+
     [HttpPost("{id:guid}/assignments/accept")]
     [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
     public async Task<IActionResult> AcceptAssignment(Guid id, CancellationToken ct)

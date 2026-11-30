@@ -20,6 +20,8 @@ public interface IMissionLifecycleService
     Task<MissionAssignment> AcceptAssignmentAsync(Guid missionId, CancellationToken ct);
     Task<MissionAssignment> PostponeAssignmentAsync(Guid missionId, string reason, CancellationToken ct);
     Task StartAsync(Guid missionId, CancellationToken ct);
+    /// <summary>UC-MF03-04: đánh dấu cột mục tiêu Inspected/Skipped khi nhiệm vụ đang bay.</summary>
+    Task<UavPms.OperationsService.Application.Features.Missions.DTOs.MissionTargetProgressDto> RecordTargetProgressAsync(Guid missionId, Guid towerId, string status, string? skipReason, CancellationToken ct);
     Task CompleteAsync(Guid missionId, CancellationToken ct);
 
     // MF02 Realtime Lifecycle Methods

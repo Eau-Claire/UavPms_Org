@@ -44,3 +44,6 @@ Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/OutboxD
 Services/NotificationService/UavPms.NotificationService.Tests/Features/Notifications/AiResultNotifierTests.cs
 # Mô tả phiếu tự sinh chỉ là tên lỗi (2026-11-29)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MaintenanceTicketDescriptionTests.cs
+# SRS BR-066 xác nhận ảnh không lỗi; UC-MF03-04 / BR-048 tiến độ từng cột (2026-11-30; RED 18/18 fail trên code cũ)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/ZeroDefectMediaReviewTests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/TargetInspectionProgressTests.cs

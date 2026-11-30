@@ -82,6 +82,8 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | Telemetry REST, `JoinMission`, `JoinDrone` | `TelemetryScope`; kết nối đang mở bị gỡ khỏi group trong ≤ 30 giây khi mất vùng / assignment / tài khoản không Active | `DroneTelemetryService`, `TelemetryHub`, `TelemetryAccessRevalidator` |
 | Pre-Mission | Đọc: mọi role có vùng của hồ sơ (người tạo mất vùng thì không). Ghi: SystemAdmin, Manager của vùng | `PreMissionAssessmentService` |
 | Check-in hiện trường | Chỉ Inspector được giao; mission Ready khi mọi Inspector đã Accept đều check-in | `MissionLifecycleService.CheckInAsync`, `Mission.RecalculateReadiness` |
+| Tiến độ từng cột (SRS UC-MF03-04, BR-048) | SystemAdmin; Inspector được giao đã Accept; chỉ khi mission InProgress. Skipped cần lý do 5–500 ký tự, ghi audit, báo Manager | `MissionLifecycleService.RecordTargetProgressAsync` |
+| Xác nhận ảnh không lỗi (SRS BR-066) | Như duyệt defect (Analyst được giao + vùng, SystemAdmin), cùng endpoint review với id media. Chỉ media đã chạy AI xong và không có defect; từ chối cần lý do; quyết định khóa; không sinh phiếu | `MissionLifecycleService.ReviewCleanMediaAsync` |
 | Phiếu bảo trì | Admin tất cả; Manager phiếu trong vùng (phụ trách không được ngoại lệ); Technician phiếu được giao; minh chứng / vật tư chỉ Technician được giao | `MaintenanceTicketService` |
 | Báo cáo | Danh sách / chi tiết / thống kê: báo cáo thuộc vùng được gán (báo cáo không vùng chỉ Admin). Quản lý: có vùng của báo cáo. Nội dung không tính defect standalone, không kéo vùng con | `ReportRepository` |
 | Gán vùng cho người dùng | SystemAdmin tùy ý; Manager chỉ vùng của chính mình | `SetUserGeographicScopesCommandHandler` |
@@ -209,6 +211,7 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | POST | `/missions/{id:guid}/assignments/{assignmentId:guid}/reassign` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{id:guid}/cancel` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{id:guid}/check-in` | ✓ |  | ✓ |  |  | ● |
+| PUT | `/missions/{id:guid}/targets/{towerId:guid}/inspection` | ✓ |  | ✓ |  |  | ● |
 | GET | `/missions/{id:guid}/communications` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | POST | `/missions/{id:guid}/communications` | ✓ | ✓ | ✓ |  |  |  |
 | POST | `/missions/{id:guid}/complete` | ✓ | ✓ | ✓ |  |  |  |

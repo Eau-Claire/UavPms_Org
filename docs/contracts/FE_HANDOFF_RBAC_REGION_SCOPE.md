@@ -98,6 +98,28 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
 - FE không cần sửa để trang chạy. Khi tiện, nên đổi sang đường chuẩn `/system-settings`.
 - Có thêm nhóm `Reminder` (ngưỡng nhắc hạn §5.6). Type `SystemSettingCategory` của FE chỉ liệt kê 5 nhóm, nên các setting này chỉ hiện ở tab "Tất cả" cho tới khi FE thêm nhóm.
 
+## 3e. Xác nhận ảnh không lỗi và tiến độ từng cột (30/11)
+
+**Xác nhận ảnh không lỗi (SRS BR-066)**, không đổi endpoint:
+- `GET /missions/{id}/detections` vẫn trả các dòng "Bình thường - Không phát hiện khuyết tật", với `id` = id media.
+- Duyệt các dòng này qua `POST /missions/{id}/detections/{mediaId}/review` (giống defect), `status` = `Approved` hoặc `Rejected`.
+- Luật mới:
+  - từ chối phải có `reviewNotes` (`REJECT_REASON_REQUIRED`);
+  - duyệt rồi thì khóa (`MEDIA_REVIEW_LOCKED`);
+  - ảnh AI chưa chạy xong bị chặn (`MEDIA_ANALYSIS_NOT_COMPLETED`);
+  - ảnh còn defect bị chặn (`MEDIA_HAS_DETECTIONS`);
+  - `status` sai bị chặn (`INVALID_REVIEW_STATUS`). Trước đây status sai bị coi là `Rejected`.
+- Không sinh phiếu bảo trì.
+
+**Tiến độ từng cột (SRS UC-MF03-04)**, endpoint mới:
+- `PUT /missions/{id}/targets/{towerId}/inspection`, body `{ "status": "Inspected" | "Skipped", "skipReason": "..." }`.
+- Ai được gọi: Inspector được giao đã Accept, và SystemAdmin. Chỉ gọi được khi nhiệm vụ `InProgress`.
+- Bỏ qua cột cần `skipReason` 5–500 ký tự. Lý do được trả lại ở chi tiết cột, và Manager nhận thông báo `MISSION_TARGET_SKIPPED`.
+- Response `data`: `{ missionId, towerId, sequence, status, skipReason, inspectedCount, skippedCount, totalTargets }`.
+- Có phát sự kiện SignalR `TARGET_PROGRESS` để màn nhiệm vụ cập nhật.
+- Hoàn thành nhiệm vụ **chưa** bị chặn khi còn cột `Pending` (`TARGETS_INCOMPLETE` chưa bật), để không phá luồng hiện tại khi FE chưa có nút.
+- Gợi ý UI cho SCR-16 cột 3: hai nút "Đánh dấu đã kiểm tra" / "Bỏ qua cột", và hộp nhập lý do khi bỏ qua.
+
 ## 4. Mã lỗi cần thêm vào `business-error-messages.ts`
 
 ```ts
@@ -123,6 +145,12 @@ AI_RETRY_ONLY_FAILED: 'Chỉ chạy lại được lượt phân tích bị lỗ
 REPAIR_PROOF_BEFORE_AFTER_REQUIRED: 'Cần đủ ảnh trước và sau khi sửa để gửi nghiệm thu.',
 INVALID_PROOF_TYPE: 'Loại ảnh minh chứng phải là Trước hoặc Sau.',
 REWORK_REASON_REQUIRED: 'Vui lòng nhập lý do yêu cầu làm lại.',
+MEDIA_REVIEW_LOCKED: 'Ảnh này đã được thẩm định, không thể thay đổi.',
+MEDIA_ANALYSIS_NOT_COMPLETED: 'Ảnh chưa được AI phân tích xong.',
+MEDIA_HAS_DETECTIONS: 'Ảnh có khuyết tật, hãy thẩm định từng khuyết tật.',
+SKIP_REASON_REQUIRED: 'Bỏ qua cột cần lý do từ 5 đến 500 ký tự.',
+INVALID_TARGET_STATUS: 'Trạng thái cột không hợp lệ.',
+TARGET_PROGRESS_INSPECTOR_ONLY: 'Chỉ Inspector được giao mới ghi tiến độ cột.',
 ```
 
 Đã có sẵn, giữ nguyên: `MISSION_ACCESS_DENIED`, `DRONE_ACCESS_DENIED`, `MISSION_REQUIRED`, `ASSESSMENT_ACCESS_DENIED`.

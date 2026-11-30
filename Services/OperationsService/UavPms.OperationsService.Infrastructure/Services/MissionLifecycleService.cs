@@ -514,6 +514,110 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
     }
 
+    private const int SkipReasonMinLength = 5;
+    private const int SkipReasonMaxLength = 500;
+
+    /// <summary>
+    /// UC-MF03-04 / BR-048: khi nhiệm vụ đang bay, Inspector được giao (hoặc SystemAdmin) đánh dấu cột Inspected hoặc
+    /// Skipped. Bỏ qua cột cần lý do (lưu ở MissionTarget.Notes), được ghi audit và báo Manager; mọi thay đổi phát
+    /// một sự kiện SignalR để màn nhiệm vụ cập nhật tiến độ.
+    /// </summary>
+    public async Task<MissionTargetProgressDto> RecordTargetProgressAsync(Guid missionId, Guid towerId, string status, string? skipReason, CancellationToken ct)
+    {
+        var mission = await AccessibleMission(missionId, ct, true);
+        if (mission.Status != MissionStatus.InProgress)
+            throw new BusinessRuleException("INVALID_MISSION_STATE", $"Chỉ ghi tiến độ cột khi nhiệm vụ đang bay (hiện tại: {mission.Status}).");
+        EnsureAssignedInspectorOrAdmin(mission);
+
+        var target = mission.MissionTargets.SingleOrDefault(t => t.TowerId == towerId && !t.IsDeleted)
+            ?? throw new NotFoundException("MissionTarget", towerId);
+
+        var newStatus = status?.Trim().ToLowerInvariant() switch
+        {
+            "inspected" => MissionTargetInspectionStatus.Inspected,
+            "skipped" => MissionTargetInspectionStatus.Skipped,
+            _ => throw new BusinessRuleException("INVALID_TARGET_STATUS", "Trạng thái cột phải là 'Inspected' hoặc 'Skipped'.")
+        };
+
+        var isSkip = newStatus == MissionTargetInspectionStatus.Skipped;
+        var reason = skipReason?.Trim();
+        if (isSkip && (reason is null || reason.Length < SkipReasonMinLength || reason.Length > SkipReasonMaxLength))
+            throw new BusinessRuleException("SKIP_REASON_REQUIRED", $"Bỏ qua cột cần lý do từ {SkipReasonMinLength} đến {SkipReasonMaxLength} ký tự.");
+
+        var oldValues = JsonSerializer.Serialize(new { TowerId = towerId, InspectionStatus = target.InspectionStatus.ToString(), SkipReason = target.Notes }, AuditJson);
+        target.InspectionStatus = newStatus;
+        target.Notes = isSkip ? reason : null;
+        var newValues = JsonSerializer.Serialize(new { TowerId = towerId, InspectionStatus = newStatus.ToString(), SkipReason = target.Notes }, AuditJson);
+        Audit(mission.Id, isSkip ? "TARGET_SKIPPED" : "TARGET_INSPECTED", oldValues, newValues);
+
+        var towerCode = await _db.Towers.AsNoTracking().Where(t => t.Id == towerId).Select(t => t.TowerCode).FirstOrDefaultAsync(ct)
+            ?? $"#{target.Sequence}";
+        if (isSkip)
+            NotifyTargetSkipped(mission, towerCode, reason!);
+        await SaveConcurrency(ct);
+
+        if (_notifier != null)
+        {
+            await _notifier.NotifyAsync(new MissionLifecycleEventDto
+            {
+                MissionId = mission.Id.ToString(),
+                Type = "TARGET_PROGRESS",
+                Status = mission.Status.ToString(),
+                Message = $"Cột {towerCode}: {newStatus}",
+                Reason = target.Notes,
+                ActorRole = MissionAssignment.InspectorRole,
+                ActorId = _current.UserId.ToString(),
+                ActorName = _current.Username ?? "Inspector",
+                ManagerId = mission.ManagerId.ToString(),
+                Timestamp = DateTime.UtcNow
+            }, ct);
+        }
+
+        var activeTargets = mission.MissionTargets.Where(t => !t.IsDeleted).ToList();
+        return new MissionTargetProgressDto
+        {
+            MissionId = mission.Id.ToString(),
+            TowerId = towerId.ToString(),
+            Sequence = target.Sequence,
+            Status = newStatus.ToString(),
+            SkipReason = target.Notes,
+            InspectedCount = activeTargets.Count(t => t.InspectionStatus == MissionTargetInspectionStatus.Inspected),
+            SkippedCount = activeTargets.Count(t => t.InspectionStatus == MissionTargetInspectionStatus.Skipped),
+            TotalTargets = activeTargets.Count
+        };
+    }
+
+    /// <summary>UC-MF03-04: chỉ Inspector được giao đã Accept (người bay) hoặc SystemAdmin ghi tiến độ cột.</summary>
+    private void EnsureAssignedInspectorOrAdmin(Mission m)
+    {
+        if (IsGlobal)
+            return;
+
+        var uid = _current.UserId;
+        var isAssignedInspector = RegionScope.HasRole(_current, UserRoles.Inspector) && m.ActiveAssignments().Any(a =>
+            a.UserId == uid && a.HasRole(MissionAssignment.InspectorRole) && a.ResponseStatus == MissionAssignmentResponse.Accepted);
+        if (!isAssignedInspector)
+            throw new ForbiddenException("TARGET_PROGRESS_INSPECTOR_ONLY");
+    }
+
+    /// <summary>BR-048: bỏ qua cột phải báo Manager của nhiệm vụ, kèm mã cột và lý do.</summary>
+    private void NotifyTargetSkipped(Mission m, string towerCode, string reason)
+    {
+        if (m.ManagerId == Guid.Empty)
+            return;
+
+        _db.Notifications.Add(new Notification
+        {
+            UserId = m.ManagerId,
+            Type = "MISSION_TARGET_SKIPPED",
+            ReferenceType = "MISSION",
+            ReferenceId = m.Id,
+            Title = $"[BỎ QUA CỘT] Cột {towerCode} bị bỏ qua: {m.MissionCode}",
+            Body = $"Inspector đã bỏ qua cột {towerCode} trong nhiệm vụ \"{m.Title}\" ({m.MissionCode}). Lý do: {reason}",
+            SentAt = DateTime.UtcNow
+        });
+    }
+
     public async Task CompleteAsync(Guid missionId, CancellationToken ct)
     {
         var m = await AccessibleMission(missionId, ct, true);
@@ -1404,32 +1508,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             .Include(a => a.Media)
             .SingleOrDefaultAsync(a => a.Id == detectionId && !a.IsDeleted, ct);
 
+        // Danh sách detection của nhiệm vụ trả cả ảnh "không phát hiện lỗi" với id của media, nên id có thể là media.
         if (anomaly == null)
-        {
-            var media = await _db.InspectionMedia
-                .SingleOrDefaultAsync(m => m.Id == detectionId && m.MissionId == missionId && !m.IsDeleted, ct);
-
-            if (media == null)
-            {
-                throw new NotFoundException("DetectedAnomaly", detectionId);
-            }
-
-            var isConfirmed = string.Equals(request.Status, "Approved", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(request.Status, "Confirmed", StringComparison.OrdinalIgnoreCase);
-            var normalizedStatus = isConfirmed ? "Confirmed" : "Rejected";
-
-            media.ValidationStatus = normalizedStatus;
-            await _db.SaveChangesAsync(ct);
-
-            return new ReviewDetectionResultDto
-            {
-                DetectionId = detectionId.ToString(),
-                MissionId = missionId.ToString(),
-                Status = isConfirmed ? "Approved" : "Rejected",
-                ReviewedAt = DateTime.UtcNow,
-                ReviewNotes = request.ReviewNotes
-            };
-        }
+            return await ReviewCleanMediaAsync(missionId, detectionId, request, ct);
 
         if (anomaly.Media == null || anomaly.Media.MissionId != missionId)
         {
@@ -1588,6 +1669,66 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             MaintenanceTaskId = createdTaskId,
             NewAssetHealthScore = newHealthScore,
             ReviewedAt = anomaly.ValidatedAt ?? DateTime.UtcNow
+        };
+    }
+
+    private const string MediaConfirmed = "Confirmed";
+    private const string MediaRejected = "Rejected";
+
+    // Lý do trong audit giữ nguyên tiếng Việt có dấu để tra cứu được (chỉ lưu DB, không render HTML).
+    private static readonly JsonSerializerOptions AuditJson = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    /// <summary>
+    /// BR-066: ảnh AI không phát hiện lỗi vẫn cần người xác nhận. Chỉ áp dụng cho media đã chạy AI xong và không còn
+    /// defect nào; từ chối cần lý do; quyết định bị khóa. Không sinh phiếu bảo trì. Media không có cột người duyệt nên
+    /// người duyệt, thời điểm và lý do nằm ở audit log.
+    /// </summary>
+    private async Task<ReviewDetectionResultDto> ReviewCleanMediaAsync(
+        Guid missionId, Guid mediaId, ReviewDetectionRequest request, CancellationToken ct)
+    {
+        var media = await _db.InspectionMedia
+            .SingleOrDefaultAsync(m => m.Id == mediaId && m.MissionId == missionId && !m.IsDeleted, ct)
+            ?? throw new NotFoundException("DetectedAnomaly", mediaId);
+
+        if (media.ValidationStatus is MediaConfirmed or MediaRejected)
+            throw new BusinessRuleException("MEDIA_REVIEW_LOCKED", $"Ảnh đã được thẩm định ({media.ValidationStatus}), không thể thay đổi.");
+
+        if (!DetectedAnomaly.TryParseReviewDecision(request.Status, out var isApproved))
+            throw new BusinessRuleException("INVALID_REVIEW_STATUS", "Trạng thái phê duyệt phải là 'Approved'/'Confirmed' hoặc 'Rejected'.");
+
+        // Chưa có lượt AI hoàn thành thì "không có lỗi" chỉ là chưa phân tích, chưa thể xác nhận ảnh sạch.
+        var analysisCompleted = await _db.AIAnalysisRuns
+            .AnyAsync(r => r.MediaId == media.Id && r.Status == AIAnalysisStatus.Completed && !r.IsDeleted, ct);
+        if (!analysisCompleted)
+            throw new BusinessRuleException("MEDIA_ANALYSIS_NOT_COMPLETED", "Ảnh chưa được AI phân tích xong.");
+
+        // Ảnh còn defect phải duyệt từng defect, không được xác nhận cả ảnh là sạch.
+        var hasDetections = await _db.DetectedAnomalies
+            .AnyAsync(a => a.MediaId == media.Id && !a.IsDeleted && a.SupersededById == null, ct);
+        if (hasDetections)
+            throw new BusinessRuleException("MEDIA_HAS_DETECTIONS", "Ảnh có khuyết tật, hãy thẩm định từng khuyết tật.");
+
+        var notes = request.ReviewNotes?.Trim();
+        if (!isApproved && string.IsNullOrEmpty(notes))
+            throw new BusinessRuleException("REJECT_REASON_REQUIRED", "Cần nhập lý do khi từ chối ảnh không có khuyết tật.");
+
+        var oldStatus = media.ValidationStatus;
+        media.ValidationStatus = isApproved ? MediaConfirmed : MediaRejected;
+        Audit(missionId, isApproved ? "MEDIA_CLEAN_CONFIRMED" : "MEDIA_CLEAN_REJECTED",
+            JsonSerializer.Serialize(new { MediaId = media.Id, ValidationStatus = oldStatus }, AuditJson),
+            JsonSerializer.Serialize(new { MediaId = media.Id, media.ValidationStatus, ReviewNotes = notes }, AuditJson));
+        await _db.SaveChangesAsync(ct);
+
+        return new ReviewDetectionResultDto
+        {
+            DetectionId = media.Id.ToString(),
+            MissionId = missionId.ToString(),
+            Status = isApproved ? "Approved" : "Rejected",
+            ReviewedAt = DateTime.UtcNow,
+            ReviewNotes = notes
         };
     }
 
