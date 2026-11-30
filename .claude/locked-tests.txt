@@ -44,8 +44,9 @@ Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/OutboxD
 Services/NotificationService/UavPms.NotificationService.Tests/Features/Notifications/AiResultNotifierTests.cs
 # Mô tả phiếu tự sinh chỉ là tên lỗi (2026-11-29)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MaintenanceTicketDescriptionTests.cs
-# SRS BR-066 xác nhận ảnh không lỗi; UC-MF03-04 / BR-048 tiến độ từng cột (2026-11-30; RED 18/18 fail trên code cũ)
-Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/ZeroDefectMediaReviewTests.cs
+# UC-MF03-04 / BR-048 tiến độ từng cột (2026-11-30; RED fail trên code cũ)
+# 2026-11-30: Human Owner chốt bỏ thẩm định ảnh không lỗi (thay BR-066 cũ); gỡ ZeroDefectMediaReviewTests.cs, thay bằng NoDefectMediaNotReviewedTests.cs (RED 3/3 fail trên code cũ)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/NoDefectMediaNotReviewedTests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/TargetInspectionProgressTests.cs
 # 2026-11-30: Human Owner duyệt đổi hẹp 1 assertion ASSIGNMENT_ACCEPTED trong NotificationRecipientsTests.cs theo BR-039 (đủ 3 vai trò → số người bắt buộc − 1 lần; file vẫn khóa)
 # SRS BR-039 / MSG-201 tạo nhiệm vụ phải đủ 3 vai trò bắt buộc (2026-11-30; RED 4/5 fail trên code cũ)

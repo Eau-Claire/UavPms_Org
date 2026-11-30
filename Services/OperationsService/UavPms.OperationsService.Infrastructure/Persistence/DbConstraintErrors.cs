@@ -28,6 +28,19 @@ public static class DbConstraintErrors
         FindPostgresException(exception) is { SqlState: UniqueViolation } pg
         && (pg.ConstraintName ?? string.Empty).Contains(constraintFragment, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Lỗi lưu có thể đến bọc trong InvalidOperationException: EF Core bọc lỗi tạm thời (deadlock, serialization)
+    /// thành "transient failure". Tìm DbUpdateException bên trong rồi dịch như bình thường.
+    /// </summary>
+    public static BusinessRuleException? TranslateSaveFailure(Exception? exception)
+    {
+        for (var e = exception; e != null; e = e.InnerException)
+        {
+            if (e is DbUpdateException dbUpdate) return Translate(dbUpdate);
+        }
+        return null;
+    }
+
     /// <summary>Returns the business error for a known constraint violation, or null.</summary>
     public static BusinessRuleException? Translate(DbUpdateException exception)
     {
@@ -44,6 +57,12 @@ public static class DbConstraintErrors
             return new BusinessRuleException("RESOURCE_BOOKING_CONFLICT",
                 $"The {resource} already has an Active booking that overlaps this window.", exception);
         }
+
+        // Hai request ghi booking chồng thời gian cùng lúc có thể deadlock ngay khi kiểm exclusion constraint: đó vẫn là
+        // tranh chấp tài nguyên (BR-19), trả cùng mã như khi constraint từ chối trực tiếp.
+        if (pg.SqlState == DeadlockDetected && IsBookingExclusionCheck(pg))
+            return new BusinessRuleException("RESOURCE_BOOKING_CONFLICT",
+                "Another request booked an overlapping resource at the same time.", exception);
 
         if (pg.SqlState is DeadlockDetected or SerializationFailure)
             return new BusinessRuleException("CONCURRENCY_CONFLICT", "A concurrent change was made; please retry.", exception);
@@ -63,5 +82,12 @@ public static class DbConstraintErrors
             return new BusinessRuleException("DUPLICATE_CHECK_IN", "The user has already checked in.", exception);
 
         return new BusinessRuleException("DUPLICATE_RESOURCE", "The record already exists.", exception);
+    }
+
+    private static bool IsBookingExclusionCheck(PostgresException pg)
+    {
+        var where = pg.Where ?? string.Empty;
+        return where.Contains("exclusion constraint", StringComparison.OrdinalIgnoreCase)
+            && where.Contains("ResourceBookings", StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -100,16 +100,10 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
 
 ## 3e. Xác nhận ảnh không lỗi và tiến độ từng cột (30/11)
 
-**Xác nhận ảnh không lỗi (SRS BR-066)**, không đổi endpoint:
-- `GET /missions/{id}/detections` vẫn trả các dòng "Bình thường - Không phát hiện khuyết tật", với `id` = id media.
-- Duyệt các dòng này qua `POST /missions/{id}/detections/{mediaId}/review` (giống defect), `status` = `Approved` hoặc `Rejected`.
-- Luật mới:
-  - từ chối phải có `reviewNotes` (`REJECT_REASON_REQUIRED`);
-  - duyệt rồi thì khóa (`MEDIA_REVIEW_LOCKED`);
-  - ảnh AI chưa chạy xong bị chặn (`MEDIA_ANALYSIS_NOT_COMPLETED`);
-  - ảnh còn defect bị chặn (`MEDIA_HAS_DETECTIONS`);
-  - `status` sai bị chặn (`INVALID_REVIEW_STATUS`). Trước đây status sai bị coi là `Rejected`.
-- Không sinh phiếu bảo trì.
+**Ảnh AI không phát hiện lỗi: không cần thẩm định** (Human Owner chốt 30/11, thay SRS BR-066 cũ):
+- `GET /missions/{id}/detections` chỉ còn trả khuyết tật; các dòng "Bình thường - Không phát hiện khuyết tật" đã bỏ.
+- Gọi `POST /missions/{id}/detections/{mediaId}/review` với id của ảnh không có lỗi thì trả `400 MEDIA_REVIEW_NOT_REQUIRED`.
+- Chỉ khuyết tật mới cần Analyst duyệt hoặc từ chối (từ chối phải có lý do).
 
 **Tiến độ từng cột (SRS UC-MF03-04)**, endpoint mới:
 - `PUT /missions/{id}/targets/{towerId}/inspection`, body `{ "status": "Inspected" | "Skipped", "skipReason": "..." }`.
@@ -155,9 +149,7 @@ AI_RETRY_ONLY_FAILED: 'Chỉ chạy lại được lượt phân tích bị lỗ
 REPAIR_PROOF_BEFORE_AFTER_REQUIRED: 'Cần đủ ảnh trước và sau khi sửa để gửi nghiệm thu.',
 INVALID_PROOF_TYPE: 'Loại ảnh minh chứng phải là Trước hoặc Sau.',
 REWORK_REASON_REQUIRED: 'Vui lòng nhập lý do yêu cầu làm lại.',
-MEDIA_REVIEW_LOCKED: 'Ảnh này đã được thẩm định, không thể thay đổi.',
-MEDIA_ANALYSIS_NOT_COMPLETED: 'Ảnh chưa được AI phân tích xong.',
-MEDIA_HAS_DETECTIONS: 'Ảnh có khuyết tật, hãy thẩm định từng khuyết tật.',
+MEDIA_REVIEW_NOT_REQUIRED: 'Ảnh không có khuyết tật nên không cần thẩm định.',
 SKIP_REASON_REQUIRED: 'Bỏ qua cột cần lý do từ 5 đến 500 ký tự.',
 INVALID_TARGET_STATUS: 'Trạng thái cột không hợp lệ.',
 TARGET_PROGRESS_INSPECTOR_ONLY: 'Chỉ Inspector được giao mới ghi tiến độ cột.',

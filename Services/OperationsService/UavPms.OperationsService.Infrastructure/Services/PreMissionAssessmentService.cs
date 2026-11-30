@@ -1044,7 +1044,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             {
                 await SaveWithConcurrency(ct);
             }
-            catch (DbUpdateException ex) when (DbConstraintErrors.Translate(ex) is { } translated)
+            catch (Exception ex) when (DbConstraintErrors.TranslateSaveFailure(ex) is { } translated)
             {
                 // A concurrent request won the race on a constraint (BR-28: the whole transaction was rolled back).
                 throw translated;

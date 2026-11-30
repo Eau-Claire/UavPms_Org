@@ -25,8 +25,7 @@ public class GlobalExceptionHandler : IExceptionHandler
         ApiResponse apiResponse;
 
         // A race lost to a database constraint (booking exclusion, unique index) is a conflict, not a server error.
-        if (exception is DbUpdateException dbUpdateException and not DbUpdateConcurrencyException
-            && DbConstraintErrors.Translate(dbUpdateException) is { } translated)
+        if (DbConstraintErrors.TranslateSaveFailure(exception) is { } translated)
         {
             exception = translated;
         }
