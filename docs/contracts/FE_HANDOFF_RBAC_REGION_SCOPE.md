@@ -132,6 +132,12 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
 - Phiếu bảo trì đã có nhắc hạn và quá hạn từ trước (mục 3c), không đổi.
 - FE: thêm nhãn cho loại `MISSION_OVERDUE` (tham chiếu `Mission`) nếu Trung tâm thông báo hiển thị nhãn theo loại.
 
+## 3h. Minh chứng phiếu bảo trì (30/11)
+
+- FE chỉ có mục "Tải ảnh minh chứng sau sửa chữa" và không gửi `proofType`, nên BE ghi các ảnh này là `After`.
+- Với phiếu sinh từ khuyết tật, **ảnh UAV chụp khuyết tật được tính là ảnh trước sửa chữa**, nên Technician chỉ cần tải ảnh sau là gửi nghiệm thu được.
+- Phiếu không có ảnh khuyết tật gốc vẫn cần ảnh `Before` (gửi `proofType=Before`), nếu thiếu thì trả `REPAIR_PROOF_BEFORE_AFTER_REQUIRED`.
+
 ## 4. Mã lỗi cần thêm vào `business-error-messages.ts`
 
 ```ts

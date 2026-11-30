@@ -311,7 +311,12 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 .Select(p => p.ProofType)
                 .Distinct()
                 .ToListAsync(ct);
-            if (!proofTypes.Contains(MaintenanceProof.ProofTypeBefore) || !proofTypes.Contains(MaintenanceProof.ProofTypeAfter))
+            // Phiếu sinh từ khuyết tật: ảnh UAV chụp khuyết tật đã là ảnh trước sửa chữa, Technician chỉ cần tải ảnh sau.
+            var hasDefectImage = await _db.DetectedAnomalies
+                .Where(a => a.Id == ticket.AnomalyId && a.Media != null)
+                .AnyAsync(a => a.Media!.FileUrl != "", ct);
+            var hasBefore = hasDefectImage || proofTypes.Contains(MaintenanceProof.ProofTypeBefore);
+            if (!hasBefore || !proofTypes.Contains(MaintenanceProof.ProofTypeAfter))
             {
                 throw new BusinessRuleException("REPAIR_PROOF_BEFORE_AFTER_REQUIRED", "Both before-repair and after-repair photos are required before verification.");
             }
