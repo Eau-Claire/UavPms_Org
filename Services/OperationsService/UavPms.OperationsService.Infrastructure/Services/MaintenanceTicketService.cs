@@ -285,6 +285,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             }
             else if (ticket.Status is TicketStatus.Assigned or TicketStatus.Open)
             {
+                EnsureRepairWorker(ticket);
                 if (ticket.TechnicianId == null)
                 {
                     throw new BusinessRuleException("Cannot start progress on a ticket that has no technician assigned.");
@@ -305,6 +306,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             {
                 throw new BusinessRuleException($"Cannot transition ticket directly from {ticket.Status} to PendingVerification");
             }
+            EnsureRepairWorker(ticket);
             // FR-014: gửi nghiệm thu cần đủ ảnh trước và sau khi sửa.
             var proofTypes = await _db.MaintenanceProofs
                 .Where(p => p.TicketId == ticketId && !p.IsDeleted)
@@ -748,6 +750,17 @@ public class MaintenanceTicketService : IMaintenanceTicketService
     }
 
     /// <summary>Minh chứng và vật tư: chỉ Technician được giao phiếu (và SystemAdmin) ghi (spec §4).</summary>
+    /// <summary>
+    /// Bắt đầu sửa và gửi nghiệm thu là việc của Technician được giao (hoặc SystemAdmin). Manager vùng không làm thay để
+    /// người nghiệm thu không tự gửi rồi tự duyệt phiếu.
+    /// </summary>
+    private void EnsureRepairWorker(MaintenanceTicket ticket)
+    {
+        if (RegionScope.IsSystemAdmin(_currentUser) || ticket.TechnicianId == _currentUser.UserId)
+            return;
+        throw new ForbiddenException("TICKET_WORK_REQUIRES_TECHNICIAN");
+    }
+
     private void EnsureAssignedTechnicianOrAdmin(MaintenanceTicket ticket)
     {
         if (RegionScope.IsSystemAdmin(_currentUser) || ticket.TechnicianId == _currentUser.UserId)

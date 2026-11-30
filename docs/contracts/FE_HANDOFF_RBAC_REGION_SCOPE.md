@@ -138,6 +138,17 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
 - Với phiếu sinh từ khuyết tật, **ảnh UAV chụp khuyết tật được tính là ảnh trước sửa chữa**, nên Technician chỉ cần tải ảnh sau là gửi nghiệm thu được.
 - Phiếu không có ảnh khuyết tật gốc vẫn cần ảnh `Before` (gửi `proofType=Before`), nếu thiếu thì trả `REPAIR_PROOF_BEFORE_AFTER_REQUIRED`.
 
+## 3i. Phiếu bảo trì, AI timeout, chọn Technician (30/11)
+
+- **Bắt đầu sửa và gửi nghiệm thu** (`PUT /maintenance/tickets/{id}/status` với `InProgress` từ Assigned/Open, hoặc `PendingVerification`): chỉ Technician được giao hoặc SystemAdmin.
+  - Manager vùng gọi thì trả `403 TICKET_WORK_REQUIRES_TECHNICIAN`.
+  - Manager vẫn trả làm lại (PendingVerification → InProgress, có lý do), đóng và hủy phiếu.
+  - FE nên ẩn hai nút này với Manager.
+- **AI timeout:** lượt phân tích ở `Queued`/`Processing` quá 30 phút (setting `AI:RunTimeoutMinutes`) chuyển sang `Failed`, `errorCode = AI_TIMEOUT`.
+  - Người upload nhận sự kiện `AIAnalysisStatusChanged` như khi lỗi thường.
+  - Analyst chạy lại được bằng `POST /missions/{id}/ai-analysis/from-media/{mediaId}`.
+- **Phiếu tự sinh** (cả luồng duyệt qua AIInspectionService) bỏ qua Technician có tài khoản không Active. Không còn ai thì phiếu để Open.
+
 ## 4. Mã lỗi cần thêm vào `business-error-messages.ts`
 
 ```ts
@@ -169,6 +180,7 @@ INVALID_TARGET_STATUS: 'Trạng thái cột không hợp lệ.',
 TARGET_PROGRESS_INSPECTOR_ONLY: 'Chỉ Inspector được giao mới ghi tiến độ cột.',
 MISSING_REQUIRED_ROLE: 'Nhiệm vụ cần đủ Inspector, Analyst và Technician bắt buộc.',
 INVALID_ASSIGNMENT_ROLE: 'Vai trò phân công không hợp lệ.',
+TICKET_WORK_REQUIRES_TECHNICIAN: 'Chỉ kỹ thuật viên được giao mới bắt đầu sửa hoặc gửi nghiệm thu.',
 ```
 
 Đã có sẵn, giữ nguyên: `MISSION_ACCESS_DENIED`, `DRONE_ACCESS_DENIED`, `MISSION_REQUIRED`, `ASSESSMENT_ACCESS_DENIED`.

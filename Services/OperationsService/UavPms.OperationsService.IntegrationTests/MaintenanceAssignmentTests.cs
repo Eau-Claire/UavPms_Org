@@ -61,10 +61,23 @@ public class MaintenanceAssignmentTests
 
             (await service.GetTechniciansAsync()).Single(t => t.Id == technicianId).ActiveTicketCount.Should().Be(1);
 
-            // The ticket can now move on to InProgress, which needs an assigned technician.
-            (await service.UpdateTicketStatusAsync(ticketId, "InProgress")).Status.Should().Be("InProgress");
+            // Bắt đầu sửa là việc của Technician được giao; Manager không làm thay (Human Owner chốt 30/11).
+            var managerStarts = () => service.UpdateTicketStatusAsync(ticketId, "InProgress");
+            await managerStarts.Should().ThrowAsync<ForbiddenException>().WithMessage("TICKET_WORK_REQUIRES_TECHNICIAN*");
+        }
 
-            var reassign = () => service.AssignTechnicianAsync(ticketId, new AssignTechnicianRequest { TechnicianId = technicianId });
+        await using (var db = _pg.CreateContext(current.Object))
+        {
+            var technicianUser = new Mock<ICurrentUserServices>();
+            technicianUser.SetupGet(u => u.UserId).Returns(technicianId);
+            technicianUser.SetupGet(u => u.IsAuthenticated).Returns(true);
+            technicianUser.SetupGet(u => u.Roles).Returns(new[] { UserRoles.Technician });
+            (await new MaintenanceTicketService(db, technicianUser.Object).UpdateTicketStatusAsync(ticketId, "InProgress")).Status.Should().Be("InProgress");
+        }
+
+        await using (var db = _pg.CreateContext(current.Object))
+        {
+            var reassign = () => new MaintenanceTicketService(db, current.Object).AssignTechnicianAsync(ticketId, new AssignTechnicianRequest { TechnicianId = technicianId });
             await reassign.Should().ThrowAsync<BusinessRuleException>().WithMessage("TICKET_NOT_OPEN*");
         }
 

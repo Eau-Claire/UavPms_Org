@@ -98,6 +98,8 @@ if (!string.IsNullOrEmpty(builder.Configuration["RabbitMQ:HostName"]))
     builder.Services.AddHostedService<AIAnalysisResultConsumer>();
     builder.Services.AddHostedService<InspectionMediaUploadedConsumer>();
     builder.Services.AddHostedService<OutboxDispatcher>();
+    // F3: lượt AI kẹt quá ngưỡng chuyển Failed để chạy lại được; chỉ cần khi có pipeline RabbitMQ thật.
+    builder.Services.AddHostedService<UavPms.AIInspectionService.Infrastructure.Services.AiRunTimeoutJob>();
 }
 
 builder.Services.AddCors(options =>

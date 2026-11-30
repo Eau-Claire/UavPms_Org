@@ -34,6 +34,7 @@ public class ReviewMissionAiDetectionCommandHandler
     private readonly ISystemSettingService? _systemSettingService;
     private readonly IGenericRepository<MissionAssignment>? _assignmentRepository;
     private readonly IGenericRepository<Notification>? _notificationRepository;
+    private readonly IGenericRepository<User>? _userRepository;
 
     [ActivatorUtilitiesConstructor]
     public ReviewMissionAiDetectionCommandHandler(
@@ -48,7 +49,8 @@ public class ReviewMissionAiDetectionCommandHandler
         IGenericRepository<Mission>? missionRepository = null,
         ISystemSettingService? systemSettingService = null,
         IGenericRepository<MissionAssignment>? assignmentRepository = null,
-        IGenericRepository<Notification>? notificationRepository = null)
+        IGenericRepository<Notification>? notificationRepository = null,
+        IGenericRepository<User>? userRepository = null)
     {
         _anomalyRepository = anomalyRepository;
         _unitOfWork = unitOfWork;
@@ -62,6 +64,7 @@ public class ReviewMissionAiDetectionCommandHandler
         _systemSettingService = systemSettingService;
         _assignmentRepository = assignmentRepository;
         _notificationRepository = notificationRepository;
+        _userRepository = userRepository;
     }
 
     public ReviewMissionAiDetectionCommandHandler(
@@ -324,10 +327,22 @@ public class ReviewMissionAiDetectionCommandHandler
             a.MissionId == missionId &&
             a.Status == MissionAssignment.ActiveStatus &&
             a.AssignmentRole.ToUpper() == MissionAssignment.TechnicianRole);
+        // Cùng luật với OperationsService: bỏ qua tài khoản bị khóa / không Active để phiếu không treo ở người không làm được.
+        var activeUserIds = await ActiveUserIdsAsync(technicians.Select(a => a.UserId).ToList());
         return technicians
+            .Where(a => activeUserIds == null || activeUserIds.Contains(a.UserId))
             .OrderBy(a => a.AssignedAt)
             .ThenBy(a => a.Id)
             .Select(a => (Guid?)a.UserId)
             .FirstOrDefault();
+    }
+
+    /// <summary>Id các tài khoản Active trong danh sách; null khi không có repository người dùng (không lọc).</summary>
+    private async Task<HashSet<Guid>?> ActiveUserIdsAsync(List<Guid> userIds)
+    {
+        if (_userRepository == null)
+            return null;
+        var users = await _userRepository.FindAsync(u => userIds.Contains(u.Id) && (u.Status == "Active" || u.Status == "Enabled"));
+        return users.Select(u => u.Id).ToHashSet();
     }
 }
