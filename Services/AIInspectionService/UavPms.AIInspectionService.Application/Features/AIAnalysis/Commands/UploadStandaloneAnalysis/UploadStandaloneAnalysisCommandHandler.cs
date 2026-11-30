@@ -70,6 +70,12 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         UploadStandaloneAnalysisCommand request,
         CancellationToken cancellationToken)
     {
+        // Standalone upload đã bỏ (FE gỡ màn hình): mọi ảnh/video phải thuộc một nhiệm vụ, không tạo nhiệm vụ STD- thay thế.
+        if (!request.MissionId.HasValue || request.MissionId.Value == Guid.Empty)
+        {
+            throw new BusinessRuleException("MISSION_REQUIRED", "A valid missionId is required to upload inspection media.");
+        }
+
         var validFiles = (request.Files ?? Array.Empty<UploadedFileInput>())
             .Where(f => f != null && f.Stream != null && f.Length > 0 && !string.IsNullOrWhiteSpace(f.FileName))
             .ToList();
@@ -89,16 +95,14 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         }
 
         var currentUserId = _currentUser.UserId;
-        var isStandalone = !request.MissionId.HasValue || request.MissionId.Value == Guid.Empty;
-        // Standalone: chỉ SystemAdmin và Analyst (spec §4); kiểm tra trước khi tìm/tạo nhiệm vụ thay thế.
-        if (isStandalone && !await _accessPolicy.CanUploadAsync(null))
+        var mission = await _missionRepository.GetByIdAsync(request.MissionId.Value, false, cancellationToken);
+        if (mission == null || mission.IsDeleted)
         {
-            throw new ForbiddenException("UPLOAD_NOT_ALLOWED");
+            throw new NotFoundException(nameof(Mission), request.MissionId.Value);
         }
 
-        var mission = await ResolveMissionAsync(request.MissionId, currentUserId, request.Notes, cancellationToken);
-        // Vào nhiệm vụ: Inspector/Analyst được giao, Analyst của vùng, SystemAdmin; Manager không upload.
-        if (!isStandalone && !await _accessPolicy.CanUploadAsync(mission))
+        // Inspector/Analyst được giao + có vùng, hoặc SystemAdmin; Manager không upload.
+        if (!await _accessPolicy.CanUploadAsync(mission))
         {
             throw new ForbiddenException("UPLOAD_NOT_ALLOWED");
         }
@@ -256,54 +260,6 @@ public sealed class UploadStandaloneAnalysisCommandHandler
             Runs = createdRuns,
             Detections = Array.Empty<MissionAiDetectionDto>()
         };
-    }
-
-    private async Task<Mission> ResolveMissionAsync(
-        Guid? requestedMissionId,
-        Guid currentUserId,
-        string? notes,
-        CancellationToken ct)
-    {
-        if (requestedMissionId.HasValue && requestedMissionId.Value != Guid.Empty)
-        {
-            var specifiedMission = await _missionRepository.GetByIdAsync(requestedMissionId.Value, false, ct);
-            if (specifiedMission == null || specifiedMission.IsDeleted)
-            {
-                throw new NotFoundException(nameof(Mission), requestedMissionId.Value);
-            }
-            return specifiedMission;
-        }
-
-        // Standalone: gom vào nhiệm vụ standalone (mã STD-) của chính người gọi; không bao giờ gắn vào nhiệm vụ của người khác
-        // hay nhiệm vụ kiểm tra thật (trước đây lấy nhiệm vụ mới nhất của cả hệ thống).
-        if (currentUserId == Guid.Empty)
-        {
-            throw new BusinessRuleException("MISSION_REQUIRED", "A valid missionId is required to upload inspection media.");
-        }
-
-        var ownStandaloneMissions = await _missionRepository.FindAsync(m =>
-            m.ManagerId == currentUserId && m.MissionCode.StartsWith(Mission.StandaloneCodePrefix) && !m.IsDeleted);
-        var latestOwnStandalone = ownStandaloneMissions.OrderByDescending(m => m.CreatedAt).FirstOrDefault();
-        if (latestOwnStandalone != null)
-        {
-            return latestOwnStandalone;
-        }
-
-        var now = DateTime.UtcNow;
-        var adHocMission = new Mission
-        {
-            Id = Guid.NewGuid(),
-            MissionCode = $"{Mission.StandaloneCodePrefix}{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
-            Title = string.IsNullOrWhiteSpace(notes) ? "AI Analysis Upload" : notes.Trim(),
-            ManagerId = currentUserId,
-            Status = "InProgress",
-            MissionType = Mission.AdHocType,
-            StartedAt = now,
-            CreatedAt = now,
-            CreatedBy = currentUserId
-        };
-        await _missionRepository.AddAsync(adHocMission);
-        return adHocMission;
     }
 
     private static string DetermineMediaType(string? contentType, string fileName)

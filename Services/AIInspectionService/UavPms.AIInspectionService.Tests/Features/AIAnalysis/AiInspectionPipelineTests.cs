@@ -254,10 +254,14 @@ public class AiInspectionPipelineTests
     }
 
     [Fact]
-    public async Task UploadStandaloneAnalysis_ShouldSaveToMinioAndQueueOutboxJob_WithoutMockDetections()
+    public async Task UploadToMission_ShouldSaveToMinioAndQueueOutboxJob_WithoutMockDetections()
     {
         await using var context = CreateContext();
         var userId = Guid.NewGuid();
+        // Standalone đã bỏ: upload AI luôn gắn với một nhiệm vụ.
+        var mission = new Mission { Id = Guid.NewGuid(), MissionCode = "MS-PIPE", ManagerId = userId, CreatedAt = DateTime.UtcNow };
+        context.Missions.Add(mission);
+        await context.SaveChangesAsync();
         var currentUser = new Mock<ICurrentUserServices>();
         currentUser.Setup(u => u.UserId).Returns(userId);
 
@@ -282,6 +286,7 @@ public class AiInspectionPipelineTests
         await using var stream = new MemoryStream(Encoding.UTF8.GetBytes("real-image-binary-payload"));
         var result = await handler.Handle(new UploadStandaloneAnalysisCommand
         {
+            MissionId = mission.Id,
             Files = new[]
             {
                 new UploadedFileInput

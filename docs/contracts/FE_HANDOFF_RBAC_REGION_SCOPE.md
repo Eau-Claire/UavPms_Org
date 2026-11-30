@@ -128,6 +128,7 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
 - **Gỡ người** (`DELETE /missions/{id}/assignments/{assignmentId}`): không gỡ được người bắt buộc cuối cùng của một vai trò (`MISSING_REQUIRED_ROLE`). Muốn đổi người thì dùng thay người (reassign).
 - **Đã gỡ khỏi API và Gateway:** `/alerts*` (cảnh báo khẩn legacy) và `/inspection-schedules*` (lịch kiểm tra định kỳ). FE hiện không gọi các API này.
   - `GET /monitor/alerts` (thông báo của chính người dùng) **giữ nguyên**.
+- **Bỏ standalone:** `POST /ai-analysis/upload` bắt buộc có `missionId`; thiếu thì trả `400 MISSION_REQUIRED`, BE không còn tự tạo nhiệm vụ `STD-`. Trang `standalone-upload` của FE đã không còn route, có thể xóa file khi tiện.
 
 ## 4. Mã lỗi cần thêm vào `business-error-messages.ts`
 

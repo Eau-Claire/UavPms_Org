@@ -9,7 +9,7 @@ Cập nhật 29/11/2026, branch `feat/rbac-region-scope`, theo [`specs/BE-REQ-00
 - **Nhiệm vụ** (`MissionScope` bên Operations = `MissionAccessPolicy` bên AI):
   - Manager: nhiệm vụ thuộc vùng, bất kể ai tạo; người tạo / phụ trách không được ngoại lệ.
   - Inspector, Analyst, Technician: cần **cả** assignment Active có vai trò khớp role tài khoản **và** vùng của nhiệm vụ.
-  - Nhiệm vụ không có vùng: chỉ SystemAdmin. Nhiệm vụ standalone `STD-`: chỉ Analyst đã upload.
+  - Nhiệm vụ không có vùng: chỉ SystemAdmin. Nhiệm vụ standalone `STD-` cũ (dữ liệu trước 30/11): chỉ người đã upload xem.
 - **Thao tác**: duyệt / đổi cột / chạy lại AI = Analyst được giao + vùng; upload = Inspector/Analyst được giao + vùng.
 - **Telemetry** (`TelemetryScope`): Manager theo vùng, Inspector được giao + vùng; Analyst/Technician một mình không xem. Thấy Drone trong danh mục không cấp quyền telemetry.
 - Quyền gồm 2 lớp: role ở attribute `[Authorize]` (mục 4) và kiểm tra vùng / phân công trong service (mục 3).
@@ -76,8 +76,8 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 |---|---|---|
 | Xem nhiệm vụ, defect, ảnh, dashboard `monitor/*` | Luật nhiệm vụ ở mục 1; lọc trong SQL | `MissionScope` (Operations), `MissionAccessPolicy` + `AnomalyRepository` (AI) |
 | Duyệt defect, đổi cột, chạy lại AI | SystemAdmin; Analyst được giao vai trò ANALYST + có vùng nhiệm vụ | `MissionLifecycleService.RequireReviewMissionDefects`, `MissionAccessPolicy.CanReviewAsync` |
-| Upload ảnh/video | SystemAdmin; Inspector/Analyst được giao (role khớp) + có vùng. Standalone: SystemAdmin, Analyst, vào nhiệm vụ `STD-` riêng | `UploadInspectionImageCommandHandler`, `MissionAccessPolicy.CanUploadAsync` |
-| Standalone `STD-` | Chỉ người upload xem; không vào dashboard / báo cáo; duyệt không sinh cảnh báo hay phiếu bảo trì | `MissionCodes.IsStandalone` dùng ở MissionScope, ReportRepository, 2 handler duyệt |
+| Upload ảnh/video | SystemAdmin; Inspector/Analyst được giao (role khớp) + có vùng. Bắt buộc có `missionId` (`MISSION_REQUIRED`); standalone đã bỏ từ 30/11 | `UploadInspectionImageCommandHandler`, `UploadStandaloneAnalysisCommandHandler`, `MissionAccessPolicy.CanUploadAsync` |
+| Nhiệm vụ `STD-` cũ | Không tạo mới nữa. Dữ liệu cũ vẫn cách ly: chỉ người upload xem; không vào dashboard / báo cáo; duyệt không sinh cảnh báo hay phiếu bảo trì | `MissionCodes.IsStandalone` dùng ở MissionScope, ReportRepository, 2 handler duyệt |
 | Danh mục Drone (`/drones`, `available`, `status`) | Drone thuộc vùng được gán | `DroneScope` |
 | Dữ liệu gốc UAV (tạo / sửa / xóa) | SystemAdmin; Manager trong vùng. Technician chỉ BIST/FC | `UavManagementService.EnsureDroneManagementRole` + `DroneRegionScope` |
 | Telemetry REST, `JoinMission`, `JoinDrone` | `TelemetryScope`; kết nối đang mở bị gỡ khỏi group trong ≤ 30 giây khi mất vùng / assignment / tài khoản không Active | `DroneTelemetryService`, `TelemetryHub`, `TelemetryAccessRevalidator` |
@@ -282,7 +282,7 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 **Còn lại**
 
 - [ ] **FR-006 khóa nhiệm vụ sau dispatch**: hiện vẫn cho sửa tài sản / nhân sự / UAV / thay người đến trước khi bay. Làm theo FR-006 sẽ bỏ thao tác thay người sau dispatch (phải hủy và tạo nhiệm vụ mới) — đổi luồng FE đang dùng, cần Human Owner xác nhận thời điểm làm.
-- [ ] **FR-005 standalone `MissionId = NULL`**: bridge đã sẵn sàng. BE cần migration `InspectionMedia.MissionId` nullable (qua GitHub Actions, apply production cần duyệt riêng) và đổi khoảng 180 chỗ dùng `MissionId` ở hai service. Hiện dùng `STD-` đã cách ly (FR-005 cho phép).
+- [x] **FR-005 standalone**: không làm `MissionId = NULL`. Human Owner chốt bỏ hẳn standalone (FE đã gỡ màn hình); từ 30/11 upload AI bắt buộc `missionId`.
 - [ ] **FR-012 luồng AI upload** (`POST /ai-analysis/upload`): AIInspectionService chưa đọc EXIF nên chưa tự gắn cột; luồng Operations đã có.
 - [ ] HC-04: bằng chứng staging, phần cứng, NFR (≤ 10 s telemetry, > 30 s offline). Chưa thể tuyên bố production-ready.
 - [ ] Migration `AddDeadlineReminderFlags` (4 cột nullable + 4 SystemSettings, đánh dấu sẵn mốc đã qua để không gửi hàng loạt): apply qua GitHub Actions, production cần duyệt riêng.
@@ -302,7 +302,7 @@ Chuyển sang [`contracts/FE_HANDOFF_RBAC_REGION_SCOPE.md`](contracts/FE_HANDOFF
 - Báo cáo chỉ hiện theo vùng; báo cáo không gắn vùng chỉ Admin thấy.
 - `POST /alerts/trigger`, `POST /alerts/{id}/escalate`, `GET /missions/{id}/telemetry` không còn; telemetry chỉ trên RAM (khởi động lại service thì mất gói mới nhất đến khi Drone gửi gói kế tiếp).
 - Check-in bắt buộc GPS trong 50 m quanh cột đầu tiên; bay chỉ từ Ready.
-- Upload standalone cũ đã nằm trong nhiệm vụ người khác giữ nguyên; upload mới vào nhiệm vụ `STD-` riêng.
+- Upload AI bắt buộc có nhiệm vụ (`MISSION_REQUIRED`); nhiệm vụ `STD-` cũ giữ nguyên và vẫn cách ly.
 
 ## 9. Kiểm chứng (29/11/2026)
 

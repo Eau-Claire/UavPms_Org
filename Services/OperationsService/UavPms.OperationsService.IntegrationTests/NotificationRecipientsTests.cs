@@ -31,7 +31,9 @@ public sealed class NotificationRecipientsTests
         var managerTypes = await w.Read(db => db.Notifications.AsNoTracking()
             .Where(n => n.ReferenceId == mission.Id && n.UserId == w.ManagerId)
             .Select(n => n.Type).ToListAsync());
-        managerTypes.Should().ContainSingle(t => t == "ASSIGNMENT_ACCEPTED");
+        // BR-039: nhiệm vụ có đủ 3 vai trò bắt buộc; mỗi người nhận trước người cuối báo Manager một lần, người cuối báo MISSION_CONFIRMED.
+        var requiredMembers = (await w.LoadMissionAsync(mission.Id)).Assignments.Count(a => a.Status == UavPms.OperationsService.Domain.Enums.MissionAssignmentStatus.Active && a.IsRequired);
+        managerTypes.Count(t => t == "ASSIGNMENT_ACCEPTED").Should().Be(requiredMembers - 1);
         managerTypes.Should().ContainSingle(t => t == "MISSION_CONFIRMED");
         managerTypes.Should().ContainSingle(t => t == "MISSION_READY");
 
