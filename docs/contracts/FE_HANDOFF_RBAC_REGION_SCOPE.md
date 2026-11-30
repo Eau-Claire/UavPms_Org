@@ -124,6 +124,14 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
   - `GET /monitor/alerts` (thông báo của chính người dùng) **giữ nguyên**.
 - **Bỏ standalone:** `POST /ai-analysis/upload` bắt buộc có `missionId`; thiếu thì trả `400 MISSION_REQUIRED`, BE không còn tự tạo nhiệm vụ `STD-`. Trang `standalone-upload` của FE đã không còn route, có thể xóa file khi tiện.
 
+## 3g. Cảnh báo nhiệm vụ quá giờ kết thúc (30/11)
+
+- Nhiệm vụ còn mở (PendingAcceptance, Confirmed, Ready, InProgress, Suspended) đã quá giờ kết thúc dự kiến 30 phút: Manager tạo nhiệm vụ nhận **một** thông báo `MISSION_OVERDUE` (SignalR + DB + email).
+- Hệ thống **không tự đóng** nhiệm vụ. Manager tự hoàn thành, tạm dừng, hủy hoặc dời lịch.
+- Ngưỡng là setting `Reminder:MissionOverdueMinutes` (mặc định 30, chưa seed vào DB nên trang Cài đặt chưa hiện).
+- Phiếu bảo trì đã có nhắc hạn và quá hạn từ trước (mục 3c), không đổi.
+- FE: thêm nhãn cho loại `MISSION_OVERDUE` (tham chiếu `Mission`) nếu Trung tâm thông báo hiển thị nhãn theo loại.
+
 ## 4. Mã lỗi cần thêm vào `business-error-messages.ts`
 
 ```ts

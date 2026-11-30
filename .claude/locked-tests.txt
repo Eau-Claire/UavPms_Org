@@ -51,5 +51,7 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Targ
 # 2026-11-30: Human Owner duyệt đổi hẹp 1 assertion ASSIGNMENT_ACCEPTED trong NotificationRecipientsTests.cs theo BR-039 (đủ 3 vai trò → số người bắt buộc − 1 lần; file vẫn khóa)
 # SRS BR-039 / MSG-201 tạo nhiệm vụ phải đủ 3 vai trò bắt buộc (2026-11-30; RED 4/5 fail trên code cũ)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MissionRosterRolesTests.cs
+# Nhiệm vụ quá giờ kết thúc chỉ cảnh báo Manager tạo nhiệm vụ một lần (2026-11-30; RED 6/9 fail trên code cũ, 3 ca phủ định)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MissionOverdueReminderTests.cs
 # Bỏ standalone: upload AI bắt buộc missionId (2026-11-30; RED 2/2 fail trên code cũ)
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/UploadRequiresMissionTests.cs

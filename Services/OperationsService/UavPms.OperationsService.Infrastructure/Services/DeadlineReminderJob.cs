@@ -12,7 +12,8 @@ using UavPms.Shared.Contracts.Events;
 namespace UavPms.OperationsService.Infrastructure.Services;
 
 /// <summary>
-/// Nhắc hạn &amp; quá hạn tự động theo spec §5.6: quá hạn check-in, nhắc duyệt defect khẩn, nhắc hạn / quá hạn phiếu bảo trì.
+/// Nhắc hạn &amp; quá hạn tự động theo spec §5.6: quá hạn check-in, nhắc duyệt defect khẩn, nhắc hạn / quá hạn phiếu bảo trì,
+/// và nhiệm vụ quá giờ kết thúc mà chưa đóng (chỉ cảnh báo, không tự đóng).
 /// Ngưỡng đọc từ SystemSettings; mỗi mốc có cờ <c>*NotifiedAt</c> nên mỗi đối tượng chỉ được nhắc một lần dù job chạy mỗi phút.
 /// Mỗi người nhận có một thông báo DB kèm <see cref="NotificationPushEvent"/> trong outbox để NotificationService đẩy SignalR
 /// đúng một lần; email do PushNotificationsJob gửi theo <see cref="NotificationTypes.SendsEmail"/>.
@@ -23,6 +24,14 @@ public sealed class DeadlineReminderJob : BackgroundService
     public const int DefaultEmergencyReviewMinutes = 30;
     public const int DefaultMaintenanceDueHours = 24;
     public const int DefaultMaintenanceEmergencyDueHours = 2;
+    public const int DefaultMissionOverdueMinutes = 30;
+
+    // Nhiệm vụ còn mở (chưa Completed / Cancelled) mà đã có lịch: quá giờ kết thúc là bị bỏ quên.
+    private static readonly MissionStatus[] OpenMissionStatuses =
+    {
+        MissionStatus.PendingAcceptance, MissionStatus.Confirmed, MissionStatus.Ready,
+        MissionStatus.InProgress, MissionStatus.Suspended
+    };
 
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);
 
@@ -76,7 +85,8 @@ public sealed class DeadlineReminderJob : BackgroundService
     {
         var sent = await NotifyCheckInOverdueAsync(db, now, ct)
                    + await NotifyEmergencyReviewOverdueAsync(db, now, ct)
-                   + await NotifyMaintenanceDeadlinesAsync(db, now, ct);
+                   + await NotifyMaintenanceDeadlinesAsync(db, now, ct)
+                   + await NotifyMissionOverdueAsync(db, now, ct);
         if (sent > 0)
             await db.SaveChangesAsync(ct);
         return sent;
@@ -119,6 +129,39 @@ public sealed class DeadlineReminderJob : BackgroundService
             }
         }
         return sent;
+    }
+
+    /// <summary>
+    /// Nhiệm vụ còn mở quá giờ kết thúc + ngưỡng → Manager tạo nhiệm vụ (người chịu trách nhiệm đóng / hủy / dời lịch).
+    /// Chỉ cảnh báo, không tự đóng: tự đóng sẽ lưu flight log và giải phóng UAV khi chưa ai xác nhận chuyến bay đã xong.
+    /// Chống trùng bằng chính thông báo đã gửi nên không cần thêm cột.
+    /// </summary>
+    private static async Task<int> NotifyMissionOverdueAsync(ApplicationDbContext db, DateTime now, CancellationToken ct)
+    {
+        var minutes = await MissionResourceGuard.GetPositiveIntSettingAsync(
+            db, SettingKeys.ReminderMissionOverdueMinutes, DefaultMissionOverdueMinutes, ct);
+        var endedBefore = now.AddMinutes(-minutes);
+
+        var missions = await db.Missions
+            .Where(m => !m.IsDeleted
+                        && OpenMissionStatuses.Contains(m.Status)
+                        && m.PlannedEnd != null
+                        && m.PlannedEnd <= endedBefore
+                        && m.ManagerId != Guid.Empty
+                        && !m.MissionCode.StartsWith(MissionCodes.StandalonePrefix)
+                        && !db.Notifications.Any(n => n.ReferenceId == m.Id && n.Type == NotificationTypes.MissionOverdue))
+            .ToListAsync(ct);
+
+        foreach (var mission in missions)
+        {
+            var started = mission.Status is MissionStatus.InProgress or MissionStatus.Suspended;
+            var action = started ? "hãy hoàn thành hoặc tạm dừng nhiệm vụ" : "nhiệm vụ chưa bay, hãy hủy hoặc dời lịch";
+            AddReminder(db, mission.ManagerId, NotificationTypes.MissionOverdue,
+                $"[QUÁ GIỜ KẾT THÚC] Nhiệm vụ {mission.MissionCode}",
+                $"Nhiệm vụ \"{mission.Title}\" đã quá {minutes} phút sau giờ kết thúc dự kiến mà vẫn ở trạng thái {mission.Status}: {action}.",
+                NotificationTypes.MissionReference, mission.Id, now);
+        }
+        return missions.Count;
     }
 
     /// <summary>Defect khẩn còn chờ duyệt quá ngưỡng → Analyst đang được giao của nhiệm vụ.</summary>

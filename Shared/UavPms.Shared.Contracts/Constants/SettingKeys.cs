@@ -52,6 +52,8 @@ public static class SettingKeys
     // Nhắc hạn & quá hạn tự động (spec §5.6)
     /// <summary>Minutes after the planned start before an assigned inspector without check-in is reported overdue (default 15).</summary>
     public const string ReminderCheckInOverdueMinutes = "Reminder:CheckInOverdueMinutes";
+    /// <summary>Số phút sau giờ kết thúc dự kiến mà nhiệm vụ chưa đóng thì cảnh báo Manager (mặc định 30).</summary>
+    public const string ReminderMissionOverdueMinutes = "Reminder:MissionOverdueMinutes";
     /// <summary>Minutes an emergency defect may wait for review before the mission analyst is reminded (default 30).</summary>
     public const string ReminderEmergencyReviewMinutes = "Reminder:EmergencyReviewMinutes";
     /// <summary>Hours before the due date to remind about a normal maintenance ticket (default 24).</summary>

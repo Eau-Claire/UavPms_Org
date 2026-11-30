@@ -34,11 +34,15 @@ public static class NotificationTypes
     /// <summary>Phiếu bảo trì đã quá hạn (Technician được gán + Manager).</summary>
     public const string MaintenanceOverdue = "MAINTENANCE_OVERDUE";
 
+    /// <summary>Nhiệm vụ quá giờ kết thúc mà chưa hoàn thành / hủy: chỉ cảnh báo Manager tạo nhiệm vụ, không tự đóng.</summary>
+    public const string MissionOverdue = "MISSION_OVERDUE";
+
     private static readonly string[] OverdueEmailTypes =
     {
         MissionCheckInOverdue,
         EmergencyDefectReviewOverdue,
-        MaintenanceOverdue
+        MaintenanceOverdue,
+        MissionOverdue
     };
 
     /// <summary>
