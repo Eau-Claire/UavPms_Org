@@ -12,6 +12,19 @@
 
 ## Nhật ký bàn giao (Mới nhất ở trên)
 
+- **[BE 01/12][2026-12-01]** *(FE làm theo)*:
+  - `POST /towers/import` hết lỗi 500. Dòng lỗi (tọa độ ngoài `[-90,90]`/`[-180,180]`, CSV thiếu cột, mã cột đã có ở vùng khác) được tính vào `skippedCount`.
+  - **BRL-09**: phiếu tự sinh khi duyệt defect luôn `Open`, `technicianId: null`. Manager/SystemAdmin giao qua `PUT /maintenance/tickets/{id}/assign`. Bỏ chữ "đã tự giao".
+  - **SignalR phiếu bảo trì**: sự kiện `MaintenanceTicketEvent` `{ ticketId, ticketCode, type, status, missionId, managerId, technicianId, timestamp }`, với `type` ∈ `MaintenanceTicketCreated|Assigned|StatusChanged|MaintenanceProofUploaded|MaintenanceTicketClosed`.
+    - Gửi tới `user:{manager}`, `user:{technician}`, `mission_{id}`, cùng các nhóm mới `maintenance_{ticketId}` (gọi `JoinMaintenanceGroup`/`LeaveMaintenanceGroup`; chỉ bên liên quan của phiếu hoặc SystemAdmin) và `maintenance` (gọi `JoinMaintenanceListGroup`; chỉ SystemAdmin).
+    - Nhận sự kiện thì FE gọi lại `GET /maintenance/tickets/{id}`.
+    - Bắt đầu sửa, gửi nghiệm thu, trả làm lại và đóng phiếu giờ đẩy `NotificationReceived` (chuông). Bỏ `MAINTENANCE_TASK_STATUS_CHANGED` của `MissionLifecycleEvent`.
+  - **Auth**:
+    - JWT `exp` theo `Auth:AccessTokenExpiryMinutes`.
+    - `POST /auth/login` (khi `otpRequired`) và `POST /auth/otp/send` trả `otpExpiresInSeconds`, `otpExpiresAt`, `resendCooldownSeconds`. FE đếm ngược theo các trường này.
+    - Setting đổi là áp dụng ngay ở Identity/AI (bỏ cache 60s). Ngưỡng `Ai:*` dùng cho chấm điểm.
+    - Ẩn khỏi danh sách setting: `Ai:DefaultPreferredModel`, `Ai:TimeoutSeconds`, `Schedule:DefaultPlannedDurationHours`.
+  - `POST /missions/{id}/media`: không gửi `towerId`/`capturedAt` thì BE lấy GPS và giờ chụp từ EXIF, gắn cột mục tiêu gần nhất (không còn tự gắn cột 1).
 - **[BE-REQ-005 RBAC theo vùng][2026-11-29]** *(branch `feat/rbac-region-scope`, chưa merge)*: Spec §4 lên **v2.2** theo BD-02/06/07/11/12. Không đổi URL/schema. Vùng = chỉ vùng gán trực tiếp; Inspector/Analyst/Technician cần assignment **và** vùng; Technician không CRUD UAV; mọi role đọc MF01 trong vùng; telemetry chỉ Admin/Manager/Inspector được giao; báo cáo theo vùng; standalone `STD-` cách ly. **FE làm theo** (bản mới thay bản 28/11): [`FE_HANDOFF_RBAC_REGION_SCOPE.md`](FE_HANDOFF_RBAC_REGION_SCOPE.md).
 - **[BE-REQ-101 Contract Lock][2026-11-28]**: Khóa & **Codex R3 APPROVE** REST PR 1 (`OperationsService`):
   - `POST /api/v1/uavs/{droneId}/inspections` (`SystemAdmin` + `Technician` trong vùng): nhận `sourceType: manual|fc|bist`, `conclusion: Passed|Failed`, `notes`, `metrics[]`, bỏ `preMissionAssessmentId`; trả `readiness: Ready|MaintenanceRequired` (`Healthy`/`Passed` = `Ready`, còn lại = `MaintenanceRequired`). `GET /api/v1/uavs/{droneId}/inspections/latest`, `GET /api/v1/drones/{id}/technical-inspections` (`DESC`, `Analyst` `403`), `GET /api/v1/drones/eligible` (lọc `UserGeographicScopes`, ngoại lệ `SystemAdmin`). `BRL-02`: ghép FC cấm tự gỡ ở Drone khác (`409 FC_ALREADY_PAIRED`), không bịa firmware `"Betaflight"`. `BRL-04`: `basic-technical-check` giữ số đo thật (`connected` boolean, không bịa `0%`), thiếu mục bắt buộc trả `status: Incomplete`, `readiness: MaintenanceRequired`, `missingMetrics[]` để FE báo đỏ & vẫn cho nhập tay bổ sung; chỉ `400 METRICS_REQUIRED` khi rỗng hoàn toàn.

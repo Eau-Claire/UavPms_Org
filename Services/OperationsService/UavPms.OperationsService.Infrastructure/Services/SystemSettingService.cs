@@ -125,9 +125,17 @@ public class SystemSettingService : ISystemSettingService
         return new DroneThresholdSettingsDto(criticalBattery, warningBattery, minRfLink, validityDays);
     }
 
+    // Đã seed nhưng chưa có nơi dùng: ẩn khỏi màn System Settings để Admin không chỉnh một giá trị không có tác dụng.
+    private static readonly string[] KeysWithoutConsumer =
+    {
+        SettingKeys.AiDefaultPreferredModel,
+        SettingKeys.AiTimeoutSeconds,
+        SettingKeys.ScheduleDefaultPlannedDurationHours
+    };
+
     public async Task<IReadOnlyList<SystemSettingDto>> GetAllAsync(string? category = null, CancellationToken ct = default)
     {
-        var query = _db.SystemSettings.AsNoTracking().Where(s => !s.IsDeleted);
+        var query = _db.SystemSettings.AsNoTracking().Where(s => !s.IsDeleted && !KeysWithoutConsumer.Contains(s.Key));
         if (!string.IsNullOrWhiteSpace(category))
         {
             query = query.Where(s => s.Category == category);

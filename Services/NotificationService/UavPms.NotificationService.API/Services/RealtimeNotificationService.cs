@@ -13,6 +13,7 @@ public class RealtimeNotificationService : IRealtimeNotificationService
 {
     private const string MissionLifecycleEventName = "MissionLifecycleEvent";
     private const string AssessmentRealtimeEventName = "AssessmentRealtimeEvent";
+    private const string MaintenanceTicketEventName = "MaintenanceTicketEvent";
     private readonly IHubContext<NotificationHub> _hubContext;
     private readonly INotificationConnectionRegistry _connectionRegistry;
     private readonly ILogger<RealtimeNotificationService> _logger;
@@ -176,6 +177,43 @@ public class RealtimeNotificationService : IRealtimeNotificationService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to broadcast realtime assessment event. AssessmentId={AssessmentId}, Type={Type}", evt.AssessmentId, evt.Type);
+        }
+    }
+
+    /// <summary>
+    /// Một sự kiện cho mỗi thao tác trên phiếu: màn chi tiết phiếu, danh sách của SystemAdmin, Manager + Technician của phiếu
+    /// và nhóm nhiệm vụ (nếu phiếu sinh từ nhiệm vụ). Kết nối thuộc nhiều nhóm chỉ nhận một lần.
+    /// </summary>
+    public async Task SendMaintenanceTicketEventAsync(MaintenanceTicketRealtimeEvent evt, CancellationToken cancellationToken = default)
+    {
+        if (evt == null || evt.TicketId == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            var targetGroups = new HashSet<string>(StringComparer.Ordinal)
+            {
+                NotificationHub.MaintenanceGroupName(evt.TicketId.ToString("D")),
+                NotificationHub.MaintenanceListGroupName,
+                NotificationHub.UserGroupName(evt.ManagerId)
+            };
+            if (evt.TechnicianId is Guid technicianId && technicianId != Guid.Empty)
+            {
+                targetGroups.Add(NotificationHub.UserGroupName(technicianId));
+            }
+            if (evt.MissionId is Guid missionId && missionId != Guid.Empty)
+            {
+                targetGroups.Add(NotificationHub.MissionGroupName(missionId.ToString()));
+            }
+
+            await SendOnceToGroupsAsync(targetGroups, MaintenanceTicketEventName, evt, cancellationToken);
+            _logger.LogInformation("Realtime maintenance ticket event broadcasted. TicketId={TicketId}, Type={Type}", evt.TicketId, evt.Type);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to broadcast realtime maintenance ticket event. TicketId={TicketId}, Type={Type}", evt.TicketId, evt.Type);
         }
     }
 

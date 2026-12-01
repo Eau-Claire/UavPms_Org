@@ -19,7 +19,7 @@ using Xunit;
 namespace UavPms.OperationsService.Tests.Features.Missions;
 
 /// <summary>
-/// BE-REQ-005: FR-011 (từ chối phải có lý do), FR-013 (phiếu giao ngay cho Technician hợp lệ đầu tiên theo thứ tự phân công),
+/// BE-REQ-005: FR-011 (từ chối phải có lý do), BRL-09 (phiếu tự sinh luôn Open, Manager giao thủ công),
 /// FR-014 (nghiệm thu cần ảnh trước + sau, trả làm lại cần lý do).
 /// </summary>
 public class Be005WorkflowRulesTests
@@ -78,23 +78,23 @@ public class Be005WorkflowRulesTests
     }
 
     [Fact]
-    public async Task ApprovingDefect_AssignsTicketToEarliestAssignedTechnician()
+    public async Task ApprovingDefect_LeavesTicketOpen_EvenWithMissionTechnicians()
     {
         var analystId = Guid.NewGuid();
         var analyst = User(analystId, UserRoles.Analyst);
         await using var db = CreateContext(analyst);
         var firstTechnician = Guid.NewGuid();
         var laterTechnician = Guid.NewGuid();
-        // Thêm người phân công sau trước để chắc chắn chọn theo AssignedAt chứ không theo thứ tự thêm.
+        // BRL-09 (Human Owner chốt 01/12): nhiệm vụ có Technician vẫn không tự giao phiếu.
         var (missionId, anomalyId) = await SeedReviewableDefectAsync(db, analystId,
             (laterTechnician, DateTime.UtcNow.AddHours(-1)), (firstTechnician, DateTime.UtcNow.AddHours(-5)));
 
         await new MissionLifecycleService(db, analyst).ReviewDetectionAsync(missionId, anomalyId, new ReviewDetectionRequest("Approved"), CancellationToken.None);
 
         var ticket = await db.MaintenanceTickets.SingleAsync(t => t.AnomalyId == anomalyId);
-        ticket.TechnicianId.Should().Be(firstTechnician);
-        ticket.Status.Should().Be(TicketStatus.Assigned);
-        ticket.AssignedAt.Should().NotBeNull();
+        ticket.TechnicianId.Should().BeNull();
+        ticket.Status.Should().Be(TicketStatus.Open);
+        ticket.AssignedAt.Should().BeNull();
     }
 
     [Fact]

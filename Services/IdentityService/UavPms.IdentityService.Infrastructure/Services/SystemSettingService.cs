@@ -19,8 +19,6 @@ public class SystemSettingService : ISystemSettingService
 {
     private readonly ApplicationDbContext _db;
     private readonly ILogger<SystemSettingService> _logger;
-    private static readonly ConcurrentDictionary<string, (string Value, DateTime ExpiresAt)> Cache = new();
-    private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(60);
 
     public SystemSettingService(ApplicationDbContext db, ILogger<SystemSettingService> logger)
     {
@@ -28,30 +26,23 @@ public class SystemSettingService : ISystemSettingService
         _logger = logger;
     }
 
+    // Không giữ cache RAM: setting do OperationsService ghi (PUT /system-settings) phải có hiệu lực ngay ở đây, mà
+    // IdentityService không nhận được lệnh xóa cache của Ops. Mỗi lần đăng nhập chỉ đọc vài khóa theo chỉ mục.
     public void InvalidateCache()
     {
-        Cache.Clear();
     }
 
     public async Task<string> GetStringAsync(string key, string defaultValue, CancellationToken ct = default)
     {
-        if (Cache.TryGetValue(key, out var cached) && cached.ExpiresAt > DateTime.UtcNow)
-        {
-            return cached.Value;
-        }
-
         try
         {
             var setting = await _db.SystemSettings
                 .AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Key == key && !s.IsDeleted, ct);
 
-            var value = setting != null && !string.IsNullOrWhiteSpace(setting.Value)
+            return setting != null && !string.IsNullOrWhiteSpace(setting.Value)
                 ? setting.Value
                 : defaultValue;
-
-            Cache[key] = (value, DateTime.UtcNow.Add(CacheDuration));
-            return value;
         }
         catch (Exception ex)
         {
@@ -172,7 +163,6 @@ public class SystemSettingService : ISystemSettingService
         }
 
         await _db.SaveChangesAsync(ct);
-        Cache.TryRemove(key, out _);
 
         return new SystemSettingDto(
             setting.Id, setting.Key, setting.Value, setting.Description, setting.Category, setting.DataType, setting.UpdatedAt

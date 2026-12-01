@@ -1446,7 +1446,7 @@ The AI Inspection and Defect Detection module (MF04) constitutes the automated v
 | notes | String (1000) | Textarea | Mandatory if reviewStatus == Rejected; optional if Approved (BR-065). |
 
 - Business Rules Applied:
-    - BR-054 / BR-055: A confirmed defect automatically generates a maintenance ticket with priority and due date matching defect severity. The backend selects the earliest active mission Technician with an active account and direct access to the defect tower's region. If no Technician qualifies, the ticket is created as Open for the Manager to assign.
+    - BR-054 / BR-055: A confirmed defect automatically generates a maintenance ticket with priority and due date matching defect severity. The ticket is always created as Open with no Technician; the Manager or SystemAdmin assigns a Technician manually (BRL-09).
     - BR-065: Rejecting or correcting a detection strictly requires documented technical justification; the original AI model prediction is immutably preserved.
     - BR-066: Only an authenticated Analyst may sign off on defect review outcomes; re-reviewing an existing decision is audited.
     - BR-068: High or Critical defects trigger automated email alerts to the regional Mission Manager.

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
 using Grpc.Core;
 using Microsoft.Extensions.Logging;
@@ -29,7 +30,7 @@ public class InspectionEvaluationGrpcService : InspectionEvaluation.InspectionEv
             request.CategoryCode,
             request.Confidence,
             request.IsEmergencyClass,
-            _options);
+            ThresholdsFor(request));
 
         _logger.LogInformation(
             "Evaluated detection {DetectionId}: Category={CategoryCode}, Confidence={Confidence:P1}, Severity={Severity}, Risk={RiskLevel}, Score={PriorityScore}",
@@ -48,5 +49,32 @@ public class InspectionEvaluationGrpcService : InspectionEvaluation.InspectionEv
             RequiresImmediateAlert = result.RequiresImmediateAlert,
             Reason = result.Reason
         });
+    }
+
+    /// <summary>
+    /// Ngưỡng Ai:* do AIInspectionService gửi kèm (đọc SystemSettings) được ưu tiên để Admin chỉnh là có hiệu lực ngay;
+    /// không gửi hoặc ngoài khoảng hợp lệ thì dùng cấu hình tĩnh, tránh chấm sai vì một giá trị nhập nhầm.
+    /// </summary>
+    private EvaluationThresholdOptions ThresholdsFor(EvaluateDetectionRequest request)
+    {
+        var t = request.Thresholds;
+        if (t == null)
+            return _options;
+
+        var candidate = new EvaluationThresholdOptions
+        {
+            EmergencyConfidenceThreshold = t.EmergencyConfidenceThreshold,
+            CriticalScoreThreshold = t.CriticalScoreThreshold,
+            HighScoreThreshold = t.HighScoreThreshold,
+            MediumScoreThreshold = t.MediumScoreThreshold,
+            EmergencyWeight = t.EmergencyWeight,
+            MaxConfidenceWeight = t.MaxConfidenceWeight
+        };
+        var context = new ValidationContext(candidate);
+        if (Validator.TryValidateObject(candidate, context, null, validateAllProperties: true))
+            return candidate;
+
+        _logger.LogWarning("Ignoring out-of-range evaluation thresholds from request {DetectionId}; using configured defaults.", request.DetectionId);
+        return _options;
     }
 }

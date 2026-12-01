@@ -87,4 +87,7 @@ public class TowerRepository : GenericRepository<Tower>, ITowerRepository
             query = query.Where(t => t.RegionId == regionId.Value);
         return await query.OrderBy(t => t.TowerCode).ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<string>> GetAllTowerCodesAsync(CancellationToken cancellationToken = default) =>
+        await _context.Towers.IgnoreQueryFilters().AsNoTracking().Select(t => t.TowerCode).ToListAsync(cancellationToken);
 }

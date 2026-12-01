@@ -18,8 +18,8 @@ using Xunit;
 namespace UavPms.AIInspectionService.Tests.Features.AIAnalysis;
 
 /// <summary>
-/// Spec Luồng 5 mục 3 (luồng duyệt qua AIInspectionService): phiếu tự sinh báo Technician được gán (DB + sự kiện SignalR)
-/// và Manager của nhiệm vụ; phiếu Emergency mang loại khẩn để NotificationService gửi thêm email.
+/// Luồng duyệt qua AIInspectionService: phiếu tự sinh luôn Open và chỉ báo Manager của nhiệm vụ để giao (BRL-09, Human Owner
+/// chốt 01/12); phiếu Emergency mang loại khẩn để NotificationService gửi thêm email.
 /// </summary>
 public class ReviewTicketNotificationTests
 {
@@ -35,11 +35,10 @@ public class ReviewTicketNotificationTests
     }
 
     [Fact]
-    public async Task ConfirmEmergency_NotifiesTechnicianAndManager_WithEmergencyTypes()
+    public async Task ConfirmEmergency_NotifiesOnlyManager_WithEmergencyType_TicketOpen()
     {
         var missionId = Guid.NewGuid();
         var managerId = Guid.NewGuid();
-        var technicianId = Guid.NewGuid();
         var mediaId = Guid.NewGuid();
         var tower = new Tower { Id = Guid.NewGuid(), RegionId = Guid.NewGuid() };
         var anomaly = new DetectedAnomaly
@@ -59,10 +58,6 @@ public class ReviewTicketNotificationTests
         missionRepo.Setup(r => r.GetByIdAsync(missionId, false, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Mission { Id = missionId, ManagerId = managerId });
 
-        var assignments = new List<MissionAssignment>
-        {
-            new() { MissionId = missionId, UserId = technicianId, AssignmentRole = MissionAssignment.TechnicianRole, AssignedAt = DateTime.UtcNow }
-        };
         var tickets = new List<MaintenanceTicket>();
         var notifications = new List<Notification>();
         var outbox = new List<OutboxMessage>();
@@ -79,13 +74,7 @@ public class ReviewTicketNotificationTests
             Mock.Of<IEventPublisher>(),
             ticketRepository: CollectingRepo(tickets).Object,
             missionRepository: missionRepo.Object,
-            assignmentRepository: CollectingRepo(assignments).Object,
-            notificationRepository: CollectingRepo(notifications).Object,
-            userRepository: CollectingRepo(new List<User> { new() { Id = technicianId, Status = "Active" } }).Object,
-            userScopeRepository: CollectingRepo(new List<UserGeographicScope>
-            {
-                new() { UserId = technicianId, RegionId = tower.RegionId }
-            }).Object);
+            notificationRepository: CollectingRepo(notifications).Object);
 
         await handler.Handle(new ReviewMissionAiDetectionCommand
         {
@@ -96,12 +85,11 @@ public class ReviewTicketNotificationTests
         }, CancellationToken.None);
 
         var ticket = tickets.Should().ContainSingle().Subject;
-        notifications.Should().HaveCount(2);
-        notifications.Should().ContainSingle(n => n.UserId == technicianId &&
-            n.Type == NotificationTypes.WithUrgency(NotificationTypes.MaintenanceAssigned, true));
+        ticket.Status.Should().Be(MaintenanceTicket.StatusOpen);
+        ticket.TechnicianId.Should().BeNull();
         notifications.Should().ContainSingle(n => n.UserId == managerId &&
             n.Type == NotificationTypes.WithUrgency(NotificationTypes.MaintenanceTicketCreated, true));
         notifications.Should().OnlyContain(n => n.ReferenceId == ticket.Id && n.ReferenceType == NotificationTypes.MaintenanceTicketReference);
-        outbox.Should().ContainSingle(m => m.MessageType == nameof(MaintenanceTicketAssignedEvent));
+        outbox.Should().NotContain(m => m.MessageType == nameof(MaintenanceTicketAssignedEvent));
     }
 }

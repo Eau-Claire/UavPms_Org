@@ -19,6 +19,7 @@ public class GrpcInspectionEvaluationClient(
     {
         try
         {
+            var thresholds = await ThresholdsAsync(cancellationToken);
             using var deadlineCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadlineCts.CancelAfter(TimeSpan.FromSeconds(3));
 
@@ -31,7 +32,8 @@ public class GrpcInspectionEvaluationClient(
                     IsEmergencyClass = request.IsEmergencyClass,
                     MissionId = request.MissionId?.ToString() ?? string.Empty,
                     MediaId = request.MediaId.ToString(),
-                    DetectionId = request.DetectionId ?? string.Empty
+                    DetectionId = request.DetectionId ?? string.Empty,
+                    Thresholds = thresholds
                 },
                 cancellationToken: deadlineCts.Token);
 
@@ -58,6 +60,24 @@ public class GrpcInspectionEvaluationClient(
 
             return await CreateFallbackResultAsync(request, cancellationToken);
         }
+    }
+
+    /// <summary>Ngưỡng Ai:* hiện tại từ SystemSettings, gửi kèm để InspectionEvaluationService chấm theo cấu hình mới nhất.</summary>
+    private async Task<EvaluationThresholds?> ThresholdsAsync(CancellationToken cancellationToken)
+    {
+        if (systemSettingService == null)
+            return null;
+
+        var settings = await systemSettingService.GetAiEvaluationSettingsAsync(cancellationToken);
+        return new EvaluationThresholds
+        {
+            EmergencyConfidenceThreshold = settings.EmergencyConfidenceThreshold,
+            CriticalScoreThreshold = settings.CriticalScoreThreshold,
+            HighScoreThreshold = settings.HighScoreThreshold,
+            MediumScoreThreshold = settings.MediumScoreThreshold,
+            EmergencyWeight = settings.EmergencyWeight,
+            MaxConfidenceWeight = settings.MaxConfidenceWeight
+        };
     }
 
     private async Task<DetectionEvaluationResult> CreateFallbackResultAsync(

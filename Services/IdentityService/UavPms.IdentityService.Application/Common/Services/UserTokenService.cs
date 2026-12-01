@@ -49,14 +49,15 @@ public class UserTokenService : IUserTokenService
         // 1. Trích xuất danh sách Roles của user
         var roles = user.UserRoles?.Select(r => r.Role!.RoleName).ToList() ?? new();
 
-        // 2. Sinh Access Token và Refresh Token
-        var accessToken = _jwtProvider.GenerateAccessToken(user, roles);
-        var refreshToken = _jwtProvider.GenerateRefreshToken();
-
-        // 3. Đọc thời gian hết hạn AccessToken từ database (hoặc JwtOptions mặc định)
+        // 2. Thời hạn AccessToken lấy từ System Settings (hoặc JwtOptions mặc định); cùng giá trị cho JWT và expiresIn
+        // để FE làm mới token đúng lúc token thật hết hạn.
         var expiryMinutes = tokenSettings.AccessTokenExpiryMinutes > 0
             ? tokenSettings.AccessTokenExpiryMinutes
             : _jwtOptions.ExpiryMinutes;
+
+        // 3. Sinh Access Token và Refresh Token
+        var accessToken = _jwtProvider.GenerateAccessToken(user, roles, expiryMinutes);
+        var refreshToken = _jwtProvider.GenerateRefreshToken();
 
         // 4. Chính sách đăng nhập đơn thiết bị (Single Active Session):
         // Thu hồi toàn bộ Refresh Token đang hoạt động trước đó của người dùng

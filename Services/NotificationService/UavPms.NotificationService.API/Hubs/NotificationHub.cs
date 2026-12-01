@@ -218,6 +218,74 @@ public class NotificationHub : Hub
         }
     }
 
+    public static string MaintenanceGroupName(string ticketId) => $"maintenance_{ticketId}";
+    public const string MaintenanceListGroupName = "maintenance";
+
+    /// <summary>
+    /// Màn chi tiết phiếu: chỉ SystemAdmin, Manager phụ trách hoặc Technician được giao của phiếu được nhận cập nhật.
+    /// </summary>
+    public async Task JoinMaintenanceGroup(string ticketId)
+    {
+        if (!Guid.TryParse(ticketId, out var ticketGuid))
+        {
+            throw new HubException("Maintenance group is invalid.");
+        }
+
+        var userId = GetCurrentUserId() ?? throw new HubException("User identity is invalid.");
+        if (!HasRole(UserRoles.SystemAdmin) && !await IsTicketPartyAsync(ticketGuid, userId))
+        {
+            throw new HubException("Maintenance access is denied.");
+        }
+
+        var groupName = MaintenanceGroupName(ticketGuid.ToString("D"));
+        await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
+        _connectionRegistry.AddToGroup(groupName, Context.ConnectionId);
+    }
+
+    public async Task LeaveMaintenanceGroup(string ticketId)
+    {
+        if (Guid.TryParse(ticketId, out var ticketGuid))
+        {
+            var groupName = MaintenanceGroupName(ticketGuid.ToString("D"));
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
+            _connectionRegistry.RemoveFromGroup(groupName, Context.ConnectionId);
+        }
+    }
+
+    /// <summary>
+    /// Danh sách mọi phiếu chỉ cho SystemAdmin: sự kiện mang mã phiếu của mọi vùng. Manager / Technician nhận cập nhật
+    /// phiếu của mình qua nhóm user:{id}.
+    /// </summary>
+    public async Task JoinMaintenanceListGroup()
+    {
+        if (GetCurrentUserId() == null || !HasRole(UserRoles.SystemAdmin))
+        {
+            throw new HubException("Maintenance list access is denied.");
+        }
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, MaintenanceListGroupName);
+        _connectionRegistry.AddToGroup(MaintenanceListGroupName, Context.ConnectionId);
+    }
+
+    public async Task LeaveMaintenanceListGroup()
+    {
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, MaintenanceListGroupName);
+        _connectionRegistry.RemoveFromGroup(MaintenanceListGroupName, Context.ConnectionId);
+    }
+
+    private async Task<bool> IsTicketPartyAsync(Guid ticketId, Guid userId)
+    {
+        if (_scopeFactory == null)
+        {
+            return false;
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        return await db.MaintenanceTickets.AnyAsync(ticket => ticket.Id == ticketId
+            && (ticket.ManagerId == userId || ticket.TechnicianId == userId));
+    }
+
     private bool HasRole(string role)
     {
         return Context.User?.FindAll(ClaimTypes.Role)

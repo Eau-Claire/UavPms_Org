@@ -179,24 +179,16 @@ public class MissionController : ControllerBase
     public async Task<IActionResult> UploadMedia(
         Guid id,
         [FromForm] Guid? towerId,
-        [FromForm] DateTime capturedAt,
+        [FromForm] DateTime? capturedAt,
         [FromForm] double? latitude,
         [FromForm] double? longitude,
         IFormFile file,
         CancellationToken ct = default)
     {
-        if (!towerId.HasValue || towerId.Value == Guid.Empty)
-        {
-            // Không chỉ định cột: dùng cột đầu tiên của nhiệm vụ nếu có (video hành lang có thể không gắn cột).
-            var missionDetails = await _mediator.Send(new GetMissionDetailsQuery(id), ct);
-            var firstTowerId = missionDetails?.Targets.Select(t => t.TowerId).FirstOrDefault(t => t != Guid.Empty);
-            towerId = firstTowerId.HasValue && firstTowerId.Value != Guid.Empty ? firstTowerId : null;
-        }
-
-        if (capturedAt == default)
-        {
-            capturedAt = DateTime.UtcNow;
-        }
+        // FR-012: không chọn cột / không gửi giờ chụp thì để trống; handler đọc EXIF (GPS, DateTimeOriginal), gắn cột
+        // mục tiêu gần nhất và chỉ dùng giờ hiện tại khi EXIF cũng không có.
+        if (towerId == Guid.Empty)
+            towerId = null;
 
         await using var stream = file?.OpenReadStream() ?? Stream.Null;
 
@@ -204,7 +196,7 @@ public class MissionController : ControllerBase
         {
             MissionId = id,
             TowerId = towerId,
-            CapturedAt = capturedAt,
+            CapturedAt = capturedAt ?? default,
             Latitude = latitude,
             Longitude = longitude,
             FileStream = stream,

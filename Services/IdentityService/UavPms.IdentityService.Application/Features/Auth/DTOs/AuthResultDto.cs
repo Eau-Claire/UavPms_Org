@@ -11,6 +11,9 @@ public class AuthResultDto
     public int? ExpiresIn { get; set; }
     public AuthUserDto? User { get; set; }
     public string? DeviceTrustToken { get; set; }
+    public int? OtpExpiresInSeconds { get; set; }
+    public DateTime? OtpExpiresAt { get; set; }
+    public int? ResendCooldownSeconds { get; set; }
 
     public static AuthResultDto SuccessResult(string accessToken, string refreshToken, int expiresIn,
         AuthUserDto user, string? deviceTrustToken = null)
@@ -28,14 +31,17 @@ public class AuthResultDto
         };
     }
 
-    public static AuthResultDto OtpRequiredResult(string email)
+    public static AuthResultDto OtpRequiredResult(string email, OtpTimingDto? timing = null)
     {
         return new AuthResultDto
         {
             Success = true,
             Message = "Otp required",
             OtpRequired = true,
-            Email = email
+            Email = email,
+            OtpExpiresInSeconds = timing?.OtpExpiresInSeconds,
+            OtpExpiresAt = timing?.OtpExpiresAt,
+            ResendCooldownSeconds = timing?.ResendCooldownSeconds
         };
     }
 }

@@ -157,3 +157,13 @@ public class UserGeographicScopeConfiguration : IEntityTypeConfiguration<UserGeo
         builder.HasKey(e => e.Id);
     }
 }
+
+public class MaintenanceTicketConfiguration : IEntityTypeConfiguration<MaintenanceTicket>
+{
+    public void Configure(EntityTypeBuilder<MaintenanceTicket> builder)
+    {
+        // Chỉ đọc: migration của bảng thuộc OperationsService.
+        builder.ToTable("MaintenanceTickets");
+        builder.HasKey(e => e.Id);
+    }
+}

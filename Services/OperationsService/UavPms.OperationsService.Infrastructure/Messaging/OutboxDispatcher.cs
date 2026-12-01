@@ -102,6 +102,10 @@ public sealed class OutboxDispatcher : BackgroundService
             JsonSerializer.Deserialize<MaintenanceTicketAssignedEvent>(payload)
             ?? throw new JsonException("Invalid maintenance ticket assigned outbox payload.")),
 
+        nameof(MaintenanceTicketRealtimeEvent) => publisher.PublishAsync(
+            JsonSerializer.Deserialize<MaintenanceTicketRealtimeEvent>(payload)
+            ?? throw new JsonException("Invalid maintenance ticket realtime outbox payload.")),
+
         "MissionCreatedFromAssessment" or nameof(MissionCreatedFromAssessmentEvent) => publisher.PublishAsync(
             JsonSerializer.Deserialize<MissionCreatedFromAssessmentEvent>(payload)
             ?? throw new JsonException("Invalid mission created from assessment outbox payload.")),

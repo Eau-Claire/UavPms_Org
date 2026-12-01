@@ -77,7 +77,7 @@ public class MaintenanceNotificationRecipientsTests
     }
 
     [Fact]
-    public async Task ApprovingDefect_NotifiesAssignedTechnicianWithRealtimeEvent_AndMissionManager()
+    public async Task ApprovingDefect_WithMissionTechnician_NotifiesOnlyManager()
     {
         var analystId = Guid.NewGuid();
         var technicianId = Guid.NewGuid();
@@ -88,15 +88,12 @@ public class MaintenanceNotificationRecipientsTests
         await new MissionLifecycleService(db, analyst).ReviewDetectionAsync(mission.Id, anomalyId, new ReviewDetectionRequest("Approved"), CancellationToken.None);
 
         var ticket = await db.MaintenanceTickets.SingleAsync(t => t.AnomalyId == anomalyId);
+        // BRL-09: phiếu chờ Manager giao, Technician của nhiệm vụ chỉ được báo khi Manager giao phiếu.
         var notifications = await db.Notifications.Where(n => n.ReferenceId == ticket.Id).ToListAsync();
-        notifications.Should().HaveCount(2);
-        notifications.Should().ContainSingle(n => n.UserId == technicianId && n.Type.StartsWith(NotificationTypes.MaintenanceAssigned));
         notifications.Should().ContainSingle(n => n.UserId == mission.ManagerId && n.Type.StartsWith(NotificationTypes.MaintenanceTicketCreated));
+        notifications.Should().NotContain(n => n.UserId == technicianId);
         notifications.Should().OnlyContain(n => n.ReferenceType == NotificationTypes.MaintenanceTicketReference);
-
-        // Một sự kiện outbox để NotificationService đẩy SignalR cho đúng thông báo của Technician.
-        var outbox = await db.OutboxMessages.Where(m => m.MessageType == nameof(MaintenanceTicketAssignedEvent)).ToListAsync();
-        outbox.Should().ContainSingle().Which.Payload.Should().Contain(technicianId.ToString());
+        (await db.OutboxMessages.AnyAsync(m => m.MessageType == nameof(MaintenanceTicketAssignedEvent))).Should().BeFalse();
     }
 
     [Fact]

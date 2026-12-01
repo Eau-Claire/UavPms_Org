@@ -1529,19 +1529,14 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                         ? await MissionResourceGuard.GetPositiveIntSettingAsync(_db, SettingKeys.MaintenanceEmergencySlaDays, MissionResourceGuard.DefaultEmergencySlaDays, ct)
                         : await MissionResourceGuard.GetPositiveIntSettingAsync(_db, SettingKeys.MaintenanceStandardSlaDays, MissionResourceGuard.DefaultStandardSlaDays, ct);
 
-                    // FR-013: giao ngay cho Technician hợp lệ đầu tiên của nhiệm vụ; không có thì để Open cho Manager giao.
-                    var ticketRegionId = await _db.Towers.Where(t => t.Id == anomaly.TowerId)
-                        .Select(t => (Guid?)t.RegionId).SingleOrDefaultAsync(ct);
-                    var leadTechnicianId = await LeadTechnicianIdAsync(mission, ticketRegionId, ct);
+                    // BRL-09: phiếu tự sinh luôn Open, chưa có Technician; Manager / SystemAdmin giao thủ công trên màn Phiếu bảo trì.
                     var ticket = new MaintenanceTicket
                     {
                         Id = Guid.NewGuid(),
                         TicketCode = $"TKT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
                         AnomalyId = anomaly.Id,
                         ManagerId = mission.ManagerId,
-                        TechnicianId = leadTechnicianId,
-                        AssignedAt = leadTechnicianId.HasValue ? now : null,
-                        Status = leadTechnicianId.HasValue ? TicketStatus.Assigned : TicketStatus.Open,
+                        Status = TicketStatus.Open,
                         Priority = priority,
                         Description = MaintenanceTicketDescription.FromDefectName(anomaly.Category?.CategoryName),
                         DueDate = now.AddDays(slaDays),
@@ -1549,9 +1544,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                     };
 
                     _db.MaintenanceTickets.Add(ticket);
-                    // Spec Luồng 5 mục 3: báo Technician được gán phiếu (DB + SignalR) và Manager của nhiệm vụ.
-                    if (leadTechnicianId is Guid technicianId)
-                        MaintenanceTicketNotifications.NotifyTechnicianAssigned(_db, ticket, technicianId, anomaly.TowerId, now);
+                    // Báo Manager của nhiệm vụ để giao phiếu; Technician chỉ được báo khi Manager giao.
                     MaintenanceTicketNotifications.NotifyManagerTicketCreated(_db, ticket, mission.ManagerId);
                     createdTaskId = ticket.Id.ToString();
                 }
@@ -2185,31 +2178,6 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         if (!isAssignedAnalyst || !await RegionScope.IsGrantedAsync(_db, _current, mission.RegionId, ct))
             throw new ForbiddenException("DEFECT_REVIEW_DENIED");
     }
-    /// <summary>
-    /// FR-013 (BRL-09): Technician hợp lệ đầu tiên của nhiệm vụ theo thứ tự phân công bất biến (AssignedAt, rồi Id):
-    /// assignment Active vai trò TECHNICIAN, chưa bị thay / hủy, tài khoản đang hoạt động.
-    /// </summary>
-    private async Task<Guid?> LeadTechnicianIdAsync(Mission mission, Guid? ticketRegionId, CancellationToken ct)
-    {
-        if (ticketRegionId is not Guid regionId)
-            return null;
-
-        var assignments = mission.ActiveAssignments()
-            .Where(a => a.HasRole(MissionAssignment.TechnicianRole)
-                    && a.ResponseStatus != MissionAssignmentResponse.Replaced
-                    && a.ResponseStatus != MissionAssignmentResponse.Cancelled
-                    && a.User != null && IsActive(a.User.Status))
-            .OrderBy(a => a.AssignedAt)
-            .ThenBy(a => a.Id)
-            .Select(a => a.UserId)
-            .ToList();
-        var scopedUsers = await _db.UserGeographicScopes.AsNoTracking()
-            .Where(s => s.RegionId == regionId && assignments.Contains(s.UserId))
-            .Select(s => s.UserId)
-            .ToListAsync(ct);
-        return assignments.Where(scopedUsers.Contains).Select(id => (Guid?)id).FirstOrDefault();
-    }
-
     private static bool IsActive(string status) => status.Equals("Active", StringComparison.OrdinalIgnoreCase) || status.Equals("Enabled", StringComparison.OrdinalIgnoreCase);
     /// <summary>BR-32: personnel, UAV, targets and priority are frozen once the mission has started (also while suspended after the start).</summary>
     private static void RequirePreExecution(Mission m) { if (m.Status is MissionStatus.InProgress or MissionStatus.Completed or MissionStatus.Cancelled || m.StartedAt != null) throw new BusinessRuleException("MISSION_IMMUTABLE_AFTER_START"); }

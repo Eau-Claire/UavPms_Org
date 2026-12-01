@@ -42,8 +42,10 @@ public class UploadInspectionImageCommandValidator : AbstractValidator<UploadIns
             .Must(x => InspectionMediaFileValidator.IsValid(x.FileStream, x.ContentType))
             .WithMessage("The file signature is invalid or the media cannot be decoded.");
 
+        // Để trống (default) thì handler lấy giờ chụp từ EXIF, không có nữa mới dùng giờ hiện tại.
         RuleFor(x => x.CapturedAt)
-            .Must(value => value != default && value.ToUniversalTime() <= DateTime.UtcNow.AddMinutes(5))
+            .Must(value => value.ToUniversalTime() <= DateTime.UtcNow.AddMinutes(5))
+            .When(x => x.CapturedAt != default)
             .WithMessage("Capture timestamp is invalid.");
 
         RuleFor(x => x.Latitude)

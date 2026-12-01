@@ -31,12 +31,9 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005Report
 # 2026-11-29: Human Owner duyệt mở GET /ai-analysis/{id} cho Technician; đổi hẹp 1 assertion trong AiRbacAuthorizationAuditTests.cs (file vẫn khóa)
 # 2026-11-29: Human Owner duyệt gỡ cảnh báo legacy bước 1 (FR-013); đổi hẹp các assertion EmergencyAlert/CreatedAlerts trong AiBottomUpModularIntegrationTests.cs (file vẫn khóa)
 # BE-REQ-005 FR-007/008/011/013/014 (2026-11-29): GPS check-in 49/51m, start from Ready only, reject reason, lead technician ticket, before/after proofs, rework reason, AI retry only after Failed
-Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Be005WorkflowRulesTests.cs
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005MissionFlowTests.cs
 # FR-015 notification (2026-11-29): accept/check-in báo Manager 1 lần, phiếu tự sinh báo Technician + Manager, tiến độ phiếu 2 chiều
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/NotificationRecipientsTests.cs
-Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MaintenanceNotificationRecipientsTests.cs
-Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/ReviewTicketNotificationTests.cs
 # Spec §5.6 nhắc hạn (2026-11-29): quá hạn check-in, nhắc duyệt defect khẩn, nhắc hạn/quá hạn phiếu, mỗi mốc một lần (mutation bỏ cờ *NotifiedAt → 3/3 fail)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/DeadlineReminderJobTests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/OutboxDispatcherRoutingTests.cs
@@ -53,8 +50,6 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Targ
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MissionRosterRolesTests.cs
 # F3: lượt AI kẹt Queued/Processing quá ngưỡng → Failed (AI_TIMEOUT) và báo người upload (2026-11-30; RED 1/3 fail trên stub, 2 ca phủ định)
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/AiRunTimeoutJobTests.cs
-# F4: luồng AI chọn Technician bỏ qua tài khoản không Active như luồng Ops (2026-11-30; RED 2/2 fail trên code cũ)
-Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/LeadTechnicianActiveAccountTests.cs
 # F1: chỉ Technician được giao / Admin bắt đầu sửa và gửi nghiệm thu, Manager không làm thay (2026-11-30; RED 2/5 fail trên code cũ)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TicketWorkByTechnicianTests.cs
 # FR-014: ảnh khuyết tật gốc tính là ảnh trước sửa chữa (FE chỉ tải ảnh sau) (2026-11-30; RED 1/3 fail trên code cũ, 2 ca giữ luật cũ)
@@ -63,3 +58,24 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/D
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MissionOverdueReminderTests.cs
 # Bỏ standalone: upload AI bắt buộc missionId (2026-11-30; RED 2/2 fail trên code cũ)
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/UploadRequiresMissionTests.cs
+# P0-1 import cột với DbContext bật retry, đếm dòng bỏ qua, mã trùng ngoài vùng Manager (2026-12-01; RED 3/3 fail trên code cũ: execution strategy từ chối transaction thủ công + vi phạm unique TowerCode)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/TowerImportTests.cs
+# P1-5 / FR-012: /missions/{id}/media không tự điền cột đầu tiên và giờ hiện tại, để handler đọc EXIF + gắn cột gần nhất (2026-12-01; RED: capturedAt bắt buộc, controller tự chọn cột)
+# P0-2 / BRL-09: phiếu tự sinh luôn Open, chưa có Technician, Manager giao thủ công (Human Owner chốt 2026-12-01; RED 1/1 fail: phiếu Assigned cho Technician của nhiệm vụ)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/AutoTicketManualAssignmentTests.cs
+# P1-3: tiến độ phiếu bảo trì đẩy chuông (NotificationPushEvent) cho bên kia + MaintenanceTicketRealtimeEvent qua outbox; hub nhóm maintenance_{id} chỉ bên liên quan / SystemAdmin, nhóm danh sách chỉ SystemAdmin (2026-12-01; RED: Ops 3/3 fail, Notification không biên dịch)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TicketRealtimeProgressTests.cs
+Services/NotificationService/UavPms.NotificationService.Tests/Features/Notifications/MaintenanceTicketRealtimeTests.cs
+# P1-4 (Human Owner duyệt vùng Auth 2026-12-01): JWT ký theo Auth:AccessTokenExpiryMinutes, login/otp-send trả otpExpiresInSeconds/otpExpiresAt/resendCooldownSeconds, IdentityService đọc setting không qua cache RAM (RED: không biên dịch)
+Services/IdentityService/UavPms.IdentityService.Tests/Features/Auth/AuthSettingsFromSystemSettingsTests.cs
+# P1-4: InspectionEvaluationService chấm theo ngưỡng Ai:* gửi kèm request, ngưỡng thiếu/ngoài khoảng thì dùng cấu hình tĩnh (2026-12-01; RED 1/2 fail trên code cũ)
+Services/InspectionEvaluationService/UavPms.InspectionEvaluationService.Tests/DynamicThresholdTests.cs
+# P1-4: màn System Settings ẩn khóa đã seed nhưng chưa có nơi dùng (2026-12-01; RED 1/1 fail trên code cũ)
+Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/UnusedSettingKeysHiddenTests.cs
+# 2026-12-01: Human Owner duyệt (BRL-09 + sửa fixture): đổi hẹp ca phiếu tự sinh trong Be005WorkflowRulesTests, MaintenanceNotificationRecipientsTests, ReviewTicketNotificationTests sang phiếu Open / chỉ báo Manager; xóa LeadTechnicianActiveAccountTests (F4 không còn áp dụng); thêm Headers cho FormFile trong MissionMediaExifFallbackTests
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/MissionMediaExifFallbackTests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Be005WorkflowRulesTests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MaintenanceNotificationRecipientsTests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/ReviewTicketNotificationTests.cs
+# P1-4: AIInspectionService gửi ngưỡng Ai:* từ SystemSettings kèm request gRPC và đọc setting không qua cache RAM (2026-12-01; RED 2/2 fail trên code cũ)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/AiSettingsFromSystemSettingsTests.cs

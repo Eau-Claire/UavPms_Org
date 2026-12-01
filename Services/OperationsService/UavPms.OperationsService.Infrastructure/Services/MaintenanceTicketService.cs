@@ -25,18 +25,15 @@ public class MaintenanceTicketService : IMaintenanceTicketService
 {
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserServices _currentUser;
-    private readonly IMissionRealtimeNotifier? _notifier;
     private readonly IFileStorageService? _fileStorage;
 
     public MaintenanceTicketService(
         ApplicationDbContext db,
         ICurrentUserServices currentUser,
-        IMissionRealtimeNotifier? notifier = null,
         IFileStorageService? fileStorage = null)
     {
         _db = db;
         _currentUser = currentUser;
-        _notifier = notifier;
         _fileStorage = fileStorage;
     }
 
@@ -129,6 +126,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         });
 
         MaintenanceTicketNotifications.NotifyTechnicianAssigned(_db, ticket, tech.Id, anomaly.TowerId, now);
+        await AddTicketEventAsync(ticket, MaintenanceTicketRealtimeEvent.Created, ct);
 
         await _db.SaveChangesAsync(ct);
 
@@ -190,6 +188,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         });
 
         MaintenanceTicketNotifications.NotifyTechnicianAssigned(_db, ticket, tech.Id, ticket.Anomaly?.TowerId, now);
+        await AddTicketEventAsync(ticket, MaintenanceTicketRealtimeEvent.Assigned, ct);
 
         await _db.SaveChangesAsync(ct);
         return MapToDto(ticket);
@@ -270,18 +269,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                     throw new BusinessRuleException("REWORK_REASON_REQUIRED", "A reason is required to return the ticket for rework.");
                 }
                 ticket.Status = TicketStatus.InProgress;
-                if (ticket.TechnicianId.HasValue)
-                {
-                    _db.Notifications.Add(new Notification
-                    {
-                        UserId = ticket.TechnicianId.Value,
-                        Title = "Yêu cầu sửa chữa lại",
-                        Body = $"Minh chứng cho phiếu bảo trì {ticket.TicketCode} bị từ chối: {reason.Trim()}. Vui lòng thực hiện và tải lại minh chứng.",
-                        Type = "MAINTENANCE_REWORK_REQUIRED",
-                        ReferenceType = "MaintenanceTicket",
-                        ReferenceId = ticket.Id,
-                    });
-                }
+                NotifyTicketParty(ticket.TechnicianId, ticket, "MAINTENANCE_REWORK_REQUIRED", "Yêu cầu sửa chữa lại",
+                    $"Minh chứng cho phiếu bảo trì {ticket.TicketCode} bị từ chối: {reason.Trim()}. Vui lòng thực hiện và tải lại minh chứng.");
             }
             else if (ticket.Status is TicketStatus.Assigned or TicketStatus.Open)
             {
@@ -353,34 +342,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         }
 
         ticket.UpdatedAt = DateTime.UtcNow;
+        await AddTicketEventAsync(ticket, MaintenanceTicketRealtimeEvent.StatusChanged, ct);
         await _db.SaveChangesAsync(ct);
-
-        if (_notifier != null && ticket.AnomalyId != Guid.Empty)
-        {
-            try
-            {
-                var missionId = await _db.DetectedAnomalies
-                    .Where(a => a.Id == ticket.AnomalyId)
-                    .Select(a => a.Media != null ? a.Media.MissionId : (Guid?)null)
-                    .FirstOrDefaultAsync(ct);
-
-                if (missionId.HasValue)
-                {
-                    await _notifier.NotifyAsync(new MissionLifecycleEventDto
-                    {
-                        MissionId = missionId.Value.ToString(),
-                        Type = "MAINTENANCE_TASK_STATUS_CHANGED",
-                        Status = ticket.Status.ToString(),
-                        Reason = $"Ticket {ticket.TicketCode} status updated to {ticket.Status}",
-                        Timestamp = DateTime.UtcNow
-                    }, ct);
-                }
-            }
-            catch
-            {
-                // Non-blocking realtime event
-            }
-        }
 
         return MapToDto(ticket);
     }
@@ -444,6 +407,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         };
 
         _db.MaintenanceProofs.Add(proof);
+        await AddTicketEventAsync(ticket, MaintenanceTicketRealtimeEvent.ProofUploaded, ct);
         await _db.SaveChangesAsync(ct);
 
         return new MaintenanceProofDto
@@ -543,6 +507,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         ticket.ResolvedAt = DateTime.UtcNow;
         ticket.UpdatedAt = DateTime.UtcNow;
 
+        await AddTicketEventAsync(ticket, MaintenanceTicketRealtimeEvent.Closed, ct);
+
         // Auto-resolve linked anomaly
         var anomaly = await _db.DetectedAnomalies.FirstOrDefaultAsync(a => a.Id == ticket.AnomalyId, ct);
         if (anomaly != null)
@@ -574,33 +540,6 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         {
             _db.Entry(anomaly).State = EntityState.Unchanged;
             await _db.SaveChangesAsync(ct);
-        }
-
-        if (_notifier != null && ticket.AnomalyId != Guid.Empty)
-        {
-            try
-            {
-                var missionId = await _db.DetectedAnomalies
-                    .Where(a => a.Id == ticket.AnomalyId)
-                    .Select(a => a.Media != null ? a.Media.MissionId : (Guid?)null)
-                    .FirstOrDefaultAsync(ct);
-
-                if (missionId.HasValue)
-                {
-                    await _notifier.NotifyAsync(new MissionLifecycleEventDto
-                    {
-                        MissionId = missionId.Value.ToString(),
-                        Type = "MAINTENANCE_TASK_STATUS_CHANGED",
-                        Status = "Closed",
-                        Reason = $"Ticket {ticket.TicketCode} closed and resolved",
-                        Timestamp = DateTime.UtcNow
-                    }, ct);
-                }
-            }
-            catch
-            {
-                // Non-blocking realtime event
-            }
         }
 
         return MapToDto(ticket);
@@ -860,7 +799,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         if (recipientId is not Guid userId || userId == Guid.Empty || userId == _currentUser.UserId)
             return;
 
-        _db.Notifications.Add(new Notification
+        var now = DateTime.UtcNow;
+        var notification = new Notification
         {
             UserId = userId,
             Title = title,
@@ -868,6 +808,59 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             Type = type,
             ReferenceType = NotificationTypes.MaintenanceTicketReference,
             ReferenceId = ticket.Id,
+            SentAt = now,
+        };
+        _db.Notifications.Add(notification);
+
+        // Cùng transaction với bản ghi: NotificationService nhận sự kiện, tìm đúng thông báo này và đẩy chuông SignalR.
+        var pushEvent = new NotificationPushEvent
+        {
+            UserId = userId,
+            NotificationId = notification.Id,
+            Type = type,
+            Title = title,
+            Body = body,
+            ReferenceType = NotificationTypes.MaintenanceTicketReference,
+            ReferenceId = ticket.Id,
+            SentAt = now
+        };
+        _db.OutboxMessages.Add(new OutboxMessage
+        {
+            Id = Guid.NewGuid(),
+            MessageType = nameof(NotificationPushEvent),
+            Payload = JsonSerializer.Serialize(pushEvent),
+            OccurredAt = now
+        });
+    }
+
+    /// <summary>
+    /// Sự kiện realtime của phiếu (một sự kiện mỗi thao tác) ghi vào outbox cùng transaction với thay đổi, để màn chi tiết
+    /// phiếu của Manager / Technician và nhóm nhiệm vụ tự cập nhật. Chỉ mang trạng thái, FE gọi lại API theo quyền.
+    /// </summary>
+    private async Task AddTicketEventAsync(MaintenanceTicket ticket, string type, CancellationToken ct)
+    {
+        var missionId = await _db.DetectedAnomalies
+            .Where(a => a.Id == ticket.AnomalyId && a.Media != null)
+            .Select(a => (Guid?)a.Media!.MissionId)
+            .FirstOrDefaultAsync(ct);
+        var now = DateTime.UtcNow;
+        var ticketEvent = new MaintenanceTicketRealtimeEvent
+        {
+            TicketId = ticket.Id,
+            TicketCode = ticket.TicketCode,
+            Type = type,
+            Status = ticket.Status.ToString(),
+            MissionId = missionId,
+            ManagerId = ticket.ManagerId,
+            TechnicianId = ticket.TechnicianId,
+            Timestamp = now
+        };
+        _db.OutboxMessages.Add(new OutboxMessage
+        {
+            Id = Guid.NewGuid(),
+            MessageType = nameof(MaintenanceTicketRealtimeEvent),
+            Payload = JsonSerializer.Serialize(ticketEvent),
+            OccurredAt = now
         });
     }
 

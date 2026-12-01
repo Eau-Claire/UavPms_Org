@@ -65,7 +65,13 @@ public class AuthController : ControllerBase
 
         if (result.OtpRequired)
         {
-            return Ok(new ApiResponse(true, "OTP required", new { result.Email }));
+            return Ok(new ApiResponse(true, "OTP required", new
+            {
+                result.Email,
+                result.OtpExpiresInSeconds,
+                result.OtpExpiresAt,
+                result.ResendCooldownSeconds
+            }));
         }
 
         await AppendDeviceTrustCookieAsync(result.DeviceTrustToken);
@@ -85,8 +91,8 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> SendOtp([FromBody] SendOtpRequest request)
     {
         var command = new SendOtpCommand(request.Email, request.Purpose, true);
-        await _mediator.Send(command);
-        return Ok(new ApiResponse(true, "OTP sent successfully."));
+        var timing = await _mediator.Send(command);
+        return Ok(new ApiResponse(true, "OTP sent successfully.", timing));
     }
 
     [HttpPost("otp/verify")]

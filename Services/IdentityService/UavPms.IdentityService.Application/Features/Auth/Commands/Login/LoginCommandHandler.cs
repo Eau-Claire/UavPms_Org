@@ -7,6 +7,7 @@ using UavPms.IdentityService.Domain.Entities;
 using UavPms.IdentityService.Domain.Enums;
 using UavPms.IdentityService.Domain.Interfaces.Repositories;
 using UavPms.IdentityService.Domain.Interfaces.Services;
+using UavPms.Shared.Contracts.Interfaces;
 
 namespace UavPms.IdentityService.Application.Features.Auth.Commands.Login;
 
@@ -18,6 +19,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
     private readonly IOtpService _otpService;
     private readonly IGenericRepository<TrustedDevice> _trustedDeviceRepository;
     private readonly ILogger<LoginCommandHandler> _logger;
+    private readonly ISystemSettingService? _systemSettingService;
 
     private const string DummyHash = "$2a$10$vI8aWBZdKeu5JcGlZtu4U.25m68c9c61234567890123456789012";
 
@@ -27,7 +29,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
         IUserTokenService userTokenService,
         IOtpService otpService,
         IGenericRepository<TrustedDevice> trustedDeviceRepository,
-        ILogger<LoginCommandHandler> logger)
+        ILogger<LoginCommandHandler> logger,
+        ISystemSettingService? systemSettingService = null)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
@@ -35,6 +38,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
         _otpService = otpService;
         _trustedDeviceRepository = trustedDeviceRepository;
         _logger = logger;
+        _systemSettingService = systemSettingService;
     }
 
     public async Task<AuthResultDto> Handle(LoginCommand request, CancellationToken cancellationToken)
@@ -85,7 +89,11 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
             throw new UavPms.IdentityService.Application.Common.Exceptions.BusinessRuleException("OTP_SEND_FAILED", otp.Message);
         }
 
-        return AuthResultDto.OtpRequiredResult(user.Email);
+        // FE đếm ngược theo cấu hình Otp:* thật thay vì giá trị cứng.
+        var timing = _systemSettingService != null
+            ? OtpTimingDto.From(await _systemSettingService.GetOtpSettingsAsync(cancellationToken))
+            : null;
+        return AuthResultDto.OtpRequiredResult(user.Email, timing);
     }
 
     private async Task<TrustedDevice?> GetValidTrustedDeviceAsync(Guid userId, string? deviceToken)

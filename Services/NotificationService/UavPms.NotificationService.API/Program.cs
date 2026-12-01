@@ -120,6 +120,7 @@ if (!string.IsNullOrEmpty(builder.Configuration["RabbitMQ:HostName"]))
     builder.Services.AddHostedService<AIAnalysisStatusChangedConsumer>();
     builder.Services.AddHostedService<MissionLifecycleRealtimeConsumer>();
     builder.Services.AddHostedService<AssessmentRealtimeConsumer>();
+    builder.Services.AddHostedService<MaintenanceTicketRealtimeConsumer>();
 }
 
 // Register Hangfire background jobs in DI so Hangfire JobActivator can resolve them

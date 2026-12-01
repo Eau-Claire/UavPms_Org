@@ -205,17 +205,20 @@ public class ImportTowersCommandHandler : IRequestHandler<ImportTowersCommand, I
                     continue;
                 }
                 var cols = ParseCsvLine(line);
-                if (cols.Count >= 4)
+                if (cols.Count < MinimumCsvColumns)
                 {
-                    rawRows.Add((
-                        cols.ElementAtOrDefault(0)?.Trim(),
-                        cols.ElementAtOrDefault(1)?.Trim(),
-                        TryParseDouble(cols.ElementAtOrDefault(2)),
-                        TryParseDouble(cols.ElementAtOrDefault(3)),
-                        cols.ElementAtOrDefault(4)?.Trim(),
-                        cols.ElementAtOrDefault(5)?.Trim()
-                    ));
+                    // Dòng thiếu cột vẫn là dòng dữ liệu: đưa vào để bị đếm là bỏ qua, số nhập + bỏ qua khớp tổng dòng.
+                    rawRows.Add((null, null, null, null, null, null));
+                    continue;
                 }
+                rawRows.Add((
+                    cols[0].Trim(),
+                    cols[1].Trim(),
+                    TryParseDouble(cols[2]),
+                    TryParseDouble(cols[3]),
+                    cols.ElementAtOrDefault(4)?.Trim(),
+                    cols.ElementAtOrDefault(5)?.Trim()
+                ));
             }
         }
         else
@@ -240,52 +243,50 @@ public class ImportTowersCommandHandler : IRequestHandler<ImportTowersCommand, I
         }
 
         var regions = await _regionRepository.GetAllAsync();
-        var existingCodes = (await _towerRepository.GetAllAsync()).Select(t => t.TowerCode)
+        // Kiểm trùng trên toàn hệ thống, không chỉ vùng của người import: mã trùng ở vùng khác vẫn vi phạm unique index.
+        var existingCodes = (await _towerRepository.GetAllTowerCodesAsync(cancellationToken))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // Không mở transaction thủ công: DbContext bật EnableRetryOnFailure nên Npgsql từ chối transaction do code mở.
+        // Một lần SaveChanges đã ghi toàn bộ dòng trong một transaction và được retry nguyên khối.
         int imported = 0, skipped = 0;
-        await _unitOfWork.BeginTransactionAsync(cancellationToken);
-        try
+        foreach (var r in rawRows)
         {
-            foreach (var r in rawRows)
+            var regionKey = r.RegionKey;
+            var towerCode = r.TowerCode;
+            var region = regions.FirstOrDefault(reg => !reg.IsDeleted
+                && (string.Equals(reg.Code, regionKey, StringComparison.OrdinalIgnoreCase)
+                    || (Guid.TryParse(regionKey, out var regionId) && reg.Id == regionId)));
+
+            if (region == null || string.IsNullOrEmpty(towerCode) || existingCodes.Contains(towerCode)
+                || !IsValidCoordinate(r.Lat, r.Lng))
             {
-                var regionKey = r.RegionKey;
-                var towerCode = r.TowerCode;
-                var region = regions.FirstOrDefault(reg => !reg.IsDeleted
-                    && (string.Equals(reg.Code, regionKey, StringComparison.OrdinalIgnoreCase)
-                        || (Guid.TryParse(regionKey, out var regionId) && reg.Id == regionId)));
-
-                if (region == null || string.IsNullOrEmpty(towerCode) || existingCodes.Contains(towerCode)
-                    || !r.Lat.HasValue || !r.Lng.HasValue)
-                {
-                    skipped++;
-                    continue;
-                }
-
-                await _towerRepository.AddAsync(new Tower
-                {
-                    Id = Guid.NewGuid(),
-                    RegionId = region.Id,
-                    TowerCode = towerCode,
-                    PoleType = r.PoleType,
-                    Address = r.Address,
-                    Geom = TowerGeometry.Point(r.Lat.Value, r.Lng.Value)
-                });
-                existingCodes.Add(towerCode);
-                imported++;
+                skipped++;
+                continue;
             }
 
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-            await _unitOfWork.CommitTransactionAsync(cancellationToken);
-        }
-        catch
-        {
-            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
-            throw;
+            await _towerRepository.AddAsync(new Tower
+            {
+                Id = Guid.NewGuid(),
+                RegionId = region.Id,
+                TowerCode = towerCode,
+                PoleType = r.PoleType,
+                Address = r.Address,
+                Geom = TowerGeometry.Point(r.Lat!.Value, r.Lng!.Value)
+            });
+            existingCodes.Add(towerCode);
+            imported++;
         }
 
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         return new ImportTowersResponse(true, imported, skipped);
     }
+
+    private const int MinimumCsvColumns = 4;
+
+    // Tọa độ ngoài biên WGS84 làm hỏng truy vấn PostGIS (khoảng cách, bản đồ) nên bị bỏ qua thay vì ghi vào DB.
+    private static bool IsValidCoordinate(double? lat, double? lng) =>
+        lat is >= -90 and <= 90 && lng is >= -180 and <= 180;
 
     private static double? TryParseDouble(string? input)
     {

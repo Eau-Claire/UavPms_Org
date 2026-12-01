@@ -24,6 +24,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<MissionCommunicationLog> MissionCommunicationLogs => Set<MissionCommunicationLog>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<UserGeographicScope> UserGeographicScopes => Set<UserGeographicScope>();
+    public DbSet<MaintenanceTicket> MaintenanceTickets => Set<MaintenanceTicket>();
 
     public ApplicationDbContext(
         DbContextOptions<ApplicationDbContext> options,

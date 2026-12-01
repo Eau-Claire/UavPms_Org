@@ -22,7 +22,7 @@ public class JwtProvider : IJwtProvider
         _jwtOptions = jwtOptions.Value;
     }
 
-    public string GenerateAccessToken(User user, IList<string> roles)
+    public string GenerateAccessToken(User user, IList<string> roles, int? expiryMinutes = null)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtOptions.SecretKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -44,7 +44,7 @@ public class JwtProvider : IJwtProvider
         issuer: _jwtOptions.Issuer,
         audience: _jwtOptions.Audience,
         claims: claims,
-        expires: DateTime.UtcNow.AddMinutes(_jwtOptions.ExpiryMinutes),
+        expires: DateTime.UtcNow.AddMinutes(expiryMinutes ?? _jwtOptions.ExpiryMinutes),
         signingCredentials: credentials);
         
         return new JwtSecurityTokenHandler().WriteToken(token);

@@ -8,7 +8,7 @@ namespace UavPms.OperationsService.Infrastructure.Services;
 
 /// <summary>
 /// Thông báo khi phiếu bảo trì được giao, dùng chung cho tạo tay, giao lại và tự sinh khi duyệt defect
-/// (spec Luồng 5 mục 3: Technician được gán phiếu + Manager của nhiệm vụ).
+/// (Technician nhận khi được giao; Manager nhận khi phiếu tự sinh chờ giao).
 /// </summary>
 internal static class MaintenanceTicketNotifications
 {
@@ -44,18 +44,15 @@ internal static class MaintenanceTicketNotifications
         db.OutboxMessages.Add(assignedEvent.ToOutboxMessage());
     }
 
-    /// <summary>Báo Manager phiếu vừa tự sinh khi duyệt defect, kèm trạng thái đã giao hay còn chờ Manager giao.</summary>
+    /// <summary>Báo Manager phiếu vừa tự sinh khi duyệt defect; BRL-09: phiếu luôn chờ Manager giao Technician.</summary>
     public static void NotifyManagerTicketCreated(ApplicationDbContext db, MaintenanceTicket ticket, Guid managerId)
     {
         var isEmergency = ticket.Priority == TicketPriority.Emergency;
-        var assignment = ticket.TechnicianId.HasValue
-            ? "đã tự giao cho kỹ thuật viên của nhiệm vụ"
-            : "chưa có kỹ thuật viên, cần giao phiếu";
         db.Notifications.Add(new Notification
         {
             UserId = managerId,
             Title = "Phiếu bảo trì tự sinh",
-            Body = $"Phiếu bảo trì {ticket.TicketCode} được tạo từ khuyết tật đã duyệt, {assignment}.",
+            Body = $"Phiếu bảo trì {ticket.TicketCode} được tạo từ khuyết tật đã duyệt, cần giao kỹ thuật viên.",
             Type = NotificationTypes.WithUrgency(NotificationTypes.MaintenanceTicketCreated, isEmergency),
             ReferenceType = NotificationTypes.MaintenanceTicketReference,
             ReferenceId = ticket.Id,

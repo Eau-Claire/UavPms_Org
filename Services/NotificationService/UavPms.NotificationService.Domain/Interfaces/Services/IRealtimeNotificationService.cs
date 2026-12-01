@@ -11,4 +11,5 @@ public interface IRealtimeNotificationService
     Task SendAiAnalysisStatusToUserAsync(Guid userId, AIAnalysisStatusChangedEvent statusChanged, CancellationToken cancellationToken = default);
     Task SendMissionEventAsync(UavPms.Shared.Contracts.Events.MissionLifecycleEventDto evt, CancellationToken cancellationToken = default);
     Task SendAssessmentEventAsync(UavPms.Shared.Contracts.Events.AssessmentRealtimeEventDto evt, CancellationToken cancellationToken = default);
+    Task SendMaintenanceTicketEventAsync(UavPms.Shared.Contracts.Events.MaintenanceTicketRealtimeEvent evt, CancellationToken cancellationToken = default);
 }
