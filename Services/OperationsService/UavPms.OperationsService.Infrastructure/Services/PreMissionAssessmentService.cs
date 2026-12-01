@@ -20,18 +20,22 @@ namespace UavPms.OperationsService.Infrastructure.Services;
 
 public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 {
+    private const string WeatherPolicyVersion = "v2.1";
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserServices _current;
     private readonly IMissionRealtimeNotifier? _notifier;
+    private readonly AssessmentWeatherForecast? _weather;
 
     public PreMissionAssessmentService(
         ApplicationDbContext db, 
         ICurrentUserServices current,
-        IMissionRealtimeNotifier? notifier = null)
+        IMissionRealtimeNotifier? notifier = null,
+        AssessmentWeatherForecast? weather = null)
     {
         _db = db;
         _current = current;
         _notifier = notifier;
+        _weather = weather;
     }
 
     public async Task<PreMissionAssessment> CreateAsync(
@@ -587,6 +591,27 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         var storedDroneIds = ReadSelectedDroneIds(assessment.Findings);
         var selectedDroneIds = storedDroneIds == null ? null : await KeepUsableDronesAsync(storedDroneIds, assessment.RegionId, ct);
         var mergedFindings = JsonSerializer.Deserialize<Dictionary<string, object>>(siteResult.FindingsJson) ?? new Dictionary<string, object>();
+        AssessmentWeatherForecast.Snapshot? weather = null;
+        if (siteResult.IsValid && _weather != null)
+        {
+            // Ưu tiên điểm nằm trong khu vực đã chọn. Chỉ dùng cột đã xác thực khi vùng thiếu hình học.
+            var point = region.Geom?.InteriorPoint;
+            Guid? towerId = null;
+            if (point is null || point.IsEmpty)
+            {
+                var tower = towers.First(x => x.Id == towerIds[0]);
+                point = tower.Geom?.InteriorPoint;
+                towerId = tower.Id;
+            }
+            weather = await _weather.EvaluateAsync(region.Id, point, towerId,
+                assessment.PlannedStart, assessment.PlannedEnd, ct);
+            mergedFindings[AssessmentWeatherForecast.FindingsKey] = weather;
+            if (weather.reason != null)
+            {
+                assessment.SiteFeasibilityStatus = ReadinessCheckStatus.Failed;
+                mergedFindings["siteFeasibility"] = ReadinessCheckStatus.Failed.ToString();
+            }
+        }
         mergedFindings[AssessmentFindings.InspectorCount] = reqInspectors;
         mergedFindings[AssessmentFindings.AnalystCount] = reqAnalysts;
         mergedFindings[AssessmentFindings.TechnicianCount] = reqTechnicians;
@@ -695,7 +720,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         }
 
         // Step 5: Overall Status Calculation
-        var isSiteFeasible = siteResult.Status == ReadinessCheckStatus.Passed;
+        var isSiteFeasible = assessment.SiteFeasibilityStatus == ReadinessCheckStatus.Passed;
         var hasEligibleInspector = assessment.PersonnelCandidates.Count(x => x.IsEligible && string.Equals(x.Role, "Inspector", StringComparison.OrdinalIgnoreCase)) >= reqInspectors;
         var hasEligibleAnalyst = assessment.PersonnelCandidates.Count(x => x.IsEligible && string.Equals(x.Role, "Analyst", StringComparison.OrdinalIgnoreCase)) >= reqAnalysts;
         var hasEligibleTechnician = assessment.PersonnelCandidates.Count(x => x.IsEligible && string.Equals(x.Role, "Technician", StringComparison.OrdinalIgnoreCase)) >= reqTechnicians;
@@ -707,7 +732,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         var validityHours = await MissionResourceGuard.GetAssessmentValidityHoursAsync(_db, ct);
         assessment.ValidUntil = DateTime.UtcNow.AddHours(validityHours);
         assessment.Version++;
-        assessment.EvaluationPolicyVersion = "v2.0";
+        assessment.EvaluationPolicyVersion = weather == null ? "v2.0" : WeatherPolicyVersion;
 
         var eligibleHealths = assessment.DroneCandidates.Where(x => x.IsEligible).Select(x => x.TechnicalHealth).ToList();
         assessment.OverallTechnicalHealth = eligibleHealths.Contains(TechnicalHealth.Healthy)
@@ -809,6 +834,10 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
             if (assessment.Status != PreMissionAssessmentStatus.Ready || assessment.ValidUntil <= DateTime.UtcNow)
                 throw new BusinessRuleException("ASSESSMENT_EXPIRED_OR_NOT_READY");
+
+            if (_weather != null && assessment.EvaluationPolicyVersion != WeatherPolicyVersion)
+                throw new BusinessRuleException("ASSESSMENT_WEATHER_REEVALUATION_REQUIRED",
+                    "Cần đánh giá lại dự báo thời tiết cho khung giờ bay.");
 
             if (request.Personnel == null || request.Personnel.Count == 0)
                 throw new BusinessRuleException("PERSONNEL_ASSIGNMENT_REQUIRED");

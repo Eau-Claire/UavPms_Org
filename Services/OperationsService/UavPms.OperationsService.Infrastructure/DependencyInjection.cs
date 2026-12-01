@@ -103,6 +103,7 @@ public static class DependencyInjection
         services.AddScoped<IMissionLifecycleService, MissionLifecycleService>();
         services.AddScoped<IMissionRealtimeNotifier, MissionRealtimeNotifier>();
         services.AddHttpClient();
+        services.AddHttpClient<AssessmentWeatherForecast>(client => client.Timeout = TimeSpan.FromSeconds(5));
         services.AddScoped<PreMissionAssessmentService>();
         services.AddScoped<IPreMissionAssessmentService, PreMissionAssessmentService>();
         services.AddScoped<IDroneTechnicalInspectionService, DroneTechnicalInspectionService>();
