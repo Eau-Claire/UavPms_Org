@@ -20,7 +20,7 @@ namespace UavPms.OperationsService.Infrastructure.Services;
 
 public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 {
-    private const string WeatherPolicyVersion = "v2.1";
+    private const string WeatherPolicyVersion = "v2.2";
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserServices _current;
     private readonly IMissionRealtimeNotifier? _notifier;
@@ -752,6 +752,9 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                 Type = "AssessmentStatusChanged",
                 Status = assessment.Status.ToString(),
                 TechnicalHealth = assessment.OverallTechnicalHealth.ToString(),
+                WindSpeed = weather?.peakWindMetersPerSecond,
+                WindGust = weather?.peakGustMetersPerSecond,
+                IsMeteoSafe = weather != null && weather.reason == null,
                 ActorId = _current.UserId.ToString(),
                 ActorName = _current.Username ?? "Manager",
                 ActorRole = "MANAGER",
