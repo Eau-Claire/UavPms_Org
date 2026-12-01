@@ -31,6 +31,22 @@ public class MissionRosterRolesTests
     }
 
     [Fact]
+    public async Task CreatingMission_WithFewerRequiredInspectorsThanAssessment_IsRejected()
+    {
+        var s = await SeedAsync();
+        var assessment = await s.Db.PreMissionAssessments.SingleAsync();
+        assessment.Findings = """{"inspectorCount":2}""";
+        await s.Db.SaveChangesAsync();
+
+        var act = () => s.Service.CreateMissionFromAssessmentAsync(s.Request(
+            P(s.InspectorId, "INSPECTOR"), P(s.SecondInspectorId, "INSPECTOR", required: false),
+            P(s.AnalystId, "ANALYST"), P(s.TechnicianId, "TECHNICIAN")), CancellationToken.None);
+
+        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*MISSING_REQUIRED_ROLE*");
+        (await s.Db.Missions.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task CreatingMission_WithOnlyInspector_IsRejected()
     {
         var s = await SeedAsync();

@@ -72,6 +72,7 @@ public class Be005WorkflowRulesTests
         };
         db.AddRange(tower, category, media, anomaly);
         TestRegion.PlaceWithMembers(db, mission);
+        tower.RegionId = mission.RegionId!.Value;
         await db.SaveChangesAsync();
         return (mission.Id, anomaly.Id);
     }
@@ -94,6 +95,25 @@ public class Be005WorkflowRulesTests
         ticket.TechnicianId.Should().Be(firstTechnician);
         ticket.Status.Should().Be(TicketStatus.Assigned);
         ticket.AssignedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ApprovingDefect_SkipsTechnicianWhoLostRegionAccess()
+    {
+        var analystId = Guid.NewGuid();
+        var analyst = User(analystId, UserRoles.Analyst);
+        await using var db = CreateContext(analyst);
+        var technicianId = Guid.NewGuid();
+        var (missionId, anomalyId) = await SeedReviewableDefectAsync(db, analystId, (technicianId, DateTime.UtcNow));
+        var scope = await db.UserGeographicScopes.SingleAsync(s => s.UserId == technicianId);
+        db.UserGeographicScopes.Remove(scope);
+        await db.SaveChangesAsync();
+
+        await new MissionLifecycleService(db, analyst).ReviewDetectionAsync(missionId, anomalyId, new ReviewDetectionRequest("Approved"), CancellationToken.None);
+
+        var ticket = await db.MaintenanceTickets.SingleAsync(t => t.AnomalyId == anomalyId);
+        ticket.TechnicianId.Should().BeNull();
+        ticket.Status.Should().Be(TicketStatus.Open);
     }
 
     [Fact]

@@ -880,6 +880,14 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             if (missingRole != null)
                 throw new BusinessRuleException("MISSING_REQUIRED_ROLE", $"Nhiệm vụ cần ít nhất một {missingRole} bắt buộc (đủ Inspector, Analyst và Technician).");
 
+            var headcount = AssessmentFindings.ReadHeadcount(assessment.Findings);
+            var requiredPersonnel = request.Personnel.Where(p => p.IsRequired).ToList();
+            var inspectors = requiredPersonnel.Count(p => string.Equals(p.Role?.Trim(), MissionAssignment.InspectorRole, StringComparison.OrdinalIgnoreCase));
+            var analysts = requiredPersonnel.Count(p => string.Equals(p.Role?.Trim(), MissionAssignment.AnalystRole, StringComparison.OrdinalIgnoreCase));
+            var technicians = requiredPersonnel.Count(p => string.Equals(p.Role?.Trim(), MissionAssignment.TechnicianRole, StringComparison.OrdinalIgnoreCase));
+            if (inspectors < headcount.Inspectors || analysts < headcount.Analysts || technicians < headcount.Technicians)
+                throw new BusinessRuleException("MISSING_REQUIRED_ROLE", $"Nhiệm vụ cần ít nhất {headcount.Inspectors} Inspector, {headcount.Analysts} Analyst và {headcount.Technicians} Technician bắt buộc theo hồ sơ MF01.");
+
             // Gap #10: Validate candidates
             foreach (var p in request.Personnel)
             {
@@ -908,8 +916,10 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             var callerIsGlobal = _current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase);
             foreach (var p in request.Personnel)
             {
-                await MissionResourceGuard.EnsurePersonEligibleAsync(
+                var user = await MissionResourceGuard.EnsurePersonEligibleAsync(
                     _db, p.UserId, assessment.RegionId, assessment.PlannedStart, assessment.PlannedEnd, null, callerIsGlobal, ct);
+                if (!user.UserRoles.Any(r => string.Equals(r.Role?.RoleName, p.Role?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    throw new BusinessRuleException("INVALID_ASSIGNMENT_ROLE", $"Nhân sự {p.UserId} không có vai trò {p.Role}.");
             }
 
             foreach (var dId in request.DroneIds)

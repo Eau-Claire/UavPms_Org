@@ -41,11 +41,14 @@ public class ReviewTicketNotificationTests
         var managerId = Guid.NewGuid();
         var technicianId = Guid.NewGuid();
         var mediaId = Guid.NewGuid();
+        var tower = new Tower { Id = Guid.NewGuid(), RegionId = Guid.NewGuid() };
         var anomaly = new DetectedAnomaly
         {
             Id = Guid.NewGuid(),
             MediaId = mediaId,
-            Media = new InspectionMedia { Id = mediaId, MissionId = missionId, TowerId = Guid.NewGuid() },
+            Media = new InspectionMedia { Id = mediaId, MissionId = missionId, TowerId = tower.Id },
+            Tower = tower,
+            TowerId = tower.Id,
             ValidationStatus = DetectedAnomaly.StatusInReview,
             Category = new DefectCategory { Id = 1, CategoryCode = "WF", CategoryName = "Wildfire", IsEmergencyClass = true, SeverityWeight = 5 }
         };
@@ -77,7 +80,12 @@ public class ReviewTicketNotificationTests
             ticketRepository: CollectingRepo(tickets).Object,
             missionRepository: missionRepo.Object,
             assignmentRepository: CollectingRepo(assignments).Object,
-            notificationRepository: CollectingRepo(notifications).Object);
+            notificationRepository: CollectingRepo(notifications).Object,
+            userRepository: CollectingRepo(new List<User> { new() { Id = technicianId, Status = "Active" } }).Object,
+            userScopeRepository: CollectingRepo(new List<UserGeographicScope>
+            {
+                new() { UserId = technicianId, RegionId = tower.RegionId }
+            }).Object);
 
         await handler.Handle(new ReviewMissionAiDetectionCommand
         {

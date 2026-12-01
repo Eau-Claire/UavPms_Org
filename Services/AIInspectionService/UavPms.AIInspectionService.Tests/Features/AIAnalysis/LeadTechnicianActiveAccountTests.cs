@@ -45,6 +45,18 @@ public class LeadTechnicianActiveAccountTests
         ticket.Status.Should().Be(MaintenanceTicket.StatusOpen);
     }
 
+    [Fact]
+    public async Task ActiveTechnicianOutsideTicketRegion_IsSkipped()
+    {
+        var outside = Guid.NewGuid();
+        var inside = Guid.NewGuid();
+        var ticket = await ApproveAsync(
+            (outside, "Active", DateTime.UtcNow.AddHours(-2), false),
+            (inside, "Active", DateTime.UtcNow.AddHours(-1), true));
+
+        ticket.TechnicianId.Should().Be(inside);
+    }
+
     private static Mock<IGenericRepository<T>> CollectingRepo<T>(List<T> store) where T : class
     {
         var repo = new Mock<IGenericRepository<T>>();
@@ -56,15 +68,21 @@ public class LeadTechnicianActiveAccountTests
         return repo;
     }
 
-    private static async Task<MaintenanceTicket> ApproveAsync(params (Guid Id, string Status, DateTime AssignedAt)[] technicians)
+    private static Task<MaintenanceTicket> ApproveAsync(params (Guid Id, string Status, DateTime AssignedAt)[] technicians) =>
+        ApproveAsync(technicians.Select(t => (t.Id, t.Status, t.AssignedAt, true)).ToArray());
+
+    private static async Task<MaintenanceTicket> ApproveAsync(params (Guid Id, string Status, DateTime AssignedAt, bool InRegion)[] technicians)
     {
         var missionId = Guid.NewGuid();
         var mediaId = Guid.NewGuid();
+        var tower = new Tower { Id = Guid.NewGuid(), RegionId = Guid.NewGuid() };
         var anomaly = new DetectedAnomaly
         {
             Id = Guid.NewGuid(),
             MediaId = mediaId,
-            Media = new InspectionMedia { Id = mediaId, MissionId = missionId, TowerId = Guid.NewGuid() },
+            Media = new InspectionMedia { Id = mediaId, MissionId = missionId, TowerId = tower.Id },
+            Tower = tower,
+            TowerId = tower.Id,
             ValidationStatus = DetectedAnomaly.StatusInReview,
             Category = new DefectCategory { Id = 1, CategoryCode = "BN", CategoryName = "Tổ chim", SeverityWeight = 2 }
         };
@@ -79,6 +97,8 @@ public class LeadTechnicianActiveAccountTests
             MissionId = missionId, UserId = t.Id, AssignmentRole = MissionAssignment.TechnicianRole, AssignedAt = t.AssignedAt
         }).ToList();
         var users = technicians.Select(t => new User { Id = t.Id, FullName = "Technician", Status = t.Status }).ToList();
+        var scopes = technicians.Where(t => t.InRegion)
+            .Select(t => new UserGeographicScope { UserId = t.Id, RegionId = tower.RegionId }).ToList();
         var tickets = new List<MaintenanceTicket>();
         var currentUser = new Mock<ICurrentUserServices>();
         currentUser.Setup(c => c.UserId).Returns(Guid.NewGuid());
@@ -94,7 +114,8 @@ public class LeadTechnicianActiveAccountTests
             missionRepository: missionRepo.Object,
             assignmentRepository: CollectingRepo(assignments).Object,
             notificationRepository: CollectingRepo(new List<Notification>()).Object,
-            userRepository: CollectingRepo(users).Object);
+            userRepository: CollectingRepo(users).Object,
+            userScopeRepository: CollectingRepo(scopes).Object);
 
         await handler.Handle(new ReviewMissionAiDetectionCommand
         {

@@ -1530,7 +1530,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                         : await MissionResourceGuard.GetPositiveIntSettingAsync(_db, SettingKeys.MaintenanceStandardSlaDays, MissionResourceGuard.DefaultStandardSlaDays, ct);
 
                     // FR-013: giao ngay cho Technician hợp lệ đầu tiên của nhiệm vụ; không có thì để Open cho Manager giao.
-                    var leadTechnicianId = LeadTechnicianId(mission);
+                    var ticketRegionId = await _db.Towers.Where(t => t.Id == anomaly.TowerId)
+                        .Select(t => (Guid?)t.RegionId).SingleOrDefaultAsync(ct);
+                    var leadTechnicianId = await LeadTechnicianIdAsync(mission, ticketRegionId, ct);
                     var ticket = new MaintenanceTicket
                     {
                         Id = Guid.NewGuid(),
@@ -2187,15 +2189,26 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     /// FR-013 (BRL-09): Technician hợp lệ đầu tiên của nhiệm vụ theo thứ tự phân công bất biến (AssignedAt, rồi Id):
     /// assignment Active vai trò TECHNICIAN, chưa bị thay / hủy, tài khoản đang hoạt động.
     /// </summary>
-    private static Guid? LeadTechnicianId(Mission mission) => mission.ActiveAssignments()
-        .Where(a => a.HasRole(MissionAssignment.TechnicianRole)
+    private async Task<Guid?> LeadTechnicianIdAsync(Mission mission, Guid? ticketRegionId, CancellationToken ct)
+    {
+        if (ticketRegionId is not Guid regionId)
+            return null;
+
+        var assignments = mission.ActiveAssignments()
+            .Where(a => a.HasRole(MissionAssignment.TechnicianRole)
                     && a.ResponseStatus != MissionAssignmentResponse.Replaced
                     && a.ResponseStatus != MissionAssignmentResponse.Cancelled
                     && a.User != null && IsActive(a.User.Status))
-        .OrderBy(a => a.AssignedAt)
-        .ThenBy(a => a.Id)
-        .Select(a => (Guid?)a.UserId)
-        .FirstOrDefault();
+            .OrderBy(a => a.AssignedAt)
+            .ThenBy(a => a.Id)
+            .Select(a => a.UserId)
+            .ToList();
+        var scopedUsers = await _db.UserGeographicScopes.AsNoTracking()
+            .Where(s => s.RegionId == regionId && assignments.Contains(s.UserId))
+            .Select(s => s.UserId)
+            .ToListAsync(ct);
+        return assignments.Where(scopedUsers.Contains).Select(id => (Guid?)id).FirstOrDefault();
+    }
 
     private static bool IsActive(string status) => status.Equals("Active", StringComparison.OrdinalIgnoreCase) || status.Equals("Enabled", StringComparison.OrdinalIgnoreCase);
     /// <summary>BR-32: personnel, UAV, targets and priority are frozen once the mission has started (also while suspended after the start).</summary>

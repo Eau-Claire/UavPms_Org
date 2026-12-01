@@ -71,6 +71,7 @@ public class MaintenanceNotificationRecipientsTests
         };
         db.AddRange(tower, category, media, anomaly);
         TestRegion.PlaceWithMembers(db, mission);
+        tower.RegionId = mission.RegionId!.Value;
         await db.SaveChangesAsync();
         return (mission, anomaly.Id);
     }

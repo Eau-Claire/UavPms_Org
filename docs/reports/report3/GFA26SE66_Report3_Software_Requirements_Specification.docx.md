@@ -756,6 +756,7 @@ The Create and Assign Inspection Mission module (MF02) translates approved, unex
     - Manager enters the mission Title, Objective, and optional Instructions.
     - Manager verifies or adjusts the Priority. If Emergency is selected, the manager provides the operational justification.
     - Manager selects crew members from the eligible candidates, assigning roles (Inspector, Analyst, Technician) and marking mandatory participants.
+    - On submission, the backend checks that the mandatory crew meets the MF01 headcount for each role and that each person's current account roles include the assigned role.
     - Manager selects the primary UAV airframe from the list of available, healthy aircraft.
     - (Optional) Manager clicks "Check Resource Conflicts"; system validates that candidates have not been booked by a concurrent process.
     - Manager clicks "Dispatch Mission". System executes validation, persists Mission, MissionTarget, MissionAssignment, and ResourceBooking entities, transitions assessment status to Completed, and publishes MissionCreatedFromAssessment to RabbitMQ.
@@ -765,6 +766,7 @@ The Create and Assign Inspection Mission module (MF02) translates approved, unex
     - E1 (Assessment Expired or Already Consumed): If the assessment is expired or has already spawned a mission, the system rejects creation with ASSESSMENT\_EXPIRED\_OR\_NOT\_READY (MSG-201).
     - E2 (Resource Booking Conflict): If any assigned personnel or UAV has become reserved during the planning process, transaction rolls back with RESOURCE\_BOOKING\_CONFLICT (MSG-202).
     - E3 (Missing Mandatory Resource): If no Inspector or no UAV is selected, submission is blocked with PERSONNEL\_ASSIGNMENT\_REQUIRED or DRONE\_ASSIGNMENT\_REQUIRED (MSG-209).
+    - E3a (Insufficient Mandatory Crew): If a role has fewer mandatory members than the MF01 assessment requires, the backend rejects creation with MISSING\_REQUIRED\_ROLE.
     - E4 (Emergency Reason Missing): If priority is Emergency but emergencyReason is missing or <10 characters, system halts with EMERGENCY\_REASON\_REQUIRED.
 
 ##### 3.3.2 Assign Personnel to Mission (UC-MF02-02) 
@@ -1444,7 +1446,7 @@ The AI Inspection and Defect Detection module (MF04) constitutes the automated v
 | notes | String (1000) | Textarea | Mandatory if reviewStatus == Rejected; optional if Approved (BR-065). |
 
 - Business Rules Applied:
-    - BR-054 / BR-055: A confirmed defect automatically generates a maintenance ticket with priority and due date matching defect severity, assigned to the mission technician.
+    - BR-054 / BR-055: A confirmed defect automatically generates a maintenance ticket with priority and due date matching defect severity. The backend selects the earliest active mission Technician with an active account and direct access to the defect tower's region. If no Technician qualifies, the ticket is created as Open for the Manager to assign.
     - BR-065: Rejecting or correcting a detection strictly requires documented technical justification; the original AI model prediction is immutably preserved.
     - BR-066: Only an authenticated Analyst may sign off on defect review outcomes; re-reviewing an existing decision is audited.
     - BR-068: High or Critical defects trigger automated email alerts to the regional Mission Manager.
