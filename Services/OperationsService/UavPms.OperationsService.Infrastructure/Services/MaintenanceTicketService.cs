@@ -811,26 +811,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             SentAt = now,
         };
         _db.Notifications.Add(notification);
-
         // Cùng transaction với bản ghi: NotificationService nhận sự kiện, tìm đúng thông báo này và đẩy chuông SignalR.
-        var pushEvent = new NotificationPushEvent
-        {
-            UserId = userId,
-            NotificationId = notification.Id,
-            Type = type,
-            Title = title,
-            Body = body,
-            ReferenceType = NotificationTypes.MaintenanceTicketReference,
-            ReferenceId = ticket.Id,
-            SentAt = now
-        };
-        _db.OutboxMessages.Add(new OutboxMessage
-        {
-            Id = Guid.NewGuid(),
-            MessageType = nameof(NotificationPushEvent),
-            Payload = JsonSerializer.Serialize(pushEvent),
-            OccurredAt = now
-        });
+        _db.OutboxMessages.Add(MaintenanceTicketNotifications.PushEventFor(notification));
     }
 
     /// <summary>

@@ -256,7 +256,7 @@ public class ReviewMissionAiDetectionCommandHandler
             return;
 
         var isEmergency = ticket.Priority == MaintenanceTicket.PriorityEmergency;
-        await _notificationRepository.AddAsync(new Notification
+        var notification = new Notification
         {
             UserId = ticket.ManagerId,
             Title = "Phiếu bảo trì tự sinh",
@@ -264,6 +264,29 @@ public class ReviewMissionAiDetectionCommandHandler
             Type = NotificationTypes.WithUrgency(NotificationTypes.MaintenanceTicketCreated, isEmergency),
             ReferenceType = NotificationTypes.MaintenanceTicketReference,
             ReferenceId = ticket.Id
+        };
+        await _notificationRepository.AddAsync(notification);
+        if (_outboxRepository == null)
+            return;
+
+        // Manager cần giao phiếu ngay nên chuông phải nhảy realtime; OperationsService dispatch sự kiện từ outbox chung.
+        var pushEvent = new NotificationPushEvent
+        {
+            UserId = notification.UserId,
+            NotificationId = notification.Id,
+            Type = notification.Type,
+            Title = notification.Title,
+            Body = notification.Body,
+            ReferenceType = notification.ReferenceType,
+            ReferenceId = notification.ReferenceId,
+            SentAt = DateTime.UtcNow
+        };
+        await _outboxRepository.AddAsync(new OutboxMessage
+        {
+            Id = Guid.NewGuid(),
+            MessageType = nameof(NotificationPushEvent),
+            Payload = JsonSerializer.Serialize(pushEvent),
+            OccurredAt = DateTime.UtcNow
         });
     }
 }

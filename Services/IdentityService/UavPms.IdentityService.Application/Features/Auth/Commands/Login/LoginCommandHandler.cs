@@ -75,7 +75,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
         if (trustedDevice != null)
         {
             trustedDevice.LastUsedAt = DateTime.UtcNow;
-            trustedDevice.ExpiresAt = DateTime.UtcNow.AddDays(30);
+            trustedDevice.ExpiresAt = DateTime.UtcNow.AddDays(await DeviceTrustDaysAsync(cancellationToken));
             await _trustedDeviceRepository.UpdateAsync(trustedDevice);
 
             // Cấp phát Token trực tiếp nếu là thiết bị tin cậy
@@ -94,6 +94,17 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
             ? OtpTimingDto.From(await _systemSettingService.GetOtpSettingsAsync(cancellationToken))
             : null;
         return AuthResultDto.OtpRequiredResult(user.Email, timing);
+    }
+
+    /// <summary>Hạn thiết bị tin cậy theo Auth:DeviceTrustDays (System Settings); giá trị không hợp lệ thì dùng mặc định của setting.</summary>
+    private async Task<int> DeviceTrustDaysAsync(CancellationToken ct)
+    {
+        var defaultDays = new UavPms.Shared.Contracts.Settings.TokenSettingsDto().DeviceTrustDays;
+        if (_systemSettingService == null)
+            return defaultDays;
+
+        var days = (await _systemSettingService.GetTokenSettingsAsync(ct)).DeviceTrustDays;
+        return days > 0 ? days : defaultDays;
     }
 
     private async Task<TrustedDevice?> GetValidTrustedDeviceAsync(Guid userId, string? deviceToken)

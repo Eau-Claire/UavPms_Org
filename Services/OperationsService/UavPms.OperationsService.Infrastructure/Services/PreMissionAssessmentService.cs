@@ -603,8 +603,11 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                 point = tower.Geom?.InteriorPoint;
                 towerId = tower.Id;
             }
+            // Ngưỡng gió do Admin cấu hình trên System Settings, không viết cứng trong code.
+            var maxWind = await MissionResourceGuard.GetPositiveDoubleSettingAsync(
+                _db, SettingKeys.AssessmentMaxWindMetersPerSecond, AssessmentWeatherForecast.DefaultMaxWindMetersPerSecond, ct);
             weather = await _weather.EvaluateAsync(region.Id, point, towerId,
-                assessment.PlannedStart, assessment.PlannedEnd, ct);
+                assessment.PlannedStart, assessment.PlannedEnd, maxWind, ct);
             mergedFindings[AssessmentWeatherForecast.FindingsKey] = weather;
             if (weather.reason != null)
             {

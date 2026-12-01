@@ -12,6 +12,7 @@
 
 ## Nhật ký bàn giao (Mới nhất ở trên)
 
+- **[BE 01/12 tối][2026-12-01]**: Bỏ bí danh `POST /missions/{id}/flight-logs` (dùng `POST /flight-log`, `GET /flight-logs` giữ nguyên). Bỏ bản tin hằng ngày `DailySummary`. Phiếu tự sinh: thông báo cho Manager giờ đẩy chuông ngay. Ngưỡng gió MF01 đọc `Assessment:MaxWindMetersPerSecond` (mặc định 12), hạn thiết bị tin cậy theo `Auth:DeviceTrustDays`; key timeout AI đổi thành `Ai:RunTimeoutMinutes`.
 - **[BE 01/12][2026-12-01]** *(FE làm theo)*:
   - `POST /towers/import` hết lỗi 500. Dòng lỗi (tọa độ ngoài `[-90,90]`/`[-180,180]`, CSV thiếu cột, mã cột đã có ở vùng khác) được tính vào `skippedCount`.
   - **BRL-09**: phiếu tự sinh khi duyệt defect luôn `Open`, `technicianId: null`. Manager/SystemAdmin giao qua `PUT /maintenance/tickets/{id}/assign`. Bỏ chữ "đã tự giao".

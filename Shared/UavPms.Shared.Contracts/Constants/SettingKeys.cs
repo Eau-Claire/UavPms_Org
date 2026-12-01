@@ -24,6 +24,8 @@ public static class SettingKeys
     public const string AiMaxConfidenceWeight = "Ai:MaxConfidenceWeight";
     public const string AiDefaultPreferredModel = "Ai:DefaultPreferredModel";
     public const string AiTimeoutSeconds = "Ai:TimeoutSeconds";
+    /// <summary>Số phút lượt AI ở Queued/Processing không có kết quả thì chuyển Failed (AI_TIMEOUT), mặc định 30.</summary>
+    public const string AiRunTimeoutMinutes = "Ai:RunTimeoutMinutes";
 
     // Drone & Assessments
     public const string DroneCriticalBatteryThreshold = "Drone:CriticalBatteryThreshold";
@@ -32,6 +34,8 @@ public static class SettingKeys
     public const string DroneInspectionValidityDays = "Drone:InspectionValidityDays";
     /// <summary>Default validity window for a pre-mission assessment after evaluation, in hours (default 168h = 7 days).</summary>
     public const string AssessmentValidityHours = "Assessment:ValidityHours";
+    /// <summary>Tốc độ gió tối đa (m/s, dự báo Open-Meteo ở 10 m) cho phép trong khung bay MF01 (mặc định 12).</summary>
+    public const string AssessmentMaxWindMetersPerSecond = "Assessment:MaxWindMetersPerSecond";
     /// <summary>Default planned duration in hours when an inspection schedule auto-creates an assessment (default 4h).</summary>
     public const string ScheduleDefaultPlannedDurationHours = "Schedule:DefaultPlannedDurationHours";
 

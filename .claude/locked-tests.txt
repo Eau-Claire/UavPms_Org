@@ -79,3 +79,9 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Main
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/ReviewTicketNotificationTests.cs
 # P1-4: AIInspectionService gửi ngưỡng Ai:* từ SystemSettings kèm request gRPC và đọc setting không qua cache RAM (2026-12-01; RED 2/2 fail trên code cũ)
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/AiSettingsFromSystemSettingsTests.cs
+# BRL-09: thông báo phiếu tự sinh cho Manager đẩy chuông ngay (NotificationPushEvent) ở cả Ops và AI (2026-12-01; RED 2/2 fail trên code cũ)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/AutoTicketManagerBellTests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/AutoTicketManagerBellTests.cs
+# Không viết cứng giá trị đã/nên có trong SystemSettings (Human Owner 2026-12-01): ngưỡng gió MF01 từ Assessment:MaxWindMetersPerSecond, gia hạn thiết bị tin cậy theo Auth:DeviceTrustDays (RED: không biên dịch / 30 ngày cứng)
+Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/WeatherWindLimitFromSettingsTests.cs
+Services/IdentityService/UavPms.IdentityService.Tests/Features/Auth/TrustedDeviceDaysFromSettingsTests.cs

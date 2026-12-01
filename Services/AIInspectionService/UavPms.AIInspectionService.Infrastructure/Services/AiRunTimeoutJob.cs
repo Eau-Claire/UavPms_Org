@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using UavPms.AIInspectionService.Domain.Enums;
 using UavPms.AIInspectionService.Infrastructure.Persistence;
+using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 
 namespace UavPms.AIInspectionService.Infrastructure.Services;
@@ -16,7 +17,7 @@ namespace UavPms.AIInspectionService.Infrastructure.Services;
 /// </summary>
 public sealed class AiRunTimeoutJob : BackgroundService
 {
-    public const string TimeoutSettingKey = "AI:RunTimeoutMinutes";
+    public const string TimeoutSettingKey = SettingKeys.AiRunTimeoutMinutes;
     public const int DefaultTimeoutMinutes = 30;
     private const string TimeoutErrorCode = "AI_TIMEOUT";
 

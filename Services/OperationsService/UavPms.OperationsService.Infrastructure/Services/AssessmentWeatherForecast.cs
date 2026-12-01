@@ -8,17 +8,18 @@ public sealed class AssessmentWeatherForecast(HttpClient http)
 {
     public const string FindingsKey = "weather";
     private const string Source = "Open-Meteo";
-    private const double MaxWindMetersPerSecond = 12;
+    /// <summary>Dùng khi chưa cấu hình Assessment:MaxWindMetersPerSecond.</summary>
+    public const double DefaultMaxWindMetersPerSecond = 12;
     private const string Unavailable = "WEATHER_UNAVAILABLE";
     private const string WindExceeded = "WEATHER_WIND_LIMIT_EXCEEDED";
     private const string HourlyFields = "wind_speed_10m,wind_gusts_10m,rain,showers,weather_code,temperature_2m,relative_humidity_2m,wind_direction_10m";
     private static readonly HashSet<int> WeatherCodes = [0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99];
 
     public async Task<Snapshot> EvaluateAsync(
-        Guid regionId, Point? point, Guid? towerId, DateTime start, DateTime end, CancellationToken ct)
+        Guid regionId, Point? point, Guid? towerId, DateTime start, DateTime end, double maxWindMetersPerSecond, CancellationToken ct)
     {
         var snapshot = new Snapshot(Source, regionId, towerId, null, null,
-            start, end, null, null, MaxWindMetersPerSecond, Unavailable);
+            start, end, null, null, maxWindMetersPerSecond, Unavailable);
         if (end <= start || point is null || point.IsEmpty || !double.IsFinite(point.X) || !double.IsFinite(point.Y) ||
             Math.Abs(point.X) > 180 || Math.Abs(point.Y) > 90)
             return snapshot;
@@ -101,10 +102,11 @@ public sealed class AssessmentWeatherForecast(HttpClient http)
         if (peak is null || DateTimeOffset.FromUnixTimeSeconds(expected) < end)
             return snapshot;
 
-        var windExceeded = peak > MaxWindMetersPerSecond;
+        var limit = snapshot.limitMetersPerSecond;
+        var windExceeded = peak > limit;
         var criteria = new Criteria(
             new Check("PASS", null),
-            windExceeded ? new("FAIL", "Gió vượt ngưỡng 12 m/s.") : new("PASS", null),
+            windExceeded ? new("FAIL", FormattableString.Invariant($"Gió vượt ngưỡng {limit} m/s.")) : new("PASS", null),
             Advisory(hasRain, hasCompleteRain && hasCompleteCodes, "Có dự báo mưa trong khung bay."),
             Advisory(hasThunderstorm, hasCompleteCodes, "Có dự báo dông trong khung bay."));
         return snapshot with

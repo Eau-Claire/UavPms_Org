@@ -136,7 +136,6 @@ public class MissionController : ControllerBase
     public async Task<IActionResult> Complete(Guid id, CancellationToken ct) { await _lifecycle!.CompleteAsync(id, ct); return Ok(new ApiResponse(true, "Mission completed")); }
 
     [HttpPost("{id:guid}/flight-log")]
-    [HttpPost("{id:guid}/flight-logs")]
     [Authorize(Roles = UserRoles.AdminManagerInspector)]
     public async Task<IActionResult> UploadFlightLog(Guid id, [FromBody] UploadFlightLogRequest request, CancellationToken ct)
     {

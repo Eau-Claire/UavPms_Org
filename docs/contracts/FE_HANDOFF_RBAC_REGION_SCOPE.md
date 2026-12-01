@@ -144,7 +144,7 @@ Không đổi API hay tên sự kiện SignalR. Thêm loại thông báo (`type`
   - Manager vùng gọi thì trả `403 TICKET_WORK_REQUIRES_TECHNICIAN`.
   - Manager vẫn trả làm lại (PendingVerification → InProgress, có lý do), đóng và hủy phiếu.
   - FE nên ẩn hai nút này với Manager.
-- **AI timeout:** lượt phân tích ở `Queued`/`Processing` quá 30 phút (setting `AI:RunTimeoutMinutes`) chuyển sang `Failed`, `errorCode = AI_TIMEOUT`.
+- **AI timeout:** lượt phân tích ở `Queued`/`Processing` quá 30 phút (setting `Ai:RunTimeoutMinutes`) chuyển sang `Failed`, `errorCode = AI_TIMEOUT`.
   - Người upload nhận sự kiện `AIAnalysisStatusChanged` như khi lỗi thường.
   - Analyst chạy lại được bằng `POST /missions/{id}/ai-analysis/from-media/{mediaId}`.
 - **Phiếu tự sinh** (cả luồng duyệt qua AIInspectionService) bỏ qua Technician có tài khoản không Active. Không còn ai thì phiếu để Open.
