@@ -39,7 +39,6 @@ public class CreateReportCommandHandlerTests
         // Arrange
         var userId = Guid.NewGuid();
         _currentUserServicesMock.Setup(c => c.UserId).Returns(userId);
-        _reportRepositoryMock.Setup(r => r.GetNextReportCodeAsync(It.IsAny<int>())).ReturnsAsync("BC-2026-0001");
 
         var handler = new CreateReportCommandHandler(
             _unitOfWorkMock.Object,
@@ -64,12 +63,13 @@ public class CreateReportCommandHandlerTests
 
         // Assert
         result.Should().NotBeNull();
-        result.Code.Should().Be("BC-2026-0001");
+        result.Code.Should().EndWith($"-{result.Id:N}");
         result.Title.Should().Be("Báo cáo kiểm tra định kỳ tuyến 500kV");
         result.Type.Should().Be("periodic");
         result.Status.Should().Be("draft");
 
-        _reportRepositoryMock.Verify(r => r.AddAsync(It.Is<Report>(x => x.Code == "BC-2026-0001" && x.Status == ReportStatus.Draft)), Times.Once);
+        _reportRepositoryMock.Verify(r => r.AddAsync(It.Is<Report>(x =>
+            x.Code == $"BC-{x.CreatedAt.Year}-{x.Id:N}" && x.Status == ReportStatus.Draft)), Times.Once);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -152,7 +152,6 @@ public class CreateReportCommandHandlerTests
 
         _missionRepositoryMock.Setup(m => m.GetByIdAsync(validMissionId, true)).ReturnsAsync(validMission);
         _missionRepositoryMock.Setup(m => m.GetByIdAsync(nonExistentMissionId, true)).ReturnsAsync((Mission?)null);
-        _reportRepositoryMock.Setup(r => r.GetNextReportCodeAsync(It.IsAny<int>())).ReturnsAsync("BC-2026-0005");
 
         Report? capturedReport = null;
         _reportRepositoryMock.Setup(r => r.AddAsync(It.IsAny<Report>()))
@@ -193,7 +192,6 @@ public class CreateReportCommandHandlerTests
         var missionId = Guid.NewGuid();
         var mission = new Mission { Id = missionId, MissionCode = "MS-001", Title = "Mission 1", IsDeleted = false };
         _missionRepositoryMock.Setup(m => m.GetByIdAsync(missionId, true)).ReturnsAsync(mission);
-        _reportRepositoryMock.Setup(r => r.GetNextReportCodeAsync(It.IsAny<int>())).ReturnsAsync("BC-2026-0010");
         _reportRepositoryMock.Setup(r => r.CountAnomaliesForReportAsync(It.IsAny<Report>()))
             .ReturnsAsync(7);
 

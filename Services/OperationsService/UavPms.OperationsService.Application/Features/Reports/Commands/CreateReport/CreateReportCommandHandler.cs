@@ -51,12 +51,13 @@ public class CreateReportCommandHandler : IRequestHandler<CreateReportCommand, R
             throw new BusinessRuleException($"Loại báo cáo '{request.Type}' không hợp lệ.");
         }
 
-        var nextCode = await _reportRepository.GetNextReportCodeAsync(DateTime.UtcNow.Year);
+        var reportId = Guid.NewGuid();
+        var createdAt = DateTime.UtcNow;
 
         var report = new Report
         {
-            Id = Guid.NewGuid(),
-            Code = nextCode,
+            Id = reportId,
+            Code = $"BC-{createdAt.Year}-{reportId:N}",
             Title = request.Title.Trim(),
             Type = reportType,
             Status = ReportStatus.Draft,
@@ -64,7 +65,7 @@ public class CreateReportCommandHandler : IRequestHandler<CreateReportCommand, R
             RegionId = request.RegionId,
             DateFrom = request.DateFrom,
             DateTo = request.DateTo,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = createdAt,
             CreatedBy = _currentUserServices.UserId != Guid.Empty ? _currentUserServices.UserId : null
         };
 

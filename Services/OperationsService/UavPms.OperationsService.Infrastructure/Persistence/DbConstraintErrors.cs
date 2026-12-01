@@ -80,6 +80,10 @@ public static class DbConstraintErrors
             return new BusinessRuleException("DUPLICATE_ASSIGNMENT", "The user already has an active assignment in this mission.", exception);
         if (Is("MissionCheckIns"))
             return new BusinessRuleException("DUPLICATE_CHECK_IN", "The user has already checked in.", exception);
+        if (constraint.Equals("IX_Reports_Code", StringComparison.OrdinalIgnoreCase))
+            return new BusinessRuleException("DUPLICATE_RESOURCE", "Mã báo cáo (code) đã tồn tại.", exception);
+        if (constraint.Equals("PK_ReportMissions", StringComparison.OrdinalIgnoreCase))
+            return new BusinessRuleException("DUPLICATE_RESOURCE", "Nhiệm vụ (missionId) đã có trong báo cáo.", exception);
 
         return new BusinessRuleException("DUPLICATE_RESOURCE", "The record already exists.", exception);
     }

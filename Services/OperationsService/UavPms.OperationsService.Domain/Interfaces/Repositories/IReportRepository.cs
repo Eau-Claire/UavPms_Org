@@ -21,7 +21,6 @@ public interface IReportRepository : IGenericRepository<Report>
 
     Task<Report?> GetReportByIdWithDetailsAsync(Guid id);
 
-    Task<string> GetNextReportCodeAsync(int year);
 
     /// <summary>Số bất thường trong phạm vi báo cáo, tính trực tiếp (không lưu DefectCount).</summary>
     Task<int> CountAnomaliesForReportAsync(Report report);

@@ -105,33 +105,6 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
             .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted);
     }
 
-    public async Task<string> GetNextReportCodeAsync(int year)
-    {
-        var prefix = $"BC-{year}-";
-        
-        // Find existing codes for the year
-        var codes = await ReadQuery
-            .Where(r => r.Code.StartsWith(prefix))
-            .Select(r => r.Code)
-            .ToListAsync();
-
-        int maxSeq = 0;
-        foreach (var code in codes)
-        {
-            var parts = code.Split('-');
-            if (parts.Length == 3 && int.TryParse(parts[2], out int seq))
-            {
-                if (seq > maxSeq)
-                {
-                    maxSeq = seq;
-                }
-            }
-        }
-
-        int nextSeq = maxSeq + 1;
-        return $"{prefix}{nextSeq:D4}";
-    }
-
     private IQueryable<DetectedAnomaly> AnomaliesInScope(Report report)
     {
         // FR-015: báo cáo vận hành không tính defect của nhiệm vụ standalone.
