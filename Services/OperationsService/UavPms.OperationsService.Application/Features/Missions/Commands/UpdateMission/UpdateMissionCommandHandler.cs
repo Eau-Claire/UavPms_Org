@@ -1,6 +1,7 @@
 using MediatR;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
+using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -70,6 +71,10 @@ public class UpdateMissionCommandHandler : IRequestHandler<UpdateMissionCommand,
             Id = misison.Id,
             MissionCode = misison.MissionCode,
             Title = misison.Title,
+            PreMissionAssessmentId = misison.PreMissionAssessmentId,
+            PreMissionAssessmentCode = misison.PreMissionAssessmentId is Guid assessmentId
+                ? AssessmentMappingExtensions.AssessmentCode(assessmentId)
+                : null,
             RouteData = misison.RouteData,
             AssignedToUserId = misison.AssignedToUserId,
             AssignedToEmail = misison.PrimaryInspector()?.Email ?? string.Empty,

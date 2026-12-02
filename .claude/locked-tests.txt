@@ -86,3 +86,5 @@ Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/Weather
 Services/IdentityService/UavPms.IdentityService.Tests/Features/Auth/TrustedDeviceDaysFromSettingsTests.cs
 # 2026-12-02: Human Owner duyệt bỏ OCR (xóa OverlayGpsTowerMatchingTests) và bỏ towerId khỏi API upload (BE tự gắn cột theo GPS): sửa hẹp MissionMediaExifFallbackTests
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/MissionMediaExifFallbackTests.cs
+# 2026-12-02 bug FE: MissionDto trả preMissionAssessmentId + mã PMA-XXXXXXXX (RED: thiếu property)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MissionAssessmentLinkTests.cs

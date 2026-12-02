@@ -16,6 +16,9 @@ public class MissionDto
     public Guid? RegionId { get; set; }
     public string? RegionName { get; set; }
     public Guid? ScheduleId { get; set; }
+    /// <summary>Hồ sơ tiền nhiệm vụ (MF01) sinh ra nhiệm vụ; null khi tạo tay hoặc đã gỡ lúc hủy nhiệm vụ.</summary>
+    public Guid? PreMissionAssessmentId { get; set; }
+    public string? PreMissionAssessmentCode { get; set; }
     public string? ScheduleName { get; set; }
     public string MissionType { get; set; } = string.Empty;
     public string Priority { get; set; } = "Normal";

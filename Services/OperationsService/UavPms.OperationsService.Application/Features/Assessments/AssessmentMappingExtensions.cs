@@ -6,6 +6,9 @@ namespace UavPms.OperationsService.Application.Features.Assessments;
 
 public static class AssessmentMappingExtensions
 {
+    /// <summary>Mã hiển thị của hồ sơ đánh giá (chưa có cột mã riêng): PMA- + 8 ký tự đầu của Id, viết hoa.</summary>
+    public static string AssessmentCode(Guid assessmentId) => $"PMA-{assessmentId.ToString()[..8].ToUpperInvariant()}";
+
     public static PreMissionAssessmentDto ToDto(this PreMissionAssessment entity)
     {
         var statusStr = entity.Status.ToString();
@@ -95,7 +98,7 @@ public static class AssessmentMappingExtensions
 
         return new PreMissionAssessmentDto(
             entity.Id,
-            $"PMA-{entity.Id.ToString()[..8].ToUpperInvariant()}",
+            AssessmentCode(entity.Id),
             entity.ManagerId,
             entity.RegionId,
             entity.Region?.Name ?? entity.RegionId.ToString(),

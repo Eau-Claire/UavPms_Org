@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
+using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Common.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
@@ -37,6 +38,10 @@ public class ListMissionsQueryHandler : IRequestHandler<ListMissionsQuery, Pagin
             Id = mission.Id,
             MissionCode = mission.MissionCode,
             Title = mission.Title,
+            PreMissionAssessmentId = mission.PreMissionAssessmentId,
+            PreMissionAssessmentCode = mission.PreMissionAssessmentId is Guid assessmentId
+                ? AssessmentMappingExtensions.AssessmentCode(assessmentId)
+                : null,
             RouteData = string.Empty,
             AssignedToUserId = mission.PrimaryInspectorId() ?? Guid.Empty,
             AssignedToEmail = mission.PrimaryInspector()?.Email ?? string.Empty,

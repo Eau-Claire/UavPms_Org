@@ -1,5 +1,6 @@
 using MediatR;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
+using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -34,6 +35,10 @@ public class GetMyMissionsQueryHandler : IRequestHandler<GetMyMissionsQuery, Lis
             Id = mission.Id,
             MissionCode = mission.MissionCode,
             Title = mission.Title,
+            PreMissionAssessmentId = mission.PreMissionAssessmentId,
+            PreMissionAssessmentCode = mission.PreMissionAssessmentId is Guid assessmentId
+                ? AssessmentMappingExtensions.AssessmentCode(assessmentId)
+                : null,
             RouteData = mission.RouteData ?? string.Empty,
             AssignedToUserId = mission.AssignedToUserId != Guid.Empty ? mission.AssignedToUserId : ((mission.PrimaryInspectorId().HasValue && mission.PrimaryInspectorId().Value != Guid.Empty) ? mission.PrimaryInspectorId().Value : currentUserId),
             AssignedToEmail = mission.PrimaryInspector()?.Email ?? mission.AssignedToUser?.Email ?? string.Empty,
