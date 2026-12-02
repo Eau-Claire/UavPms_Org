@@ -92,7 +92,6 @@ public class UploadInspectionImageCommandHandlerTests
         var command = new UploadInspectionImageCommand
         {
             MissionId = missionId,
-            TowerId = Guid.NewGuid(),
             CapturedAt = DateTime.UtcNow,
             FileStream = new MemoryStream(),
             FileName = "test.jpg",
@@ -108,44 +107,6 @@ public class UploadInspectionImageCommandHandlerTests
         // Assert
         await act.Should().ThrowAsync<KeyNotFoundException>()
             .WithMessage($"Mission with ID '{missionId}' was not found.");
-
-        _fileStorageServiceMock.Verify(s => s.SaveImageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        _mediaRepositoryMock.Verify(r => r.AddAsync(It.IsAny<InspectionMedia>()), Times.Never);
-        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        _outboxRepositoryMock.Verify(r => r.AddAsync(It.IsAny<OutboxMessage>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task Handle_ShouldThrowKeyNotFoundException_WhenAssetDoesNotExist()
-    {
-        // Arrange
-        var missionId = Guid.NewGuid();
-        var towerId = Guid.NewGuid();
-        var command = new UploadInspectionImageCommand
-        {
-            MissionId = missionId,
-            TowerId = towerId,
-            CapturedAt = DateTime.UtcNow,
-            FileStream = new MemoryStream(),
-            FileName = "test.jpg",
-            ContentType = "image/jpeg"
-        };
-
-        var mission = new Mission
-        { Id = missionId, Status = MissionStatus.InProgress };
-
-        _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false))
-            .ReturnsAsync(mission);
-
-        _assetRepositoryMock.Setup(r => r.GetByIdAsync(towerId, false))
-            .ReturnsAsync((Tower?)null);
-
-        // Act
-        Func<Task> act = async () => await _handler.Handle(command, CancellationToken.None);
-
-        // Assert
-        await act.Should().ThrowAsync<KeyNotFoundException>()
-            .WithMessage($"Tower with ID '{towerId}' was not found.");
 
         _fileStorageServiceMock.Verify(s => s.SaveImageAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _mediaRepositoryMock.Verify(r => r.AddAsync(It.IsAny<InspectionMedia>()), Times.Never);
@@ -174,7 +135,6 @@ public class UploadInspectionImageCommandHandlerTests
         var command = new UploadInspectionImageCommand
         {
             MissionId = missionId,
-            TowerId = towerId,
             CapturedAt = DateTime.UtcNow,
             FileStream = new MemoryStream(),
             FileName = "test.jpg",
@@ -250,7 +210,6 @@ public class UploadInspectionImageCommandHandlerTests
         var command = new UploadInspectionImageCommand
         {
             MissionId = missionId,
-            TowerId = towerId,
             CapturedAt = DateTime.UtcNow,
             FileStream = new MemoryStream(),
             FileName = "test.jpg",
@@ -362,7 +321,6 @@ public class UploadInspectionImageCommandHandlerTests
         var command = new UploadInspectionImageCommand
         {
             MissionId = missionId,
-            TowerId = towerId,
             CapturedAt = DateTime.UtcNow,
             FileStream = new MemoryStream(),
             FileName = "test.jpg",
@@ -395,14 +353,16 @@ public class UploadInspectionImageCommandHandlerTests
         };
         Assign(mission, inspectorId, MissionAssignment.InspectorRole);
 
-        var tower = new Tower { Id = towerId };
+        // FE không gửi cột: GPS của ảnh nằm cạnh cột mục tiêu nên BE tự gắn cột đó.
+        var tower = new Tower { Id = towerId, Geom = new NetTopologySuite.Geometries.Point(105.8500, 21.0300) { SRID = 4326 } };
         var capturedAt = DateTime.UtcNow;
 
         var command = new UploadInspectionImageCommand
         {
             MissionId = missionId,
-            TowerId = towerId,
             CapturedAt = capturedAt,
+            Latitude = 21.0301,
+            Longitude = 105.8501,
             FileStream = new MemoryStream(),
             FileName = fileName,
             ContentType = contentType
@@ -411,8 +371,8 @@ public class UploadInspectionImageCommandHandlerTests
         _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false))
             .ReturnsAsync(mission);
 
-        _assetRepositoryMock.Setup(r => r.GetByIdAsync(towerId, false))
-            .ReturnsAsync(tower);
+        _assetRepositoryMock.Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Tower, bool>>>(), false))
+            .ReturnsAsync(new List<Tower> { tower });
 
         _currentUserServicesMock.Setup(s => s.UserId).Returns(inspectorId);
 
@@ -451,32 +411,6 @@ public class UploadInspectionImageCommandHandlerTests
             m.Payload.Contains(inspectorId.ToString()) &&
             m.Payload.Contains(fileUrl)
         )), Times.Once);
-    }
-
-    [Fact]
-    public async Task Handle_ShouldRejectAssetOutsideMissionScope()
-    {
-        var missionId = Guid.NewGuid();
-        var towerId = Guid.NewGuid();
-        var inspectorId = Guid.NewGuid();
-        var mission = new Mission { Id = missionId, Status = MissionStatus.InProgress };
-        Assign(mission, inspectorId, MissionAssignment.InspectorRole);
-        _missionRepositoryMock.Setup(r => r.GetByIdAsync(missionId, false)).ReturnsAsync(mission);
-        _assetRepositoryMock.Setup(r => r.GetByIdAsync(towerId, false))
-            .ReturnsAsync(new Tower { Id = towerId });
-        _currentUserServicesMock.SetupGet(x => x.UserId).Returns(inspectorId);
-        _missionTargetRepositoryMock.Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<MissionTarget, bool>>>(), false))
-            .ReturnsAsync(Array.Empty<MissionTarget>());
-
-        var act = () => _handler.Handle(new UploadInspectionImageCommand
-        {
-            MissionId = missionId, TowerId = towerId, CapturedAt = DateTime.UtcNow,
-            FileName = "test.jpg", ContentType = "image/jpeg", FileStream = new MemoryStream([0xFF, 0xD8, 0xFF, 0xD9])
-        }, CancellationToken.None);
-
-        await act.Should().ThrowAsync<UavPms.OperationsService.Application.Common.Exceptions.BusinessRuleException>()
-            .WithMessage("*mission inspection scope*");
-        _mediaRepositoryMock.Verify(x => x.AddAsync(It.IsAny<InspectionMedia>()), Times.Never);
     }
 
     // Minimal PNG: signature + IHDR (1920x1080) + IEND.

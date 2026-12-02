@@ -21,7 +21,6 @@ public class UploadInspectionImageCommandValidatorTests
         var command = new UploadInspectionImageCommand
         {
             MissionId = Guid.Empty,
-            TowerId = Guid.NewGuid(),
             FileName = "test.jpg",
             FileStream = new MemoryStream(new byte[] { 1, 2, 3 }),
             ContentType = "image/jpeg"
@@ -34,30 +33,11 @@ public class UploadInspectionImageCommandValidatorTests
     }
 
     [Fact]
-    public void Validate_ShouldHaveError_WhenAssetIdIsEmpty()
-    {
-        var command = new UploadInspectionImageCommand
-        {
-            MissionId = Guid.NewGuid(),
-            TowerId = Guid.Empty,
-            FileName = "test.jpg",
-            FileStream = new MemoryStream(new byte[] { 1, 2, 3 }),
-            ContentType = "image/jpeg"
-        };
-
-        var result = _validator.Validate(command);
-
-        result.IsValid.Should().BeFalse();
-        result.Errors.Should().Contain(e => e.PropertyName == "TowerId");
-    }
-
-    [Fact]
     public void Validate_ShouldHaveError_WhenFileStreamIsNull()
     {
         var command = new UploadInspectionImageCommand
         {
             MissionId = Guid.NewGuid(),
-            TowerId = Guid.NewGuid(),
             FileName = "test.jpg",
             FileStream = null!,
             ContentType = "image/jpeg"
@@ -75,7 +55,6 @@ public class UploadInspectionImageCommandValidatorTests
         var command = new UploadInspectionImageCommand
         {
             MissionId = Guid.NewGuid(),
-            TowerId = Guid.NewGuid(),
             FileName = "document.pdf",
             FileStream = new MemoryStream(new byte[] { 1, 2, 3 }),
             ContentType = "application/pdf"
@@ -93,7 +72,6 @@ public class UploadInspectionImageCommandValidatorTests
         var command = new UploadInspectionImageCommand
         {
             MissionId = Guid.NewGuid(),
-            TowerId = Guid.NewGuid(),
             FileName = "test.jpg",
             FileStream = ValidJpeg(),
             ContentType = "image/jpeg",
@@ -111,7 +89,6 @@ public class UploadInspectionImageCommandValidatorTests
         var command = new UploadInspectionImageCommand
         {
             MissionId = Guid.NewGuid(),
-            TowerId = Guid.NewGuid(),
             FileName = "spoofed.jpg",
             FileStream = new MemoryStream("not-an-image"u8.ToArray()),
             ContentType = "image/jpeg",
@@ -131,7 +108,7 @@ public class UploadInspectionImageCommandValidatorTests
     {
         var command = new UploadInspectionImageCommand
         {
-            MissionId = Guid.NewGuid(), TowerId = Guid.NewGuid(), FileName = "test.jpg",
+            MissionId = Guid.NewGuid(), FileName = "test.jpg",
             FileStream = ValidJpeg(), ContentType = "image/jpeg", CapturedAt = DateTime.UtcNow,
             Latitude = latitude, Longitude = longitude
         };

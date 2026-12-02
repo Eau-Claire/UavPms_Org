@@ -13,29 +13,26 @@ using Xunit;
 namespace UavPms.OperationsService.Tests.Features.Inspections;
 
 /// <summary>
-/// FR-012: POST /missions/{id}/media không chọn cột / không gửi thời điểm chụp thì để handler đọc EXIF (GPS, DateTimeOriginal)
-/// và gắn cột gần nhất. Controller không được tự điền cột đầu tiên hay giờ hiện tại thay cho EXIF.
+/// FR-012: POST /missions/{id}/media không nhận cột từ FE (BE tự gắn cột theo GPS, Human Owner chốt 02/12); không gửi thời
+/// điểm chụp thì để handler đọc EXIF (GPS, DateTimeOriginal). Controller không được tự điền giờ hiện tại thay cho EXIF.
 /// </summary>
 public class MissionMediaExifFallbackTests
 {
     [Fact]
-    public async Task UploadWithoutTowerOrCaptureTime_LeavesThemForExifInHandler()
+    public async Task UploadWithoutCaptureTime_LeavesItForExifInHandler()
     {
-        var command = await SendAsync(towerId: null, capturedAt: null);
+        var command = await SendAsync(capturedAt: null);
 
-        command.TowerId.Should().BeNull();
         command.CapturedAt.Should().Be(default);
     }
 
     [Fact]
-    public async Task ExplicitTowerAndCaptureTime_ArePassedThrough()
+    public async Task ExplicitCaptureTime_IsPassedThrough()
     {
-        var towerId = Guid.NewGuid();
         var capturedAt = new DateTime(2026, 11, 30, 3, 0, 0, DateTimeKind.Utc);
 
-        var command = await SendAsync(towerId, capturedAt);
+        var command = await SendAsync(capturedAt);
 
-        command.TowerId.Should().Be(towerId);
         command.CapturedAt.Should().Be(capturedAt);
     }
 
@@ -57,10 +54,10 @@ public class MissionMediaExifFallbackTests
         CapturedAt = capturedAt
     };
 
-    private static async Task<UploadInspectionImageCommand> SendAsync(Guid? towerId, DateTime? capturedAt)
+    private static async Task<UploadInspectionImageCommand> SendAsync(DateTime? capturedAt)
     {
         UploadInspectionImageCommand? sent = null;
-        // Strict: controller gọi truy vấn khác (vd. chi tiết nhiệm vụ để tự chọn cột đầu tiên) sẽ ném lỗi.
+        // Strict: controller gọi truy vấn khác (vd. chi tiết nhiệm vụ để tự chọn cột) sẽ ném lỗi.
         var mediator = new Mock<ISender>(MockBehavior.Strict);
         mediator.Setup(m => m.Send(It.IsAny<UploadInspectionImageCommand>(), It.IsAny<CancellationToken>()))
             .Callback<IRequest<UploadInspectionImageResult>, CancellationToken>((c, _) => sent = (UploadInspectionImageCommand)c)
@@ -70,7 +67,7 @@ public class MissionMediaExifFallbackTests
             Headers = new HeaderDictionary(), ContentType = "image/jpeg"
         };
 
-        await new MissionController(mediator.Object).UploadMedia(Guid.NewGuid(), towerId, capturedAt, null, null, file);
+        await new MissionController(mediator.Object).UploadMedia(Guid.NewGuid(), capturedAt, null, null, file);
         return sent!;
     }
 }

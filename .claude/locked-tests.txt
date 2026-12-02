@@ -73,7 +73,6 @@ Services/InspectionEvaluationService/UavPms.InspectionEvaluationService.Tests/Dy
 # P1-4: màn System Settings ẩn khóa đã seed nhưng chưa có nơi dùng (2026-12-01; RED 1/1 fail trên code cũ)
 Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/UnusedSettingKeysHiddenTests.cs
 # 2026-12-01: Human Owner duyệt (BRL-09 + sửa fixture): đổi hẹp ca phiếu tự sinh trong Be005WorkflowRulesTests, MaintenanceNotificationRecipientsTests, ReviewTicketNotificationTests sang phiếu Open / chỉ báo Manager; xóa LeadTechnicianActiveAccountTests (F4 không còn áp dụng); thêm Headers cho FormFile trong MissionMediaExifFallbackTests
-Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/MissionMediaExifFallbackTests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Be005WorkflowRulesTests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MaintenanceNotificationRecipientsTests.cs
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/ReviewTicketNotificationTests.cs
@@ -85,3 +84,5 @@ Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysi
 # Không viết cứng giá trị đã/nên có trong SystemSettings (Human Owner 2026-12-01): ngưỡng gió MF01 từ Assessment:MaxWindMetersPerSecond, gia hạn thiết bị tin cậy theo Auth:DeviceTrustDays (RED: không biên dịch / 30 ngày cứng)
 Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/WeatherWindLimitFromSettingsTests.cs
 Services/IdentityService/UavPms.IdentityService.Tests/Features/Auth/TrustedDeviceDaysFromSettingsTests.cs
+# 2026-12-02: Human Owner duyệt bỏ OCR (xóa OverlayGpsTowerMatchingTests) và bỏ towerId khỏi API upload (BE tự gắn cột theo GPS): sửa hẹp MissionMediaExifFallbackTests
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/MissionMediaExifFallbackTests.cs

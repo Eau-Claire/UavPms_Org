@@ -177,24 +177,19 @@ public class MissionController : ControllerBase
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> UploadMedia(
         Guid id,
-        [FromForm] Guid? towerId,
         [FromForm] DateTime? capturedAt,
         [FromForm] double? latitude,
         [FromForm] double? longitude,
         IFormFile file,
         CancellationToken ct = default)
     {
-        // FR-012: không chọn cột / không gửi giờ chụp thì để trống; handler đọc EXIF (GPS, DateTimeOriginal), gắn cột
-        // mục tiêu gần nhất và chỉ dùng giờ hiện tại khi EXIF cũng không có.
-        if (towerId == Guid.Empty)
-            towerId = null;
-
+        // FR-012: FE không gửi cột; handler đọc EXIF (GPS, DateTimeOriginal), gắn cột mục tiêu gần nhất và chỉ dùng
+        // giờ hiện tại khi EXIF cũng không có giờ chụp.
         await using var stream = file?.OpenReadStream() ?? Stream.Null;
 
         var command = new UavPms.OperationsService.Application.Features.Inspections.Commands.UploadImage.UploadInspectionImageCommand
         {
             MissionId = id,
-            TowerId = towerId,
             CapturedAt = capturedAt ?? default,
             Latitude = latitude,
             Longitude = longitude,

@@ -131,32 +131,12 @@ public class UploadInspectionImageCommandHandler
             throw new BusinessRuleException("MISSION_CANCELLED", "Cannot upload inspection media for cancelled mission.");
         }
 
-        // 1c. Kiểm tra cột điện (không bắt buộc: video hành lang có thể đi qua nhiều cột)
-        if (request.TowerId.HasValue)
-        {
-            var tower = await _towerRepository.GetByIdAsync(request.TowerId.Value, track: false);
-            if (tower == null)
-            {
-                throw new KeyNotFoundException($"Tower with ID '{request.TowerId}' was not found.");
-            }
-        }
-
         // 2. Quyền upload: xem CanUploadAsync (spec §4).
         if (!await CanUploadAsync(mission, cancellationToken))
         {
             throw new ForbiddenException("You are not assigned to this mission.");
         }
         var currentUserId = _currentUser.UserId;
-
-        var targets = request.TowerId.HasValue
-            ? await _missionTargetRepository.FindAsync(
-                target => target.MissionId == request.MissionId && target.TowerId == request.TowerId.Value,
-                track: false)
-            : null;
-        if (targets != null && targets.Count == 0)
-        {
-            throw new BusinessRuleException("The tower is not included in the mission inspection scope.");
-        }
 
         // 2a. Checksum: the same file uploaded twice (e.g. an edge sync retry) returns the existing media.
         var hasContent = request.FileStream is { CanSeek: true } && request.FileStream.Length > 0;
@@ -188,8 +168,9 @@ public class UploadInspectionImageCommandHandler
         }
         if (effectiveCapturedAt == default) effectiveCapturedAt = DateTime.UtcNow;
 
-        // 2c. FR-012: không chọn cột thì gắn cột mục tiêu gần nhất theo GPS (kể cả lỗi giữa khoảng cột); không có GPS thì để trống.
-        var towerId = request.TowerId ?? await NearestMissionTowerIdAsync(request.MissionId, effectiveLat, effectiveLng);
+        // 2c. FR-012: cột do BE quyết, FE không gửi cột. Có GPS (EXIF hoặc vị trí thiết bị) thì gắn cột mục tiêu gần nhất
+        // (kể cả lỗi giữa khoảng cột); không có GPS thì để trống để Analyst gắn khi duyệt lỗi.
+        var towerId = await NearestMissionTowerIdAsync(request.MissionId, effectiveLat, effectiveLng);
 
         // 3. Lưu file ảnh vào hệ thống
         string fileUrl;
