@@ -102,3 +102,5 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/SystemSetting
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Workflows/RbacTighteningTests.cs
 # 2026-12-02 bug: EXIF GPS của ảnh thắng latitude/longitude FE gửi; tọa độ FE chỉ dùng khi ảnh không có EXIF GPS (RED: FE thắng)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/ExifGpsPriorityTests.cs
+# 2026-12-02 RBAC realtime (Human Owner chốt #31/#38): mission_{id} cho mọi thành viên được giao; hồ sơ đánh giá theo vùng, assessments chỉ Admin, bỏ role:Manager (RED: luật cũ)
+Services/NotificationService/UavPms.NotificationService.Tests/Features/Notifications/RealtimeScopeTests.cs

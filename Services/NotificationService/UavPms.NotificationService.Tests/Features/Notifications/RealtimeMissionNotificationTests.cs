@@ -251,26 +251,8 @@ public class RealtimeMissionNotificationTests
         mockGroups.Verify(g => g.AddToGroupAsync(It.IsAny<string>(), It.IsAny<string>(), default), Times.Never);
     }
 
+    // Thành viên mission_{id} và quyền theo vùng của hồ sơ: xem RealtimeScopeTests (rà RBAC 02/12).
     [Theory]
-    [InlineData(UserRoles.Analyst)]
-    [InlineData(UserRoles.Technician)]
-    [Trait("Gate5", "P0-3")]
-    public async Task JoinMissionGroup_WithoutMissionRole_ShouldRejectBeforeCheckingData(string role)
-    {
-        var registry = new NotificationConnectionRegistry();
-        var scopeFactory = new Mock<IServiceScopeFactory>(MockBehavior.Strict);
-        using var hub = CreateHub(role, registry, out var groups, scopeFactory.Object);
-        var missionId = Guid.NewGuid().ToString("D");
-
-        await Assert.ThrowsAsync<HubException>(() => hub.JoinMissionGroup(missionId));
-
-        scopeFactory.VerifyNoOtherCalls();
-        groups.VerifyNoOtherCalls();
-        Assert.Empty(registry.GetConnections(NotificationHub.MissionGroupName(missionId)));
-    }
-
-    [Theory]
-    [InlineData(UserRoles.Inspector, true)]
     [InlineData(UserRoles.Analyst, false)]
     [InlineData(UserRoles.Technician, false)]
     [Trait("Gate5", "P0-3")]

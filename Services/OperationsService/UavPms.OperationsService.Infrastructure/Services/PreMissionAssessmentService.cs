@@ -752,6 +752,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             await _notifier.NotifyAssessmentAsync(new AssessmentRealtimeEventDto
             {
                 AssessmentId = assessment.Id.ToString(),
+                RegionId = assessment.RegionId.ToString(),
                 Type = "AssessmentStatusChanged",
                 Status = assessment.Status.ToString(),
                 TechnicalHealth = assessment.OverallTechnicalHealth.ToString(),
@@ -1100,6 +1101,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                 await _notifier.NotifyAssessmentAsync(new AssessmentRealtimeEventDto
                 {
                     AssessmentId = assessment.Id.ToString(),
+                    RegionId = assessment.RegionId.ToString(),
                     Type = "AssessmentCompleted",
                     Status = assessment.Status.ToString(),
                     ConsumedMissionId = mission.Id.ToString(),
@@ -1178,6 +1180,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             await _notifier.NotifyAssessmentAsync(new AssessmentRealtimeEventDto
             {
                 AssessmentId = assessment.Id.ToString(),
+                RegionId = assessment.RegionId.ToString(),
                 Type = "AssessmentCompleted",
                 Status = assessment.Status.ToString(),
                 ConsumedMissionId = mission.Id.ToString(),
@@ -1231,6 +1234,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             await _notifier.NotifyAssessmentAsync(new AssessmentRealtimeEventDto
             {
                 AssessmentId = assessment.Id.ToString(),
+                RegionId = assessment.RegionId.ToString(),
                 Type = "AssessmentCancelled",
                 Status = assessment.Status.ToString(),
                 ActorId = _current.UserId.ToString(),

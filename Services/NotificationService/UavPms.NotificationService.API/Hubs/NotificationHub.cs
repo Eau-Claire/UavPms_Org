@@ -118,21 +118,21 @@ public class NotificationHub : Hub
             missionId, Context.ConnectionId);
     }
 
+    /// <summary>Manager phụ trách nhiệm vụ, hoặc thành viên được giao còn Active (Inspector / Analyst / Technician).</summary>
     private async Task<bool> CanJoinMissionAsync(Guid missionId, Guid userId)
     {
-        var isManager = HasRole(UserRoles.Manager);
-        var isInspector = HasRole(UserRoles.Inspector);
-        if ((!isManager && !isInspector) || _scopeFactory == null)
+        if (_scopeFactory == null)
         {
             return false;
         }
 
+        var isManager = HasRole(UserRoles.Manager);
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         return await db.Missions.AnyAsync(mission => mission.Id == missionId && !mission.IsDeleted
             && ((isManager && mission.ManagerId == userId)
-                || (isInspector && mission.Assignments.Any(assignment => assignment.UserId == userId
-                    && assignment.Status == ActiveAssignmentStatus && !assignment.IsDeleted))));
+                || mission.Assignments.Any(assignment => assignment.UserId == userId
+                    && assignment.Status == ActiveAssignmentStatus && !assignment.IsDeleted)));
     }
 
     public async Task LeaveMissionGroup(string missionId)
@@ -150,10 +150,17 @@ public class NotificationHub : Hub
 
     public static string AssessmentGroupName(string assessmentId) => $"assessment_{assessmentId}";
     public const string AssessmentsListGroupName = "assessments";
+    public static string AssessmentsRegionGroupName(Guid regionId) => $"assessments_region_{regionId:D}";
 
     public async Task JoinAssessmentGroup(string assessmentId)
     {
         var assessmentGuid = RequireAssessmentAccess(assessmentId);
+        // Như REST: ngoài SystemAdmin, chỉ người có vùng của hồ sơ mới xem được hồ sơ đó.
+        if (!HasRole(UserRoles.SystemAdmin) && !await HasAssessmentRegionAsync(assessmentGuid))
+        {
+            throw new HubException("Assessment access is denied.");
+        }
+
         var groupName = AssessmentGroupName(assessmentGuid.ToString("D"));
         await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
         _connectionRegistry.AddToGroup(groupName, Context.ConnectionId);
@@ -175,11 +182,18 @@ public class NotificationHub : Hub
         }
     }
 
+    /// <summary>
+    /// Danh sách hồ sơ realtime: SystemAdmin vào nhóm toàn hệ thống "assessments"; Manager / Inspector vào nhóm của từng
+    /// vùng được gán (assessments_region_{regionId}) để không nhận hồ sơ vùng khác.
+    /// </summary>
     public async Task JoinAssessmentsListGroup()
     {
         RequireAssessmentAccess();
-        await Groups.AddToGroupAsync(Context.ConnectionId, AssessmentsListGroupName);
-        _connectionRegistry.AddToGroup(AssessmentsListGroupName, Context.ConnectionId);
+        foreach (var groupName in await AssessmentListGroupsAsync())
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
+            _connectionRegistry.AddToGroup(groupName, Context.ConnectionId);
+        }
         _logger.LogInformation(
             "Connection joined assessments list group. ConnectionId={ConnectionId}",
             Context.ConnectionId);
@@ -187,11 +201,51 @@ public class NotificationHub : Hub
 
     public async Task LeaveAssessmentsListGroup()
     {
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, AssessmentsListGroupName);
-        _connectionRegistry.RemoveFromGroup(AssessmentsListGroupName, Context.ConnectionId);
+        foreach (var groupName in await AssessmentListGroupsAsync())
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
+            _connectionRegistry.RemoveFromGroup(groupName, Context.ConnectionId);
+        }
         _logger.LogInformation(
             "Connection left assessments list group. ConnectionId={ConnectionId}",
             Context.ConnectionId);
+    }
+
+    private async Task<IReadOnlyList<string>> AssessmentListGroupsAsync()
+    {
+        if (HasRole(UserRoles.SystemAdmin))
+        {
+            return new[] { AssessmentsListGroupName };
+        }
+
+        var userId = GetCurrentUserId();
+        if (userId == null || _scopeFactory == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var regionIds = await db.UserGeographicScopes
+            .Where(s => s.UserId == userId.Value && !s.IsDeleted)
+            .Select(s => s.RegionId)
+            .Distinct()
+            .ToListAsync();
+        return regionIds.Select(AssessmentsRegionGroupName).ToList();
+    }
+
+    private async Task<bool> HasAssessmentRegionAsync(Guid assessmentId)
+    {
+        var userId = GetCurrentUserId();
+        if (userId == null || _scopeFactory == null)
+        {
+            return false;
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        return await db.PreMissionAssessments.AnyAsync(a => a.Id == assessmentId && !a.IsDeleted
+            && db.UserGeographicScopes.Any(s => s.UserId == userId.Value && s.RegionId == a.RegionId && !s.IsDeleted));
     }
 
     private Guid RequireAssessmentAccess(string assessmentId)

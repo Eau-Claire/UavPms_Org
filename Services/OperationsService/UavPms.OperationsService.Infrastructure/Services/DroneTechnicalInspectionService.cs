@@ -160,7 +160,7 @@ public sealed class DroneTechnicalInspectionService : IDroneTechnicalInspectionS
                               pad.Assessment.Status != PreMissionAssessmentStatus.Completed &&
                               pad.Assessment.Status != PreMissionAssessmentStatus.Cancelled &&
                               pad.Assessment.Status != PreMissionAssessmentStatus.Expired)
-                .Select(pad => new { pad.AssessmentId })
+                .Select(pad => new { pad.AssessmentId, pad.Assessment!.RegionId })
                 .Distinct()
                 .ToListAsync(ct);
 
@@ -173,6 +173,7 @@ public sealed class DroneTechnicalInspectionService : IDroneTechnicalInspectionS
                     await _notifier.NotifyAssessmentAsync(new AssessmentRealtimeEventDto
                     {
                         AssessmentId = a.AssessmentId.ToString(),
+                        RegionId = a.RegionId.ToString(),
                         Type = "DroneInspectionCompleted",
                         Status = isPass ? "PASS" : "FAIL",
                         DroneId = drone.Id.ToString(),

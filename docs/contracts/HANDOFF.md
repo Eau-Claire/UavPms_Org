@@ -12,6 +12,7 @@
 
 ## Nhật ký bàn giao (Mới nhất ở trên)
 
+- **[BE 02/12 tối — realtime theo vùng]** *(FE làm theo)*: Không đổi tên hàm hub. `JoinMissionGroup` giờ nhận cả Analyst / Technician được giao. Sự kiện `AssessmentRealtimeEvent` **không còn tự tới mọi Manager** (`role:Manager`): màn danh sách hồ sơ phải gọi `JoinAssessmentsListGroup` (BE tự cho Manager / Inspector vào nhóm vùng của họ, Admin vào nhóm toàn bộ); `JoinAssessmentGroup` bị từ chối nếu không có vùng của hồ sơ. Payload có thêm `regionId`.
 - **[BE 02/12 rà RBAC + GPS ảnh]** *(FE làm theo)*:
   - Vùng: `POST /regions` và `DELETE /regions/{id}` chỉ SystemAdmin; Manager chỉ `PUT /regions/{id}`. Báo cáo (`GET /reports*`) bỏ Technician. `POST /missions/{id}/assignments/accept|postpone` bỏ Manager; `POST /missions/{id}/start|confirm` chỉ SystemAdmin + Inspector (trước đây Manager vào được nhưng service luôn chặn).
   - Upload ảnh: GPS trong EXIF luôn thắng `latitude`/`longitude` FE gửi; FE chỉ gửi tọa độ thật của thiết bị, không gửi giá trị mẫu. Lỗi AI trên ảnh trả `gps` = vị trí chụp của ảnh.

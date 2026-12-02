@@ -57,6 +57,8 @@ public class MissionLifecycleRealtimeEvent
 public class AssessmentRealtimeEventDto
 {
     public string AssessmentId { get; set; } = string.Empty;
+    /// <summary>Vùng của hồ sơ: NotificationService chỉ đẩy sự kiện tới người có vùng này (assessments_region_{regionId}).</summary>
+    public string? RegionId { get; set; }
     public string Type { get; set; } = string.Empty;
     public string? Status { get; set; }
     public string? DroneId { get; set; }

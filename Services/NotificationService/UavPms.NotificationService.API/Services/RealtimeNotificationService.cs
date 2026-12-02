@@ -164,12 +164,16 @@ public class RealtimeNotificationService : IRealtimeNotificationService
 
         try
         {
-            var targetGroups = new[]
+            // Màn chi tiết hồ sơ, danh sách của SystemAdmin và danh sách theo vùng của hồ sơ; không phát cho mọi Manager.
+            var targetGroups = new List<string>
             {
                 NotificationHub.AssessmentGroupName(assessmentId.ToString()),
-                NotificationHub.AssessmentsListGroupName,
-                NotificationHub.RoleGroupName(UserRoles.Manager)
+                NotificationHub.AssessmentsListGroupName
             };
+            if (Guid.TryParse(evt.RegionId, out var regionId))
+            {
+                targetGroups.Add(NotificationHub.AssessmentsRegionGroupName(regionId));
+            }
             await SendOnceToGroupsAsync(targetGroups, AssessmentRealtimeEventName, evt, cancellationToken);
 
             _logger.LogInformation("Realtime assessment event broadcasted. AssessmentId={AssessmentId}, Type={Type}", evt.AssessmentId, evt.Type);

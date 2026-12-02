@@ -158,6 +158,16 @@ public class UserGeographicScopeConfiguration : IEntityTypeConfiguration<UserGeo
     }
 }
 
+public class PreMissionAssessmentConfiguration : IEntityTypeConfiguration<PreMissionAssessment>
+{
+    public void Configure(EntityTypeBuilder<PreMissionAssessment> builder)
+    {
+        // Chỉ đọc: migration của bảng thuộc OperationsService.
+        builder.ToTable("PreMissionAssessments");
+        builder.HasKey(e => e.Id);
+    }
+}
+
 public class MaintenanceTicketConfiguration : IEntityTypeConfiguration<MaintenanceTicket>
 {
     public void Configure(EntityTypeBuilder<MaintenanceTicket> builder)
