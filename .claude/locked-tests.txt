@@ -91,3 +91,6 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Miss
 # 2026-12-02 GPS theo frame video từ phụ đề DJI (Human Owner chốt): Ops lưu lộ trình GPS khi upload, AI gắn cột gần nhất theo FrameTimeSeconds (RED: NotImplementedException)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/VideoSubtitleGpsTests.cs
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/VideoFrameTowerMatchingTests.cs
+# 2026-12-02 luật vận hành từ SystemSettings (Human Owner): thông số bay MF01, dung lượng upload (kẹp trần máy chủ), GET /system-settings/public chỉ key không nhạy cảm (RED: tham số chưa dùng / endpoint rỗng)
+# 2026-12-02: Human Owner duyệt sửa 1 assert (file giả bị rule chữ ký chặn): kiểm "không có lỗi MB limit" thay cho IsValid
+Services/OperationsService/UavPms.OperationsService.Tests/Features/SystemSettings/OperationalRulesFromSettingsTests.cs

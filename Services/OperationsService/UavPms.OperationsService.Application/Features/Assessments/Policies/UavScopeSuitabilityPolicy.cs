@@ -20,19 +20,14 @@ public sealed record UavScopeSuitabilityResult(
 /// </summary>
 public static class UavScopeSuitabilityPolicy
 {
-    public const double AverageSpeedKmh = 36.0;          // 10 m/s
-    public const double ReserveBatteryPercent = 20.0;
-    public const double InspectionMinutesPerTower = 3.0;
-    public const int MaxSplitFlights = 4;
-    /// <summary>Used only for a hop whose tower has no coordinates (that tower already fails the site check).</summary>
-    public const double FallbackTowerSpacingKm = 0.35;
-
     private const double EarthRadiusKm = 6371.0088;
 
     /// <summary>Length of the inspection corridor: the sum of the great-circle distances between consecutive towers,
     /// in the given order (assessment sequence).</summary>
-    public static double EstimateCorridorKm(IReadOnlyList<Geometry?> orderedTowerGeometries)
+    /// <param name="fallbackTowerSpacingKm">Dùng cho chặng có cột thiếu tọa độ (cột đó đã trượt kiểm tra hiện trường).</param>
+    public static double EstimateCorridorKm(IReadOnlyList<Geometry?> orderedTowerGeometries, double? fallbackTowerSpacingKm = null)
     {
+        var fallbackKm = fallbackTowerSpacingKm ?? FlightPlanningSettings.Default.FallbackTowerSpacingKm;
         if (orderedTowerGeometries.Count < 2)
             return 0;
 
@@ -43,7 +38,7 @@ public static class UavScopeSuitabilityPolicy
             var b = orderedTowerGeometries[i];
             if (a == null || b == null || a.IsEmpty || b.IsEmpty)
             {
-                total += FallbackTowerSpacingKm;
+                total += fallbackKm;
                 continue;
             }
 
@@ -65,11 +60,17 @@ public static class UavScopeSuitabilityPolicy
         return 2 * EarthRadiusKm * Math.Asin(Math.Min(1, Math.Sqrt(h)));
     }
 
-    public static UavScopeSuitabilityResult Evaluate(double corridorKm, int towerCount, double enduranceMinutes, double operationalRangeKm)
+    /// <summary>Thời gian nhiệm vụ (phút): bay hết hành lang ở tốc độ trung bình + thời gian kiểm tra từng cột.</summary>
+    public static double MissionMinutes(double corridorKm, int towerCount, FlightPlanningSettings plan) =>
+        Math.Round(corridorKm / plan.AverageSpeedKmh * 60.0 + towerCount * plan.InspectionMinutesPerTower, 1);
+
+    public static UavScopeSuitabilityResult Evaluate(double corridorKm, int towerCount, double enduranceMinutes, double operationalRangeKm,
+        FlightPlanningSettings? settings = null)
     {
+        var plan = settings ?? FlightPlanningSettings.Default;
         corridorKm = Math.Max(0, corridorKm);
         towerCount = Math.Max(0, towerCount);
-        var missionMinutes = Math.Round(corridorKm / AverageSpeedKmh * 60.0 + towerCount * InspectionMinutesPerTower, 1);
+        var missionMinutes = MissionMinutes(corridorKm, towerCount, plan);
 
         if (enduranceMinutes <= 0 || operationalRangeKm <= 0)
         {
@@ -83,8 +84,8 @@ public static class UavScopeSuitabilityPolicy
                 "UAV chưa khai báo thời gian bay hoặc tầm hoạt động, không thể ước tính khả năng bao phủ phạm vi.");
         }
 
-        var effectiveFlightMinutes = Math.Round(enduranceMinutes * (1.0 - ReserveBatteryPercent / 100.0), 1);
-        var enduranceDistanceKm = effectiveFlightMinutes / 60.0 * AverageSpeedKmh;
+        var effectiveFlightMinutes = Math.Round(enduranceMinutes * (1.0 - plan.ReserveBatteryPercent / 100.0), 1);
+        var enduranceDistanceKm = effectiveFlightMinutes / 60.0 * plan.AverageSpeedKmh;
         var maxCoverageKm = Math.Round(Math.Min(enduranceDistanceKm, operationalRangeKm), 2);
 
         var flightsByTime = (int)Math.Ceiling(missionMinutes / effectiveFlightMinutes);
@@ -98,7 +99,7 @@ public static class UavScopeSuitabilityPolicy
                 $"Một chuyến bay đủ cho toàn bộ phạm vi ({corridorKm:0.##} km, ~{missionMinutes:0.#} phút; tầm bay {operationalRangeKm:0.##} km, {effectiveFlightMinutes:0.#} phút hiệu dụng).");
         }
 
-        if (flightsNeeded <= MaxSplitFlights)
+        if (flightsNeeded <= plan.MaxSplitFlights)
         {
             return new UavScopeSuitabilityResult(
                 UavScopeSuitability.SuitableWithSplit, flightsNeeded, corridorKm, missionMinutes, effectiveFlightMinutes, maxCoverageKm,
@@ -107,6 +108,6 @@ public static class UavScopeSuitabilityPolicy
 
         return new UavScopeSuitabilityResult(
             UavScopeSuitability.Unsuitable, flightsNeeded, corridorKm, missionMinutes, effectiveFlightMinutes, maxCoverageKm,
-            $"Phạm vi ({corridorKm:0.##} km, ~{missionMinutes:0.#} phút) cần {flightsNeeded} chuyến bay, vượt quá giới hạn {MaxSplitFlights} chuyến của UAV (tầm bay {operationalRangeKm:0.##} km, {effectiveFlightMinutes:0.#} phút hiệu dụng).");
+            $"Phạm vi ({corridorKm:0.##} km, ~{missionMinutes:0.#} phút) cần {flightsNeeded} chuyến bay, vượt quá giới hạn {plan.MaxSplitFlights} chuyến của UAV (tầm bay {operationalRangeKm:0.##} km, {effectiveFlightMinutes:0.#} phút hiệu dụng).");
     }
 }

@@ -256,6 +256,7 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | PUT | `/reports/{id:guid}/reject` | ✓ | ✓ |  |  |  |  |
 | PUT | `/reports/{id:guid}/submit` | ✓ | ✓ |  | ✓ |  | ● |
 | GET | `/system-settings` | ✓ |  |  |  |  | ● |
+| GET | `/system-settings/public` (chỉ key trong `SettingKeys.PublicKeys`, không có `Otp:*`/`Auth:*`) | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | POST | `/system-settings/reload` | ✓ |  |  |  |  | ● |
 | GET | `/system-settings/{key}` | ✓ |  |  |  |  | ● |
 | PUT | `/system-settings/{key}` | ✓ |  |  |  |  |  |

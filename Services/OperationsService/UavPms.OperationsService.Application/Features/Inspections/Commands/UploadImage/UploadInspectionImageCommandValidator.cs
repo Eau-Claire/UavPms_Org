@@ -1,5 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.Configuration;
+using UavPms.Shared.Contracts.Constants;
+using UavPms.Shared.Contracts.Interfaces;
 
 namespace UavPms.OperationsService.Application.Features.Inspections.Commands.UploadImage;
 
@@ -8,21 +10,39 @@ public class UploadInspectionImageCommandValidator : AbstractValidator<UploadIns
     private static readonly string[] AllowedContentTypes = { "image/jpeg", "image/webp", "image/png", "image/tiff", "video/mp4" };
     private static readonly string[] AllowedExtensions = { ".jpg", ".jpeg", ".webp", ".png", ".tif", ".tiff", ".mp4" };
     
-    private readonly long _maxFileSizeBytes;
+    private const long BytesPerMb = 1024 * 1024;
+    // Trần máy chủ (gateway / Kestrel cũng chặn ở mức này): setting trong DB chỉ hạ được, không nâng quá.
+    private readonly long _serverMaxFileSizeBytes;
 
-    public UploadInspectionImageCommandValidator(IConfiguration? configuration = null)
+    public UploadInspectionImageCommandValidator(IConfiguration? configuration = null, ISystemSettingService? settings = null)
     {
-        _maxFileSizeBytes = long.TryParse(configuration?["InspectionMedia:MaxFileSizeBytes"], out var configuredLimit)
+        _serverMaxFileSizeBytes = long.TryParse(configuration?["InspectionMedia:MaxFileSizeBytes"], out var configuredLimit)
             ? configuredLimit
-            : 50L * 1024 * 1024;
+            : 50 * BytesPerMb;
+
         RuleFor(x => x.MissionId).NotEmpty().WithMessage("Mission ID is required.");
         
         RuleFor(x => x.FileStream).NotEmpty().WithMessage("File stream is required.");
 
         RuleFor(x => x.FileStream).NotNull().WithMessage("File stream cannot be null.")
-             .Must(stream => stream != null && stream.Length > 0).WithMessage("Image file is required.")
-             .Must(stream => stream != null && stream.Length <= _maxFileSizeBytes)
-             .WithMessage($"File size exceeds the {_maxFileSizeBytes / 1024 / 1024}MB limit.");
+             .Must(stream => stream != null && stream.Length > 0).WithMessage("Image file is required.");
+
+        // Chạy trong pipeline (có ISystemSettingService) thì đọc giới hạn từ DB; tạo tay không có service thì dùng trần máy chủ.
+        if (settings == null)
+        {
+            RuleFor(x => x.FileStream)
+                .Must(stream => stream == null || stream.Length <= _serverMaxFileSizeBytes)
+                .WithMessage($"File size exceeds the {_serverMaxFileSizeBytes / BytesPerMb}MB limit.");
+        }
+        else
+        {
+            RuleFor(x => x.FileStream).CustomAsync(async (stream, context, ct) =>
+            {
+                var maxBytes = await MaxFileSizeBytesAsync(settings, ct);
+                if (stream != null && stream.Length > maxBytes)
+                    context.AddFailure($"File size exceeds the {maxBytes / BytesPerMb}MB limit.");
+            });
+        }
          
         RuleFor(x => x.ContentType).NotEmpty().WithMessage("Content type is required.")
              .Must(ct => !string.IsNullOrEmpty(ct) && AllowedContentTypes.Contains(ct.ToLower()))
@@ -53,6 +73,14 @@ public class UploadInspectionImageCommandValidator : AbstractValidator<UploadIns
         RuleFor(x => x)
             .Must(x => x.Latitude.HasValue == x.Longitude.HasValue)
             .WithMessage("Latitude and longitude must be supplied together.");
+    }
+
+    /// <summary>Dung lượng tối đa = Media:MaxUploadSizeMb trong SystemSettings, không vượt trần máy chủ.</summary>
+    private async Task<long> MaxFileSizeBytesAsync(ISystemSettingService settings, CancellationToken ct)
+    {
+        var serverMaxMb = (int)(_serverMaxFileSizeBytes / BytesPerMb);
+        var configuredMb = await settings.GetIntAsync(SettingKeys.MediaMaxUploadSizeMb, serverMaxMb, ct);
+        return configuredMb > 0 ? Math.Min(configuredMb * BytesPerMb, _serverMaxFileSizeBytes) : _serverMaxFileSizeBytes;
     }
 
     private static bool ExtensionMatchesMimeType(string fileName, string contentType)

@@ -426,10 +426,10 @@ public sealed class UavManagementService : IUavManagementService
         }
 
         if (corridorKm <= 0 && assetCount <= 0) corridorKm = 5.0; // Manual estimate without any input: 5 km corridor
-        if (assetCount <= 0) assetCount = (int)Math.Max(1, Math.Round(corridorKm / UavScopeSuitabilityPolicy.FallbackTowerSpacingKm));
+        var flightPlan = await MissionResourceGuard.GetFlightPlanningSettingsAsync(_db, ct);
+        if (assetCount <= 0) assetCount = (int)Math.Max(1, Math.Round(corridorKm / flightPlan.FallbackTowerSpacingKm));
 
-        var totalMissionMinutes = Math.Round(
-            corridorKm / UavScopeSuitabilityPolicy.AverageSpeedKmh * 60.0 + assetCount * UavScopeSuitabilityPolicy.InspectionMinutesPerTower, 1);
+        var totalMissionMinutes = UavScopeSuitabilityPolicy.MissionMinutes(corridorKm, assetCount, flightPlan);
 
         IReadOnlyList<(Uav Drone, DroneEligibilityResult Result)> evaluated;
         if (assessment != null)
@@ -454,7 +454,7 @@ public sealed class UavManagementService : IUavManagementService
                         : ResourceEligibilityStatus.Ineligible,
                     d.TechnicalHealth,
                     null,
-                    UavScopeSuitabilityPolicy.Evaluate(corridorKm, assetCount, d.FlightEnduranceMinutes, d.OperationalRangeKm),
+                    UavScopeSuitabilityPolicy.Evaluate(corridorKm, assetCount, d.FlightEnduranceMinutes, d.OperationalRangeKm, flightPlan),
                     null)))
                 .ToList();
         }
@@ -464,9 +464,9 @@ public sealed class UavManagementService : IUavManagementService
             CorridorLengthKm = corridorKm,
             AssetCount = assetCount,
             EstimatedMissionDurationMinutes = totalMissionMinutes,
-            AverageSpeedKmh = UavScopeSuitabilityPolicy.AverageSpeedKmh,
-            ReserveBatteryPercent = UavScopeSuitabilityPolicy.ReserveBatteryPercent,
-            InspectionMinutesPerAsset = UavScopeSuitabilityPolicy.InspectionMinutesPerTower,
+            AverageSpeedKmh = flightPlan.AverageSpeedKmh,
+            ReserveBatteryPercent = flightPlan.ReserveBatteryPercent,
+            InspectionMinutesPerAsset = flightPlan.InspectionMinutesPerTower,
             Drones = evaluated.Select(x => ToCapabilityItem(x.Drone, x.Result)).ToList()
         };
     }

@@ -36,8 +36,22 @@ public static class SettingKeys
     public const string AssessmentValidityHours = "Assessment:ValidityHours";
     /// <summary>Tốc độ gió tối đa (m/s, dự báo Open-Meteo ở 10 m) cho phép trong khung bay MF01 (mặc định 12).</summary>
     public const string AssessmentMaxWindMetersPerSecond = "Assessment:MaxWindMetersPerSecond";
+    /// <summary>MF01 BR-21: tốc độ bay trung bình (km/h) để ước tính thời gian chuyến bay (mặc định 36 = 10 m/s).</summary>
+    public const string AssessmentAverageSpeedKmh = "Assessment:AverageSpeedKmh";
+    /// <summary>MF01 BR-21: % pin giữ lại dự phòng, không tính vào thời gian bay hiệu dụng (mặc định 20).</summary>
+    public const string AssessmentReserveBatteryPercent = "Assessment:ReserveBatteryPercent";
+    /// <summary>MF01 BR-21: số phút kiểm tra tại mỗi cột (mặc định 3).</summary>
+    public const string AssessmentInspectionMinutesPerTower = "Assessment:InspectionMinutesPerTower";
+    /// <summary>MF01 BR-21: số chuyến bay tách tối đa vẫn coi là phù hợp (mặc định 4).</summary>
+    public const string AssessmentMaxSplitFlights = "Assessment:MaxSplitFlights";
+    /// <summary>MF01 BR-21: khoảng cách (km) dùng cho cột thiếu tọa độ khi ước tính chiều dài hành lang (mặc định 0.35).</summary>
+    public const string AssessmentFallbackTowerSpacingKm = "Assessment:FallbackTowerSpacingKm";
     /// <summary>Default planned duration in hours when an inspection schedule auto-creates an assessment (default 4h).</summary>
     public const string ScheduleDefaultPlannedDurationHours = "Schedule:DefaultPlannedDurationHours";
+
+    // Media
+    /// <summary>Dung lượng tối đa (MB) mỗi ảnh / video upload (mặc định 50); không vượt trần máy chủ InspectionMedia:MaxFileSizeBytes.</summary>
+    public const string MediaMaxUploadSizeMb = "Media:MaxUploadSizeMb";
 
     // Missions (MF02/MF03)
     /// <summary>Default confirmation deadline after dispatch, in hours (BR-31); capped at the planned start.</summary>
@@ -64,4 +78,29 @@ public static class SettingKeys
     public const string ReminderMaintenanceDueHours = "Reminder:MaintenanceDueHours";
     /// <summary>Hours before the due date to remind about an emergency maintenance ticket (default 2).</summary>
     public const string ReminderMaintenanceEmergencyDueHours = "Reminder:MaintenanceEmergencyDueHours";
+
+    /// <summary>
+    /// Setting mọi role đã đăng nhập được đọc qua GET /system-settings/public để FE hiển thị / kiểm tra theo DB.
+    /// Chỉ luật vận hành không nhạy cảm; không bao giờ thêm Otp:* hay Auth:*.
+    /// </summary>
+    public static readonly IReadOnlyList<string> PublicKeys =
+    [
+        AssessmentValidityHours,
+        AssessmentMaxWindMetersPerSecond,
+        AssessmentAverageSpeedKmh,
+        AssessmentReserveBatteryPercent,
+        AssessmentInspectionMinutesPerTower,
+        AssessmentMaxSplitFlights,
+        AssessmentFallbackTowerSpacingKm,
+        MediaMaxUploadSizeMb,
+        MissionConfirmationDeadlineHours,
+        MissionStartToleranceMinutes,
+        MissionCheckInGeofenceRadiusMeters,
+        MaintenanceEmergencySlaDays,
+        MaintenanceStandardSlaDays,
+        DroneCriticalBatteryThreshold,
+        DroneWarningBatteryThreshold,
+        DroneMinRfLinkThreshold,
+        DroneInspectionValidityDays
+    ];
 }

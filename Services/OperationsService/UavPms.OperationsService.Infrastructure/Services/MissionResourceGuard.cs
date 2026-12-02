@@ -205,6 +205,20 @@ internal static class MissionResourceGuard
         return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value > 0 ? value : defaultValue;
     }
 
+    /// <summary>Thông số ước tính chuyến bay MF01 (BR-21) từ SystemSettings; key thiếu / sai dùng giá trị mặc định.</summary>
+    public static async Task<FlightPlanningSettings> GetFlightPlanningSettingsAsync(ApplicationDbContext db, CancellationToken ct)
+    {
+        var defaults = FlightPlanningSettings.Default;
+        var reserve = await GetPositiveDoubleSettingAsync(db, SettingKeys.AssessmentReserveBatteryPercent, defaults.ReserveBatteryPercent, ct);
+        return new FlightPlanningSettings(
+            await GetPositiveDoubleSettingAsync(db, SettingKeys.AssessmentAverageSpeedKmh, defaults.AverageSpeedKmh, ct),
+            // Giữ lại >= 100% pin thì không còn phút bay nào: coi là cấu hình sai, dùng mặc định.
+            reserve < 100 ? reserve : defaults.ReserveBatteryPercent,
+            await GetPositiveDoubleSettingAsync(db, SettingKeys.AssessmentInspectionMinutesPerTower, defaults.InspectionMinutesPerTower, ct),
+            await GetPositiveIntSettingAsync(db, SettingKeys.AssessmentMaxSplitFlights, defaults.MaxSplitFlights, ct),
+            await GetPositiveDoubleSettingAsync(db, SettingKeys.AssessmentFallbackTowerSpacingKm, defaults.FallbackTowerSpacingKm, ct));
+    }
+
     public static bool IsActive(string? status) =>
         string.Equals(status, "Active", StringComparison.OrdinalIgnoreCase) || string.Equals(status, "Enabled", StringComparison.OrdinalIgnoreCase);
 }

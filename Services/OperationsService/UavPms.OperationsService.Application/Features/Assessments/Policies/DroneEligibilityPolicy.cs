@@ -42,7 +42,8 @@ public static class DroneEligibilityPolicy
         DateTime plannedStart,
         DateTime plannedEnd,
         double corridorKm,
-        int towerCount)
+        int towerCount,
+        FlightPlanningSettings? flightPlan = null)
     {
         var hasConflict = bookings.Any(b =>
             b.DroneId == drone.Id &&
@@ -92,7 +93,7 @@ public static class DroneEligibilityPolicy
             technicalReason = null;
         }
 
-        var scope = UavScopeSuitabilityPolicy.Evaluate(corridorKm, towerCount, drone.FlightEnduranceMinutes, drone.OperationalRangeKm);
+        var scope = UavScopeSuitabilityPolicy.Evaluate(corridorKm, towerCount, drone.FlightEnduranceMinutes, drone.OperationalRangeKm, flightPlan);
 
         string? reasonCode;
         if (!isStatusAvailable)
