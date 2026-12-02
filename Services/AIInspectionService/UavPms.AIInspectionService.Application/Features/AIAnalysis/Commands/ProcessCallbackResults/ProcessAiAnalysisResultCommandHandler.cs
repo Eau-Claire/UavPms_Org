@@ -190,8 +190,11 @@ public class ProcessAiAnalysisResultCommandHandler
                             ? Math.Round(detection.TimestampMs.Value / 1000d, 3)
                             : null);
 
-                    // Video: lỗi không kèm GPS thì tra lộ trình GPS (phụ đề DJI) theo thời điểm frame, rồi gắn cột mục tiêu gần nhất.
-                    var location = ToPoint(detection.Gps) ?? FrameLocation(media.GpsTrackJson, frameTime);
+                    // Lỗi không kèm GPS: video tra lộ trình GPS (phụ đề DJI) theo thời điểm frame, ảnh lấy vị trí chụp của ảnh
+                    // (EXIF / vị trí gửi kèm lúc upload); rồi gắn cột mục tiêu gần nhất nếu ảnh chưa có cột.
+                    var location = ToPoint(detection.Gps)
+                        ?? FrameLocation(media.GpsTrackJson, frameTime)
+                        ?? ImageLocation(media);
                     var towerId = ResolveTowerId(detection.TowerId, media.TowerId)
                         ?? await NearestMissionTowerAsync(media.MissionId, location, cancellationToken);
 
@@ -412,6 +415,15 @@ public class ProcessAiAnalysisResultCommandHandler
             || !VideoGpsTrack.TryLocate(gpsTrackJson, seconds, out var latitude, out var longitude))
             return null;
         return Wgs84Factory.CreatePoint(new Coordinate(longitude, latitude));
+    }
+
+    /// <summary>Vị trí chụp của ảnh (video đi qua nhiều cột nên không dùng một điểm cho cả video).</summary>
+    private static Point? ImageLocation(InspectionMedia media)
+    {
+        if (media.MediaType == "Video" || media.CaptureLocation is not { IsEmpty: false } capture)
+            return null;
+        var point = capture as Point ?? capture.Centroid;
+        return Wgs84Factory.CreatePoint(new Coordinate(point.X, point.Y));
     }
 
     /// <summary>Cột mục tiêu gần nhất của nhiệm vụ theo vị trí lỗi (cùng quy tắc với ảnh EXIF); không có vị trí thì để Analyst gắn tay.</summary>
