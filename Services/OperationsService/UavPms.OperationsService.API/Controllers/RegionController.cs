@@ -41,7 +41,8 @@ public class RegionController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = UserRoles.AdminAndManager)]
+    // Tạo vùng (dữ liệu nền) chỉ SystemAdmin; Manager chỉ sửa thông tin vùng trong phạm vi của mình.
+    [Authorize(Roles = UserRoles.SystemAdmin)]
     public async Task<IActionResult> Create([FromBody] CreateRegionRequest request)
     {
         var command = new CreateRegionCommand(request.RegionName);
@@ -59,7 +60,8 @@ public class RegionController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = UserRoles.AdminAndManager)]
+    // Xóa vùng (cột, nhiệm vụ, phạm vi user gắn vào) chỉ SystemAdmin.
+    [Authorize(Roles = UserRoles.SystemAdmin)]
     public async Task<IActionResult> Delete(Guid id)
     {
         var command = new DeleteRegionCommand(id);

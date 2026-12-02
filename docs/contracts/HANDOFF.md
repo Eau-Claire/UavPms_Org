@@ -12,8 +12,10 @@
 
 ## Nhật ký bàn giao (Mới nhất ở trên)
 
-- **[BE 02/12 luật vận hành từ SystemSettings]** *(FE làm theo)*:
-  - `GET /system-settings/public` (mọi role đã đăng nhập): trả các setting vận hành không nhạy cảm (`Assessment:*`, `Media:MaxUploadSizeMb`, `Mission:*`, `Maintenance:*SlaDays`, `Drone:*`). FE đọc ở đây thay cho số viết cứng (vd. giới hạn upload, bán kính check-in). Sửa vẫn chỉ SystemAdmin qua `PUT /system-settings/{key}`.
+- **[BE 02/12 rà RBAC + GPS ảnh]** *(FE làm theo)*:
+  - Vùng: `POST /regions` và `DELETE /regions/{id}` chỉ SystemAdmin; Manager chỉ `PUT /regions/{id}`. Báo cáo (`GET /reports*`) bỏ Technician. `POST /missions/{id}/assignments/accept|postpone` bỏ Manager; `POST /missions/{id}/start|confirm` chỉ SystemAdmin + Inspector (trước đây Manager vào được nhưng service luôn chặn).
+  - Upload ảnh: GPS trong EXIF luôn thắng `latitude`/`longitude` FE gửi; FE chỉ gửi tọa độ thật của thiết bị, không gửi giá trị mẫu. Lỗi AI trên ảnh trả `gps` = vị trí chụp của ảnh.
+- **[BE 02/12 luật vận hành từ SystemSettings]** *(FE làm theo)*: SystemSettings vẫn chỉ SystemAdmin đọc/sửa; role khác nhận giá trị qua kết quả nghiệp vụ (ước tính GIS trả thông số bay, lỗi upload ghi giới hạn MB).
   - Key mới: `Assessment:AverageSpeedKmh` (36), `Assessment:ReserveBatteryPercent` (20), `Assessment:InspectionMinutesPerTower` (3), `Assessment:MaxSplitFlights` (4), `Assessment:FallbackTowerSpacingKm` (0.35), `Media:MaxUploadSizeMb` (50, không vượt trần máy chủ 50 MB). Ước tính GIS MF01 trả `averageSpeedKmh`/`reserveBatteryPercent`/`inspectionMinutesPerAsset` theo DB.
 - **[BE 02/12 video GPS]**: Lỗi trong video tự có `location` + `towerId` (cột mục tiêu gần nhất) khi MP4 có luồng phụ đề GPS của DJI (bật "Video Caption" trên drone); không cần gửi gì thêm. Không có thì `towerId: null` như cũ. Migration `AddInspectionMediaGpsTrack` (cột `InspectionMedia.GpsTrackJson` jsonb null).
 - **[BE 02/12 bug FE]**: `GET /missions/{id}`, `GET /missions`, `GET /missions/my` và `PUT /missions/{id}` trả thêm `preMissionAssessmentId` (null khi không có / đã hủy) và `preMissionAssessmentCode` (`PMA-XXXXXXXX`, cùng mã với API hồ sơ đánh giá).

@@ -23,7 +23,8 @@ namespace UavPms.OperationsService.API.Controllers;
 [Route("api/v{version:apiVersion}/reports")]
 [ApiVersion("1.0")]
 // Báo cáo (spec §4): Inspector không có quyền; Technician chỉ xem danh sách; tạo/sửa/xuất cho Admin, Manager, Analyst.
-[Authorize(Roles = UserRoles.AdminManagerAnalystTechnician)]
+// Báo cáo kiểm tra: SystemAdmin, Manager, Analyst; Inspector và Technician không xem (rà RBAC 02/12).
+[Authorize(Roles = UserRoles.AdminManagerAnalyst)]
 public class ReportController : ControllerBase
 {
     private readonly ISender _mediator;

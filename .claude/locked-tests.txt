@@ -93,4 +93,12 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/V
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/VideoFrameTowerMatchingTests.cs
 # 2026-12-02 luật vận hành từ SystemSettings (Human Owner): thông số bay MF01, dung lượng upload (kẹp trần máy chủ), GET /system-settings/public chỉ key không nhạy cảm (RED: tham số chưa dùng / endpoint rỗng)
 # 2026-12-02: Human Owner duyệt sửa 1 assert (file giả bị rule chữ ký chặn): kiểm "không có lỗi MB limit" thay cho IsValid
+# 2026-12-02 rà RBAC (Human Owner chốt): settings chỉ Admin, xóa vùng chỉ Admin, Technician không xem báo cáo, bỏ Manager ở accept/postpone/start/confirm (RED: attribute cũ)
+# 2026-12-02 bug: lỗi AI trên ảnh lấy vị trí chụp của ảnh (InspectionMedia.CaptureLocation) khi worker không gửi gps (RED: Location null)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/ImageDefectLocationTests.cs
+# 2026-12-02: Human Owner duyệt bỏ ca GET /system-settings/public khỏi OperationalRulesFromSettingsTests (settings chỉ SystemAdmin)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/SystemSettings/OperationalRulesFromSettingsTests.cs
+# 2026-12-02: Human Owner chốt thêm Manager không tạo vùng: đổi ca Create vùng = chỉ SystemAdmin trong RbacTighteningTests
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Workflows/RbacTighteningTests.cs
+# 2026-12-02 bug: EXIF GPS của ảnh thắng latitude/longitude FE gửi; tọa độ FE chỉ dùng khi ảnh không có EXIF GPS (RED: FE thắng)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/ExifGpsPriorityTests.cs

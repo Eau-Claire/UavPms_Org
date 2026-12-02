@@ -111,7 +111,8 @@ public class MissionController : ControllerBase
     }
 
     [HttpPost("{id:guid}/assignments/accept")]
-    [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
+    // Chỉ người được giao (service kiểm tra assignment của chính họ); Manager không được giao nên không liệt kê.
+    [Authorize(Roles = UserRoles.AdminInspectorAnalystTechnician)]
     public async Task<IActionResult> AcceptAssignment(Guid id, CancellationToken ct)
     {
         if (_lifecycle == null) return BadRequest(new ApiResponse(false, "Lifecycle service unavailable"));
@@ -120,7 +121,7 @@ public class MissionController : ControllerBase
     }
 
     [HttpPost("{id:guid}/assignments/postpone")]
-    [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
+    [Authorize(Roles = UserRoles.AdminInspectorAnalystTechnician)]
     public async Task<IActionResult> PostponeAssignment(Guid id, [FromBody] PostponeAssignmentRequest request, CancellationToken ct)
     {
         if (_lifecycle == null) return BadRequest(new ApiResponse(false, "Lifecycle service unavailable"));
@@ -129,7 +130,8 @@ public class MissionController : ControllerBase
     }
 
     [HttpPost("{id:guid}/start")]
-    [Authorize(Roles = UserRoles.AdminManagerInspector)]
+    // FR-008: Inspector đã check-in (hoặc SystemAdmin) bắt đầu bay.
+    [Authorize(Roles = UserRoles.AdminInspector)]
     public async Task<IActionResult> Start(Guid id, CancellationToken ct) { await _lifecycle!.StartAsync(id, ct); return Ok(new ApiResponse(true, "Mission started")); }
     [HttpPost("{id:guid}/complete")]
     [Authorize(Roles = UserRoles.AdminManagerInspector)]
@@ -211,7 +213,7 @@ public class MissionController : ControllerBase
     }
 
     [HttpPost("{id:guid}/confirm")]
-    [Authorize(Roles = UserRoles.AdminManagerInspector)]
+    [Authorize(Roles = UserRoles.AdminInspector)]
     public async Task<IActionResult> Confirm(Guid id, [FromBody] ConfirmMissionRequest? request = null, CancellationToken ct = default)
     {
         if (_lifecycle == null) return BadRequest(new ApiResponse(false, "Lifecycle service unavailable"));

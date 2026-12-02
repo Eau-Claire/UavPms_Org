@@ -78,29 +78,4 @@ public static class SettingKeys
     public const string ReminderMaintenanceDueHours = "Reminder:MaintenanceDueHours";
     /// <summary>Hours before the due date to remind about an emergency maintenance ticket (default 2).</summary>
     public const string ReminderMaintenanceEmergencyDueHours = "Reminder:MaintenanceEmergencyDueHours";
-
-    /// <summary>
-    /// Setting mọi role đã đăng nhập được đọc qua GET /system-settings/public để FE hiển thị / kiểm tra theo DB.
-    /// Chỉ luật vận hành không nhạy cảm; không bao giờ thêm Otp:* hay Auth:*.
-    /// </summary>
-    public static readonly IReadOnlyList<string> PublicKeys =
-    [
-        AssessmentValidityHours,
-        AssessmentMaxWindMetersPerSecond,
-        AssessmentAverageSpeedKmh,
-        AssessmentReserveBatteryPercent,
-        AssessmentInspectionMinutesPerTower,
-        AssessmentMaxSplitFlights,
-        AssessmentFallbackTowerSpacingKm,
-        MediaMaxUploadSizeMb,
-        MissionConfirmationDeadlineHours,
-        MissionStartToleranceMinutes,
-        MissionCheckInGeofenceRadiusMeters,
-        MaintenanceEmergencySlaDays,
-        MaintenanceStandardSlaDays,
-        DroneCriticalBatteryThreshold,
-        DroneWarningBatteryThreshold,
-        DroneMinRfLinkThreshold,
-        DroneInspectionValidityDays
-    ];
 }

@@ -38,7 +38,7 @@ public class SetUserGeographicScopesCommandHandler : IRequestHandler<SetUserGeog
     public async Task<UserGeographicScopesDto> Handle(SetUserGeographicScopesCommand request, CancellationToken cancellationToken)
     {
         var isSystemAdmin = _currentUser.Roles.Any(r => string.Equals(r, UserRoles.SystemAdmin, StringComparison.OrdinalIgnoreCase));
-        // A Manager without scope sees every region, so letting one edit their own scope is an escalation path.
+        // Manager tự sửa vùng của mình là đường leo quyền (tự cấp thêm vùng), nên chỉ SystemAdmin được làm.
         if (!isSystemAdmin && request.UserId == _currentUser.UserId)
         {
             throw new ForbiddenException("Only a SystemAdmin can change their own geographic scope.");

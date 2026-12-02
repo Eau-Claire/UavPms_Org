@@ -194,8 +194,8 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | POST | `/missions/{id:guid}/activities` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | GET | `/missions/{id:guid}/assignments` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | POST | `/missions/{id:guid}/assignments` | ✓ | ✓ |  |  |  |  |
-| POST | `/missions/{id:guid}/assignments/accept` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| POST | `/missions/{id:guid}/assignments/postpone` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| POST | `/missions/{id:guid}/assignments/accept` | ✓ |  | ✓ | ✓ | ✓ | ● |
+| POST | `/missions/{id:guid}/assignments/postpone` | ✓ |  | ✓ | ✓ | ✓ | ● |
 | DELETE | `/missions/{id:guid}/assignments/{assignmentId:guid}` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{id:guid}/assignments/{assignmentId:guid}/reassign` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{id:guid}/cancel` | ✓ | ✓ |  |  |  |  |
@@ -204,7 +204,7 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | GET | `/missions/{id:guid}/communications` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | POST | `/missions/{id:guid}/communications` | ✓ | ✓ | ✓ |  |  |  |
 | POST | `/missions/{id:guid}/complete` | ✓ | ✓ | ✓ |  |  |  |
-| POST | `/missions/{id:guid}/confirm` | ✓ | ✓ | ✓ |  |  |  |
+| POST | `/missions/{id:guid}/confirm` | ✓ |  | ✓ |  |  | ● |
 | GET | `/missions/{id:guid}/detections` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
 | PUT | `/missions/{id:guid}/drone` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{id:guid}/flight-log` | ✓ | ✓ | ✓ |  |  |  |
@@ -218,7 +218,7 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | POST | `/missions/{id:guid}/remind` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{id:guid}/resume` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{id:guid}/scope/resolve` | ✓ | ✓ |  |  |  |  |
-| POST | `/missions/{id:guid}/start` | ✓ | ✓ | ✓ |  |  |  |
+| POST | `/missions/{id:guid}/start` | ✓ |  | ✓ |  |  | ● |
 | POST | `/missions/{id:guid}/suspend` | ✓ | ✓ |  |  |  |  |
 | PUT | `/missions/{id:guid}/towers` | ✓ | ✓ |  |  |  |  |
 | POST | `/missions/{missionId:guid}/detections/{detectionId:guid}/review` | ✓ |  |  | ✓ |  | ● |
@@ -240,15 +240,15 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | POST | `/pre-mission-assessments/{id:guid}/re-evaluate` | ✓ | ✓ |  |  |  |  |
 | GET | `/pre-mission-assessments/{id:guid}/resource-readiness` | ✓ | ✓ | ✓ | ✓ | ✓ | ● |
 | GET | `/regions` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| POST | `/regions` | ✓ | ✓ |  |  |  |  |
-| DELETE | `/regions/{id:guid}` | ✓ | ✓ |  |  |  |  |
+| POST | `/regions` | ✓ |  |  |  |  | ● |
+| DELETE | `/regions/{id:guid}` | ✓ |  |  |  |  | ● |
 | GET | `/regions/{id:guid}` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | PUT | `/regions/{id:guid}` | ✓ | ✓ |  |  |  |  |
-| GET | `/reports` | ✓ | ✓ |  | ✓ | ✓ | ● |
+| GET | `/reports` | ✓ | ✓ |  | ✓ |  | ● |
 | POST | `/reports` | ✓ | ✓ |  | ✓ |  | ● |
-| GET | `/reports/statistics` | ✓ | ✓ |  | ✓ | ✓ | ● |
+| GET | `/reports/statistics` | ✓ | ✓ |  | ✓ |  | ● |
 | DELETE | `/reports/{id:guid}` | ✓ | ✓ |  | ✓ |  | ● |
-| GET | `/reports/{id:guid}` | ✓ | ✓ |  | ✓ | ✓ | ● |
+| GET | `/reports/{id:guid}` | ✓ | ✓ |  | ✓ |  | ● |
 | PUT | `/reports/{id:guid}` | ✓ | ✓ |  | ✓ |  | ● |
 | PUT | `/reports/{id:guid}/approve` | ✓ | ✓ |  |  |  |  |
 | GET | `/reports/{id:guid}/download` | ✓ | ✓ |  | ✓ |  | ● |
@@ -256,7 +256,6 @@ Sinh từ `[Authorize(Roles = …)]` trong code (trước = `origin/main`, sau =
 | PUT | `/reports/{id:guid}/reject` | ✓ | ✓ |  |  |  |  |
 | PUT | `/reports/{id:guid}/submit` | ✓ | ✓ |  | ✓ |  | ● |
 | GET | `/system-settings` | ✓ |  |  |  |  | ● |
-| GET | `/system-settings/public` (chỉ key trong `SettingKeys.PublicKeys`, không có `Otp:*`/`Auth:*`) | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | POST | `/system-settings/reload` | ✓ |  |  |  |  | ● |
 | GET | `/system-settings/{key}` | ✓ |  |  |  |  | ● |
 | PUT | `/system-settings/{key}` | ✓ |  |  |  |  |  |

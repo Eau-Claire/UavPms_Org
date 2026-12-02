@@ -1,11 +1,7 @@
-using System.Reflection;
 using FluentAssertions;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Moq;
-using UavPms.OperationsService.API.Controllers;
 using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Features.Assessments.Policies;
 using UavPms.OperationsService.Application.Features.Drones.DTOs;
@@ -17,7 +13,6 @@ using UavPms.OperationsService.Infrastructure.Persistence;
 using UavPms.OperationsService.Infrastructure.Services;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Interfaces;
-using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.OperationsService.Tests.Features.SystemSettings;
 
@@ -26,8 +21,7 @@ namespace UavPms.OperationsService.Tests.Features.SystemSettings;
 /// - Thông số khả thi chuyến bay MF01 (BR-21): tốc độ bay, pin dự phòng, phút kiểm tra mỗi cột, số chuyến tách tối đa,
 ///   khoảng cách cột mặc định.
 /// - Dung lượng upload tối đa (chỉ hạ được, không vượt trần máy chủ trong cấu hình).
-/// - GET /system-settings/public: mọi role đã đăng nhập đọc được các setting không nhạy cảm để FE hiển thị / kiểm tra
-///   theo DB; tuyệt đối không trả OTP / token.
+/// Role khác không đọc SystemSettings (chỉ SystemAdmin): giá trị đi kèm kết quả nghiệp vụ (ước tính GIS, lỗi upload).
 /// </summary>
 public class OperationalRulesFromSettingsTests
 {
@@ -80,38 +74,10 @@ public class OperationalRulesFromSettingsTests
         (await capped.ValidateAsync(Command(4 * 1024 * 1024))).Errors.Should().Contain(e => e.ErrorMessage.Contains("3MB"));
     }
 
-    [Fact]
-    public async Task PublicSettings_ReturnOnlyWhitelistedKeys_ToAnySignedInRole()
-    {
-        var settings = new Mock<ISystemSettingService>();
-        settings.Setup(s => s.GetAllAsync(null, It.IsAny<CancellationToken>())).ReturnsAsync(new[]
-        {
-            Dto(SettingKeys.AssessmentAverageSpeedKmh, "36"),
-            Dto(SettingKeys.MediaMaxUploadSizeMb, "50"),
-            Dto(SettingKeys.MissionCheckInGeofenceRadiusMeters, "50"),
-            Dto(SettingKeys.OtpBypassCode, "123456"),
-            Dto(SettingKeys.AuthAccessTokenExpiryMinutes, "60"),
-            Dto(SettingKeys.AiCriticalScoreThreshold, "90")
-        });
-
-        var ok = (await new PublicSystemSettingsController(settings.Object).GetPublic(CancellationToken.None)).Should().BeOfType<OkObjectResult>().Subject;
-        var keys = ((IEnumerable<SystemSettingDto>)((ApiResponse)ok.Value!).Data!).Select(s => s.Key).ToList();
-
-        keys.Should().BeEquivalentTo(SettingKeys.AssessmentAverageSpeedKmh, SettingKeys.MediaMaxUploadSizeMb, SettingKeys.MissionCheckInGeofenceRadiusMeters);
-        SettingKeys.PublicKeys.Should().NotContain(k => k.StartsWith("Otp:") || k.StartsWith("Auth:"));
-
-        var authorize = typeof(PublicSystemSettingsController).GetMethod(nameof(PublicSystemSettingsController.GetPublic))!
-            .GetCustomAttribute<AuthorizeAttribute>()!;
-        authorize.Roles.Should().Be(UserRoles.AllAuthenticatedRoles);
-        typeof(PublicSystemSettingsController).GetCustomAttribute<AuthorizeAttribute>()?.Roles.Should().NotBe(UserRoles.SystemAdmin);
-    }
-
     private static UploadInspectionImageCommand Command(int bytes) => new()
     {
         MissionId = Guid.NewGuid(), FileName = "a.jpg", ContentType = "image/jpeg", FileStream = new MemoryStream(new byte[bytes])
     };
-
-    private static SystemSettingDto Dto(string key, string value) => new(Guid.NewGuid(), key, value, null, null, null, null);
 
     private static void Seed(ApplicationDbContext db, params (string Key, string Value)[] settings)
     {
