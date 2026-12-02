@@ -152,20 +152,16 @@ public class UploadInspectionImageCommandHandler
             }
         }
 
-        // 2b. Auto-extract EXIF GPS & timestamp if missing
-        double? effectiveLat = request.Latitude;
-        double? effectiveLng = request.Longitude;
+        // 2b. GPS trong EXIF là nơi chụp ảnh nên luôn ưu tiên; latitude/longitude FE gửi (vị trí thiết bị lúc upload)
+        // chỉ dùng khi ảnh không có EXIF GPS. Giờ chụp: FE gửi thì dùng, không thì lấy EXIF, cuối cùng là giờ hiện tại.
+        var exif = UavPms.OperationsService.Application.Common.Utilities.ExifMetadataExtractor.Extract(request.FileStream);
+        var hasExifGps = exif.Latitude.HasValue && exif.Longitude.HasValue;
+        double? effectiveLat = hasExifGps ? exif.Latitude : request.Latitude;
+        double? effectiveLng = hasExifGps ? exif.Longitude : request.Longitude;
         DateTime effectiveCapturedAt = request.CapturedAt;
-
-        if (!effectiveLat.HasValue || !effectiveLng.HasValue || effectiveCapturedAt == default)
+        if (effectiveCapturedAt == default && exif.CapturedAt.HasValue)
         {
-            var exif = UavPms.OperationsService.Application.Common.Utilities.ExifMetadataExtractor.Extract(request.FileStream);
-            effectiveLat ??= exif.Latitude;
-            effectiveLng ??= exif.Longitude;
-            if (effectiveCapturedAt == default && exif.CapturedAt.HasValue)
-            {
-                effectiveCapturedAt = exif.CapturedAt.Value;
-            }
+            effectiveCapturedAt = exif.CapturedAt.Value;
         }
         if (effectiveCapturedAt == default) effectiveCapturedAt = DateTime.UtcNow;
 
