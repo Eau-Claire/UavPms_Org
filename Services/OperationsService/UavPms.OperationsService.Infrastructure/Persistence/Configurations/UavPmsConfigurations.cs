@@ -455,6 +455,7 @@ public class InspectionMediaConfiguration : IEntityTypeConfiguration<InspectionM
         builder.Property(e => e.Checksum).HasMaxLength(64);
         builder.HasIndex(e => new { e.MissionId, e.Checksum }).IsUnique().HasFilter("\"Checksum\" IS NOT NULL AND NOT \"IsDeleted\"");
         builder.HasIndex(e => e.TowerId);
+        builder.Property(e => e.GpsTrackJson).HasColumnType("jsonb");
         builder.HasOne(e => e.Mission)
             .WithMany(m => m.InspectionMedias)
             .HasForeignKey(e => e.MissionId)

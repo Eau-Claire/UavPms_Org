@@ -16,6 +16,7 @@ using UavPms.OperationsService.Application.Common.Utilities;
 using UavPms.OperationsService.Domain.Enums;
 using System.Text.Json;
 using UavPms.Shared.Contracts.Constants;
+using VideoGpsTrack = UavPms.Shared.Contracts.Media.VideoGpsTrack;
 
 using UavPms.OperationsService.Application.Features.Assessments.Policies;
 
@@ -188,6 +189,10 @@ public class UploadInspectionImageCommandHandler
             ? "Video"
             : "Image";
         var metadata = MediaMetadataExtractor.Extract(request.FileStream, request.ContentType);
+        // Video DJI ghi GPS từng frame vào luồng phụ đề: lưu lộ trình để AI service gắn cột cho từng lỗi theo FrameTimeSeconds.
+        var gpsTrackJson = mediaType == "Video"
+            ? VideoGpsTrack.Serialize(VideoGpsTrack.Extract(request.FileStream))
+            : null;
 
         // 5. Tạo bản ghi InspectionMedia
         var media = new InspectionMedia
@@ -209,7 +214,8 @@ public class UploadInspectionImageCommandHandler
             WidthPx = metadata.WidthPx,
             HeightPx = metadata.HeightPx,
             DurationSeconds = metadata.DurationSeconds,
-            Fps = metadata.Fps
+            Fps = metadata.Fps,
+            GpsTrackJson = gpsTrackJson
         };
 
         var integrationEvent = new InspectionMediaUploadedEvent

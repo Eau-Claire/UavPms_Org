@@ -26,6 +26,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<UserGeographicScope> UserGeographicScopes => Set<UserGeographicScope>();
     public DbSet<Mission> Missions => Set<Mission>();
     public DbSet<MissionAssignment> MissionAssignments => Set<MissionAssignment>();
+    public DbSet<MissionTarget> MissionTargets => Set<MissionTarget>();
     public DbSet<Uav> Uavs => Set<Uav>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Role> Roles => Set<Role>();

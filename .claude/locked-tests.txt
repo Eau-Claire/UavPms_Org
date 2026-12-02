@@ -88,3 +88,6 @@ Services/IdentityService/UavPms.IdentityService.Tests/Features/Auth/TrustedDevic
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/MissionMediaExifFallbackTests.cs
 # 2026-12-02 bug FE: MissionDto trả preMissionAssessmentId + mã PMA-XXXXXXXX (RED: thiếu property)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MissionAssessmentLinkTests.cs
+# 2026-12-02 GPS theo frame video từ phụ đề DJI (Human Owner chốt): Ops lưu lộ trình GPS khi upload, AI gắn cột gần nhất theo FrameTimeSeconds (RED: NotImplementedException)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/VideoSubtitleGpsTests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/VideoFrameTowerMatchingTests.cs

@@ -30,4 +30,9 @@
     <ProjectReference Include="..\UavPms.OperationsService.Infrastructure\UavPms.OperationsService.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Video MP4 có luồng phụ đề GPS kiểu DJI (tx3g), tạo bằng ffmpeg từ file .SRT mẫu. -->
+    <None Include="TestData/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

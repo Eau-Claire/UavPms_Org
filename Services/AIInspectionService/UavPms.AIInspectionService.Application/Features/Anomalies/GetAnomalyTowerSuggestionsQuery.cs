@@ -84,7 +84,8 @@ public class GetAnomalyTowerSuggestionsQueryHandler : IRequestHandler<GetAnomaly
         return new TowerSuggestionsDto(anomaly.Id, anomaly.TowerId, source, origin.Y, origin.X, radius, towers);
     }
 
-    private static double HaversineMeters(Point a, Point b)
+    /// <summary>Khoảng cách mặt cầu (m) giữa hai điểm WGS84; dùng chung cho gợi ý cột và gắn cột lỗi video (MissionTowerLocator).</summary>
+    public static double HaversineMeters(Point a, Point b)
     {
         double ToRad(double deg) => deg * Math.PI / 180;
         var dLat = ToRad(b.Y - a.Y);

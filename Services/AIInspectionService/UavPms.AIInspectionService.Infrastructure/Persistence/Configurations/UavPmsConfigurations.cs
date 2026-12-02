@@ -113,6 +113,15 @@ public class MissionConfiguration : IEntityTypeConfiguration<Mission>
     }
 }
 
+public class MissionTargetConfiguration : IEntityTypeConfiguration<MissionTarget>
+{
+    public void Configure(EntityTypeBuilder<MissionTarget> builder)
+    {
+        builder.ToTable("MissionTargets");
+        builder.HasKey(e => e.Id);
+    }
+}
+
 public class MissionAssignmentConfiguration : IEntityTypeConfiguration<MissionAssignment>
 {
     public void Configure(EntityTypeBuilder<MissionAssignment> builder)
@@ -146,6 +155,7 @@ public class InspectionMediaConfiguration : IEntityTypeConfiguration<InspectionM
         builder.Property(e => e.FileUrl).HasMaxLength(2048);
         builder.Property(e => e.Checksum).HasMaxLength(64);
         builder.HasIndex(e => e.Checksum).IsUnique().HasFilter("\"Checksum\" IS NOT NULL");
+        builder.Property(e => e.GpsTrackJson).HasColumnType("jsonb");
 
         builder.HasOne(e => e.Mission)
             .WithMany(m => m.InspectionMedias)

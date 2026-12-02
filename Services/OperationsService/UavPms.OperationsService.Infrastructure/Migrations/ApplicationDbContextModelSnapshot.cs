@@ -873,6 +873,9 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Property<double?>("Fps")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("GpsTrackJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<int?>("HeightPx")
                         .HasColumnType("integer");
 

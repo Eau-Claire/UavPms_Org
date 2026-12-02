@@ -27,6 +27,8 @@ public class InspectionMedia : BaseEntity
 
     /// <summary>Video only.</summary>
     public double? Fps { get; set; }
+    /// <summary>Video only: lộ trình GPS đọc từ luồng phụ đề (JSON [{seconds, latitude, longitude}]), dùng gắn cột cho lỗi theo FrameTimeSeconds.</summary>
+    public string? GpsTrackJson { get; set; }
     public string ValidationStatus { get; set; } = string.Empty;
     public DateTime CapturedAt { get; set; } = DateTime.UtcNow;
 

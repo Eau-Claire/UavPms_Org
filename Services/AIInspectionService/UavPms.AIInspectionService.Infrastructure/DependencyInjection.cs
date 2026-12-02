@@ -73,6 +73,7 @@ public static class DependencyInjection
         services.AddSingleton(sp =>
             new InspectionEvaluation.InspectionEvaluationClient(sp.GetRequiredService<GrpcChannel>()));
         services.AddScoped<IInspectionEvaluationClient, GrpcInspectionEvaluationClient>();
+        services.AddScoped<IMissionTowerLocator, MissionTowerLocator>();
         services.AddScoped<ISystemSettingService, SystemSettingService>();
 
         // Đăng ký Unit of Work và Generic Repository

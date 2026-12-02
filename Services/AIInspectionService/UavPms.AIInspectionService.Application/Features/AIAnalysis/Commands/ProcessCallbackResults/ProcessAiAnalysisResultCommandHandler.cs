@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Interfaces;
+using UavPms.Shared.Contracts.Media;
 using UavPms.AIInspectionService.Application.Common.Utilities;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
 using UavPms.AIInspectionService.Application.Interfaces;
@@ -36,6 +37,7 @@ public class ProcessAiAnalysisResultCommandHandler
     private readonly ILogger<ProcessAiAnalysisResultCommandHandler> _logger;
     private readonly ISystemSettingService _systemSettingService;
     private readonly IGenericRepository<EmergencyAlert>? _alertRepo;
+    private readonly IMissionTowerLocator? _towerLocator;
 
     /// <summary>SystemSettings key prefix mapping a raw model label to a DefectCategory code, e.g. "AiLabel:bird_nest".</summary>
     public const string ModelLabelSettingPrefix = "AiLabel:";
@@ -51,7 +53,8 @@ public class ProcessAiAnalysisResultCommandHandler
         IGenericRepository<OutboxMessage> outboxRepository,
         ILogger<ProcessAiAnalysisResultCommandHandler> logger,
         ISystemSettingService systemSettingService,
-        IGenericRepository<EmergencyAlert>? alertRepo = null)
+        IGenericRepository<EmergencyAlert>? alertRepo = null,
+        IMissionTowerLocator? towerLocator = null)
     {
         _systemSettingService = systemSettingService;
         _runRepo = runRepo;
@@ -64,6 +67,7 @@ public class ProcessAiAnalysisResultCommandHandler
         _outboxRepository = outboxRepository;
         _logger = logger;
         _alertRepo = alertRepo;
+        _towerLocator = towerLocator;
     }
 
     public async Task<AiAnalysisCallbackResponseDto> Handle(
@@ -186,6 +190,11 @@ public class ProcessAiAnalysisResultCommandHandler
                             ? Math.Round(detection.TimestampMs.Value / 1000d, 3)
                             : null);
 
+                    // Video: lỗi không kèm GPS thì tra lộ trình GPS (phụ đề DJI) theo thời điểm frame, rồi gắn cột mục tiêu gần nhất.
+                    var location = ToPoint(detection.Gps) ?? FrameLocation(media.GpsTrackJson, frameTime);
+                    var towerId = ResolveTowerId(detection.TowerId, media.TowerId)
+                        ?? await NearestMissionTowerAsync(media.MissionId, location, cancellationToken);
+
                     var anomaly = new DetectedAnomaly
                     {
                         Id = Guid.NewGuid(),
@@ -202,8 +211,8 @@ public class ProcessAiAnalysisResultCommandHandler
                         CropUrl = string.IsNullOrWhiteSpace(detection.CropUrl)
                             ? null
                             : detection.CropUrl.Trim(),
-                        Location = ToPoint(detection.Gps),
-                        TowerId = ResolveTowerId(detection.TowerId, media.TowerId),
+                        Location = location,
+                        TowerId = towerId,
                         ConfidenceScore = Math.Round(detection.Confidence, 3),
                         ValidationStatus = DetectedAnomaly.StatusInReview,
                         AnalystNotes = string.Empty,
@@ -394,6 +403,23 @@ public class ProcessAiAnalysisResultCommandHandler
     {
         if (gps?.Lat is not double lat || gps.Lng is not double lng) return null;
         return Wgs84Factory.CreatePoint(new Coordinate(lng, lat));
+    }
+
+    /// <summary>Vị trí của frame trong lộ trình GPS video; null khi không có lộ trình hoặc frame xa mọi điểm GPS.</summary>
+    private static Point? FrameLocation(string? gpsTrackJson, double? frameSeconds)
+    {
+        if (frameSeconds is not double seconds
+            || !VideoGpsTrack.TryLocate(gpsTrackJson, seconds, out var latitude, out var longitude))
+            return null;
+        return Wgs84Factory.CreatePoint(new Coordinate(longitude, latitude));
+    }
+
+    /// <summary>Cột mục tiêu gần nhất của nhiệm vụ theo vị trí lỗi (cùng quy tắc với ảnh EXIF); không có vị trí thì để Analyst gắn tay.</summary>
+    private async Task<Guid?> NearestMissionTowerAsync(Guid missionId, Point? location, CancellationToken cancellationToken)
+    {
+        if (location == null || _towerLocator == null)
+            return null;
+        return await _towerLocator.NearestTowerAsync(missionId, location.Y, location.X, cancellationToken);
     }
 
     /// <summary>The worker may report a tower id; it must be a Guid, otherwise fall back to the media tower.</summary>

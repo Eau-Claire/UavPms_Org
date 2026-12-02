@@ -12,6 +12,7 @@
 
 ## Nhật ký bàn giao (Mới nhất ở trên)
 
+- **[BE 02/12 video GPS]**: Lỗi trong video tự có `location` + `towerId` (cột mục tiêu gần nhất) khi MP4 có luồng phụ đề GPS của DJI (bật "Video Caption" trên drone); không cần gửi gì thêm. Không có thì `towerId: null` như cũ. Migration `AddInspectionMediaGpsTrack` (cột `InspectionMedia.GpsTrackJson` jsonb null).
 - **[BE 02/12 bug FE]**: `GET /missions/{id}`, `GET /missions`, `GET /missions/my` và `PUT /missions/{id}` trả thêm `preMissionAssessmentId` (null khi không có / đã hủy) và `preMissionAssessmentCode` (`PMA-XXXXXXXX`, cùng mã với API hồ sơ đánh giá).
 - **[BE 02/12][2026-12-02]** *(FE làm theo)*: `POST /missions/{id}/media` và `POST /inspections/upload` **bỏ trường `towerId`** (BE tự gắn cột; FE gửi thừa thì bị bỏ qua). Có GPS (EXIF hoặc `latitude`/`longitude` thiết bị) → cột mục tiêu gần nhất; không có GPS → `towerId: null`, Analyst gắn qua `PUT /anomalies/{id}/tower` (gợi ý `GET /anomalies/{id}/tower-suggestions`). FE bỏ ô chọn cột ở màn upload. Không OCR tọa độ in trên ảnh; frame video chưa có GPS.
 - **[BE 01/12 tối][2026-12-01]**: Bỏ bí danh `POST /missions/{id}/flight-logs` (dùng `POST /flight-log`, `GET /flight-logs` giữ nguyên). Bỏ bản tin hằng ngày `DailySummary`. Phiếu tự sinh: thông báo cho Manager giờ đẩy chuông ngay. Ngưỡng gió MF01 đọc `Assessment:MaxWindMetersPerSecond` (mặc định 12), hạn thiết bị tin cậy theo `Auth:DeviceTrustDays`; key timeout AI đổi thành `Ai:RunTimeoutMinutes`.
