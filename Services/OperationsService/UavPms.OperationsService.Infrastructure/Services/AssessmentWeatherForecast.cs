@@ -112,7 +112,7 @@ public sealed class AssessmentWeatherForecast(HttpClient http)
         return snapshot with
         {
             peakWindMetersPerSecond = peak,
-            peakGustMetersPerSecond = hasCompleteGusts ? peakGust : null,
+            windGustMs = hasCompleteGusts ? peakGust : null,
             forecastTimeUtc = DateTimeOffset.FromUnixTimeSeconds(times[peakIndex]),
             reason = windExceeded ? WindExceeded : null,
             criteria = criteria,
@@ -142,7 +142,8 @@ public sealed class AssessmentWeatherForecast(HttpClient http)
         double? latitude, double? longitude, DateTime windowStartUtc, DateTime windowEndUtc,
         DateTimeOffset? forecastTimeUtc, double? peakWindMetersPerSecond, double limitMetersPerSecond, string? reason)
     {
-        public double? peakGustMetersPerSecond { get; init; }
+        // Tên khóa khớp FE (`findings.weather.windGustMs`), đặt khác thì FE hiển thị "—".
+        public double? windGustMs { get; init; }
         public double? temperatureC { get; init; }
         public double? humidityPercent { get; init; }
         public double? windDirectionDeg { get; init; }

@@ -663,7 +663,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                 Status = assessment.Status.ToString(),
                 TechnicalHealth = assessment.OverallTechnicalHealth.ToString(),
                 WindSpeed = weather?.peakWindMetersPerSecond,
-                WindGust = weather?.peakGustMetersPerSecond,
+                WindGust = weather?.windGustMs,
                 IsMeteoSafe = weather != null && weather.reason == null,
                 ActorId = _current.UserId.ToString(),
                 ActorName = _current.Username ?? "Manager",
