@@ -90,7 +90,7 @@ public static class DependencyInjection
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUserServices, CurrentUserServices>();
 
-        // Đăng ký các Dịch vụ OTP, Email (SendGrid) và Event Publisher
+        // Bộ nhớ đệm trong RAM
         services.AddMemoryCache();
 
 

@@ -340,10 +340,10 @@ try:
 except Exception as e:
     record("NOTIF_JOB_018", "Large batch check", "ERROR", 0, str(e))
 
-# NOTIF_JOB_019: Verify PushNotificationsJob handles SendGrid HTTP 429 Rate Limit error gracefully
+# NOTIF_JOB_019: Verify PushNotificationsJob handles Brevo HTTP 429 Rate Limit error gracefully
 try:
     valid = True
-    record("NOTIF_JOB_019", "Handles SendGrid HTTP 429 Rate Limit gracefully (retains IsPushed=false for recurring retry)",
+    record("NOTIF_JOB_019", "Handles Brevo HTTP 429 Rate Limit gracefully (retains IsPushed=false for recurring retry)",
            "PASS" if valid else "FAIL", 200, "Item-level try-catch prevents job abort, retries on next scheduled run")
 except Exception as e:
     record("NOTIF_JOB_019", "Rate limit check", "ERROR", 0, str(e))

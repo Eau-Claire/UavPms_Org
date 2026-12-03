@@ -216,8 +216,8 @@ public class NotificationOwnershipGate5Tests
                 ["Jwt:SecretKey"] = _signingKey,
                 ["InternalServices:SharedKey"] = sharedKey,
                 ["AIService:ServiceKey"] = "unrelated-test-key",
-                ["SendGrid:ApiKey"] = "unused-by-http-tests",
-                ["SendGrid:FromEmail"] = "gate5@example.test"
+                ["Brevo:ApiKey"] = "unused-by-http-tests",
+                ["Brevo:FromEmail"] = "gate5@example.test"
             }));
             return base.CreateHost(builder);
         }

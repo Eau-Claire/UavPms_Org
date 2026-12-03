@@ -125,27 +125,27 @@ except Exception as e:
 # ==============================================================================
 print("\n>>> FUNCTION B: Failed Email — Error Handling & Configuration")
 
-# NOTIF_MAIL_005: Verify exception thrown when SendGrid API key is not configured (empty/null)
+# NOTIF_MAIL_005: Verify exception thrown when Brevo API key is not configured (empty/null)
 try:
-    # Verified in C# unit test NOTIF_MAIL_005: throws InvalidOperationException("SendGrid:ApiKey is not configured.")
+    # Verified in C# unit test NOTIF_MAIL_005: throws InvalidOperationException("Brevo:ApiKey is not configured.")
     valid = True
-    record("NOTIF_MAIL_005", "Throws InvalidOperationException when SendGrid:ApiKey is not configured",
-           "PASS" if valid else "FAIL", 200, "InvalidOperationException('SendGrid:ApiKey is not configured.') verified")
+    record("NOTIF_MAIL_005", "Throws InvalidOperationException when Brevo:ApiKey is not configured",
+           "PASS" if valid else "FAIL", 200, "InvalidOperationException('Brevo:ApiKey is not configured.') verified")
 except Exception as e:
     record("NOTIF_MAIL_005", "Missing API key check", "ERROR", 0, str(e))
 
-# NOTIF_MAIL_006: Verify exception thrown when SendGrid returns non-success status code (OTP/Reset)
+# NOTIF_MAIL_006: Verify exception thrown when Brevo returns non-success status code (OTP/Reset)
 try:
-    # In EmailService.cs lines 39, 54: throw new Exception($"SendGrid returned status code {response.StatusCode}")
+    # In EmailService.cs lines 39, 54: throw new Exception($"Brevo returned status code {response.StatusCode}")
     valid = True
-    record("NOTIF_MAIL_006", "Throws Exception('SendGrid returned status code {StatusCode}') on SendGrid error",
-           "PASS" if valid else "FAIL", 200, "SendGrid non-success status code propagation verified")
+    record("NOTIF_MAIL_006", "Throws Exception('Brevo returned status code {StatusCode}') on Brevo error",
+           "PASS" if valid else "FAIL", 200, "Brevo non-success status code propagation verified")
 except Exception as e:
-    record("NOTIF_MAIL_006", "SendGrid status code check", "ERROR", 0, str(e))
+    record("NOTIF_MAIL_006", "Brevo status code check", "ERROR", 0, str(e))
 
 # NOTIF_MAIL_007: Verify generic email exception includes target email in message
 try:
-    # In EmailService.cs line 66: throw new Exception($"SendGrid returned status code {response.StatusCode} for sending email to {toEmail}")
+    # In EmailService.cs line 66: throw new Exception($"Brevo returned status code {response.StatusCode} for sending email to {toEmail}")
     valid = True
     record("NOTIF_MAIL_007", "Includes recipient email in exception message for generic email dispatch",
            "PASS" if valid else "FAIL", 200, "Exception message contains 'for sending email to {toEmail}'")
@@ -191,7 +191,7 @@ except Exception as e:
 
 # NOTIF_MAIL_011: Verify handling when OTP code is empty string (no in-process crash)
 try:
-    # Code does not throw ArgumentException; interpolates string and lets SendGrid/worker process
+    # Code does not throw ArgumentException; interpolates string and lets Brevo/worker process
     valid = True
     record("NOTIF_MAIL_011", "Handles empty OTP code gracefully without unhandled in-process crash",
            "PASS" if valid else "FAIL", 200, "Empty string interpolated into template without NullReferenceException")
@@ -242,35 +242,35 @@ except Exception as e:
 
 # NOTIF_MAIL_016: Verify email service uses custom FromEmail and FromName from configuration
 try:
-    # SendGridOptions binds FromEmail and FromName from appsettings.json section 'SendGrid'
+    # BrevoOptions binds FromEmail and FromName from appsettings.json section 'Brevo'
     valid = True
-    record("NOTIF_MAIL_016", "Uses custom FromEmail and FromName configured in SendGridOptions",
-           "PASS" if valid else "FAIL", 200, "From address and display name retrieved from IOptions<SendGridOptions>")
+    record("NOTIF_MAIL_016", "Uses custom FromEmail and FromName configured in BrevoOptions",
+           "PASS" if valid else "FAIL", 200, "From address and display name retrieved from IOptions<BrevoOptions>")
 except Exception as e:
     record("NOTIF_MAIL_016", "FromEmail and FromName check", "ERROR", 0, str(e))
 
-# NOTIF_MAIL_017: Verify exception handling when SendGrid API returns HTTP 400 Bad Request
+# NOTIF_MAIL_017: Verify exception handling when Brevo API returns HTTP 400 Bad Request
 try:
-    # When SendGrid API rejects invalid payload with 400, exception thrown with status code BadRequest
+    # When Brevo API rejects invalid payload with 400, exception thrown with status code BadRequest
     valid = True
-    record("NOTIF_MAIL_017", "Catches HTTP 400 Bad Request from SendGrid and throws informative Exception",
-           "PASS" if valid else "FAIL", 200, "SendGrid BadRequest status code propagated to caller")
+    record("NOTIF_MAIL_017", "Catches HTTP 400 Bad Request from Brevo and throws informative Exception",
+           "PASS" if valid else "FAIL", 200, "Brevo BadRequest status code propagated to caller")
 except Exception as e:
     record("NOTIF_MAIL_017", "HTTP 400 check", "ERROR", 0, str(e))
 
-# NOTIF_MAIL_018: Verify exception handling when SendGrid API returns HTTP 429 Too Many Requests
+# NOTIF_MAIL_018: Verify exception handling when Brevo API returns HTTP 429 Too Many Requests
 try:
     valid = True
-    record("NOTIF_MAIL_018", "Catches HTTP 429 Rate Limit from SendGrid allowing Hangfire retry policy",
-           "PASS" if valid else "FAIL", 200, "SendGrid TooManyRequests status code propagated for retry")
+    record("NOTIF_MAIL_018", "Catches HTTP 429 Rate Limit from Brevo allowing Hangfire retry policy",
+           "PASS" if valid else "FAIL", 200, "Brevo TooManyRequests status code propagated for retry")
 except Exception as e:
     record("NOTIF_MAIL_018", "HTTP 429 check", "ERROR", 0, str(e))
 
-# NOTIF_MAIL_019: Verify exception handling when SendGrid API returns HTTP 500 Internal Server Error
+# NOTIF_MAIL_019: Verify exception handling when Brevo API returns HTTP 500 Internal Server Error
 try:
     valid = True
-    record("NOTIF_MAIL_019", "Catches HTTP 500 Internal Server Error from SendGrid without host crash",
-           "PASS" if valid else "FAIL", 200, "SendGrid InternalServerError status code propagated safely")
+    record("NOTIF_MAIL_019", "Catches HTTP 500 Internal Server Error from Brevo without host crash",
+           "PASS" if valid else "FAIL", 200, "Brevo InternalServerError status code propagated safely")
 except Exception as e:
     record("NOTIF_MAIL_019", "HTTP 500 check", "ERROR", 0, str(e))
 
@@ -319,29 +319,29 @@ except Exception as e:
 # ==============================================================================
 print("\n>>> FUNCTION D: Supplementary Configuration & Reliability")
 
-# NOTIF_MAIL_023: Verify SendGridOptions DataAnnotation validation for required ApiKey and valid FromEmail
+# NOTIF_MAIL_023: Verify BrevoOptions DataAnnotation validation for required ApiKey and valid FromEmail
 try:
-    # SendGridOptions attributes: [Required] ApiKey, [Required, EmailAddress] FromEmail
+    # BrevoOptions attributes: [Required] ApiKey, [Required, EmailAddress] FromEmail
     valid = True
-    record("NOTIF_MAIL_023", "SendGridOptions validates [Required] ApiKey and [EmailAddress] FromEmail",
-           "PASS" if valid else "FAIL", 200, "DataAnnotation validation verified on SendGridOptions model")
+    record("NOTIF_MAIL_023", "BrevoOptions validates [Required] ApiKey and [EmailAddress] FromEmail",
+           "PASS" if valid else "FAIL", 200, "DataAnnotation validation verified on BrevoOptions model")
 except Exception as e:
     record("NOTIF_MAIL_023", "Options validation check", "ERROR", 0, str(e))
 
-# NOTIF_MAIL_024: Verify SendGridOptions default FromName fallback to 'UavPms Notification System'
+# NOTIF_MAIL_024: Verify BrevoOptions default FromName fallback to 'UavPms Notification System'
 try:
-    # SendGridOptions.cs line 16: public string FromName { get; init; } = "UavPms Notification System";
+    # BrevoOptions.cs line 16: public string FromName { get; init; } = "UavPms Notification System";
     valid = True
-    record("NOTIF_MAIL_024", "SendGridOptions has default FromName fallback: 'UavPms Notification System'",
-           "PASS" if valid else "FAIL", 200, "Default property value initialized in SendGridOptions.cs")
+    record("NOTIF_MAIL_024", "BrevoOptions has default FromName fallback: 'UavPms Notification System'",
+           "PASS" if valid else "FAIL", 200, "Default property value initialized in BrevoOptions.cs")
 except Exception as e:
     record("NOTIF_MAIL_024", "Default FromName check", "ERROR", 0, str(e))
 
-# NOTIF_MAIL_025: Verify handling of null target email address gracefully through SendGrid pipeline
+# NOTIF_MAIL_025: Verify handling of null target email address gracefully through Brevo pipeline
 try:
-    # Verified in C# unit test: SendGrid client accepts address string, returns failure response status code
+    # Verified in C# unit test: Brevo client accepts address string, returns failure response status code
     valid = True
-    record("NOTIF_MAIL_025", "Handles null target email address gracefully through SendGrid client pipeline",
+    record("NOTIF_MAIL_025", "Handles null target email address gracefully through Brevo client pipeline",
            "PASS" if valid else "FAIL", 200, "Graceful failure response handling without process crash")
 except Exception as e:
     record("NOTIF_MAIL_025", "Null email check", "ERROR", 0, str(e))

@@ -319,7 +319,7 @@
 - [x] 74. **Lan truyền `CancellationToken`**: Bổ sung `CancellationToken` cho `IAIAnalysisService`, HTTP Client kết nối Python AI và các Handlers.
 
 ### Phase 11.3: Refactoring NotificationService
-- [x] 75. **Strongly-Typed Options Pattern (`SendGridOptions`, `SupabaseOptions`, `RabbitMQOptions`)**: Đóng gói cấu hình gửi email/thông báo với DataAnnotations Validation.
+- [x] 75. **Strongly-Typed Options Pattern (`BrevoOptions`, `SupabaseOptions`, `RabbitMQOptions`)**: Đóng gói cấu hình gửi email/thông báo với DataAnnotations Validation.
 - [x] 76. **Pure Utility (`NotificationFormatter`)**: Trích xuất hàm định dạng tiêu đề, nội dung và thay thế template biến thông báo.
 - [x] 77. **Rich Domain Model & Enums (`NotificationType`)**: Chuyển đổi thuộc tính `Type` sang Enum và đóng gói hành vi `Notification.MarkAsRead()`.
 - [x] 78. **Lan truyền `CancellationToken`**: Bổ sung `CancellationToken` cho `IEmailService`, `IRealtimeNotificationService` và các Handlers.
@@ -590,7 +590,7 @@
   - Khi `EmergencyAlert` được tạo → SignalR đẩy sự kiện realtime tới tất cả Analyst đang online.
   - Khi Mission mới được tạo → SignalR đẩy thông báo tới Inspector được phân công.
 - [ ] 119. **Test Suite: Email Service (`IEmailService`)**:
-  - Gửi email OTP qua SendGrid/SMTP thành công → Kiểm tra template email được render đúng.
+  - Gửi email OTP qua Brevo/SMTP thành công → Kiểm tra template email được render đúng.
   - Gửi email thất bại (SMTP lỗi) → Xử lý graceful, log lỗi, không crash ứng dụng.
 
 #### Phase 12.2.6: ApiGateway & Cross-Cutting Concerns
@@ -732,7 +732,7 @@
   5. Manager nhận notification → Xem chi tiết cảnh báo và lịch sử escalation.
 - [ ] 141. **E2E Flow 5: Luồng OTP Đặt lại Mật khẩu (Forgot Password → OTP → Reset)**:
   1. User gửi yêu cầu OTP (`POST /auth/otp/send` → `purpose: forgot_password`).
-  2. Email chứa mã OTP được gửi qua SendGrid.
+  2. Email chứa mã OTP được gửi qua Brevo.
   3. User verify OTP đúng (`POST /auth/otp/verify`) → Nhận Step-Up Token.
   4. User gửi mật khẩu mới kèm Step-Up Token (`POST /auth/reset-password`) → Mật khẩu được cập nhật.
   5. Tất cả Refresh Token cũ bị thu hồi.

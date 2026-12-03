@@ -259,7 +259,7 @@ public class NotificationJobsTests
             .ReturnsAsync(new List<Notification> { notif1, notif2, notif3 });
 
         emailServiceMock.Setup(e => e.SendEmailAsync(user1.Email, notif1.Title, notif1.Body)).Returns(Task.CompletedTask);
-        emailServiceMock.Setup(e => e.SendEmailAsync(user2.Email, notif2.Title, notif2.Body)).ThrowsAsync(new Exception("SendGrid Failure"));
+        emailServiceMock.Setup(e => e.SendEmailAsync(user2.Email, notif2.Title, notif2.Body)).ThrowsAsync(new Exception("Brevo Failure"));
         emailServiceMock.Setup(e => e.SendEmailAsync(user3.Email, notif3.Title, notif3.Body)).Returns(Task.CompletedTask);
 
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
@@ -358,7 +358,7 @@ public class NotificationJobsTests
     }
 
     [Fact]
-    public async Task NOTIF_JOB_019_PushNotificationsJob_SendGridRateLimit429_ShouldCatchAndLeaveUnpushedForNextMinutelyRun()
+    public async Task NOTIF_JOB_019_PushNotificationsJob_BrevoRateLimit429_ShouldCatchAndLeaveUnpushedForNextMinutelyRun()
     {
         // Arrange
         var user = new User { Id = Guid.NewGuid(), Email = "user@test.com" };
@@ -371,7 +371,7 @@ public class NotificationJobsTests
 
         notifRepoMock.Setup(r => r.GetUnpushedNotificationsWithActiveUserAsync(It.IsAny<int>())).ReturnsAsync(new List<Notification> { notif });
         emailServiceMock.Setup(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .ThrowsAsync(new Exception("SendGrid returned status code TooManyRequests for sending email to user@test.com"));
+            .ThrowsAsync(new HttpRequestException("Brevo returned status code 429 (TooManyRequests)."));
 
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(INotificationRepository))).Returns(notifRepoMock.Object);
         _serviceProviderMock.Setup(sp => sp.GetService(typeof(IEmailService))).Returns(emailServiceMock.Object);

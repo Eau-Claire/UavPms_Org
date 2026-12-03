@@ -37,8 +37,8 @@ public static class DependencyInjection
         });
         
         // Đăng ký Strongly-Typed Options với Validation & ValidateOnStart
-        services.AddOptions<SendGridOptions>()
-            .Bind(configuration.GetSection(SendGridOptions.SectionName))
+        services.AddOptions<BrevoOptions>()
+            .Bind(configuration.GetSection(BrevoOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -74,9 +74,13 @@ public static class DependencyInjection
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUserServices, CurrentUserServices>();
 
-        // Đăng ký các Dịch vụ OTP, Email (SendGrid) và Event Publisher
+        // Email thông báo gửi qua Brevo (API giao dịch), cùng nhà cung cấp với IdentityService.
         services.AddMemoryCache();
-        services.AddScoped<IEmailService, EmailService>();
+        services.AddHttpClient<IEmailService, EmailService>(client =>
+        {
+            client.BaseAddress = new Uri("https://api.brevo.com/");
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
 
 
         // Media storage (MinIO) is used by OperationsService and AIInspectionService only; this service keeps local files.

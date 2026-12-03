@@ -66,7 +66,7 @@ public class RedisOtpService : IOtpService
         }
         catch (Exception)
         {
-            // Bỏ qua lỗi gửi email (như thiếu SendGrid / Brevo API key) để không chặn luồng dev/test
+            // Bỏ qua lỗi gửi email (như thiếu Brevo API key) để không chặn luồng dev/test
         }
 
         // Lưu mã OTP đã băm vào Redis với TTL cấu hình động từ database

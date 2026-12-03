@@ -298,7 +298,7 @@ UAV-PMS adopts a distributed microservices and event-driven architecture organiz
 | 10 | Application.Common.Behaviors | Provides logging and validation pipeline behaviors for MediatR requests. |
 | 11 | Application.Common.DTOs | Defines shared data transfer objects and pagination metadata. |
 | 12 | Application.Common.Exceptions | Defines exceptions for business rule violations and missing notification resources. |
-| 13 | Application.Common.Options | Defines configuration models for email delivery (SendGridOptions) and RabbitMQ. |
+| 13 | Application.Common.Options | Defines configuration models for email delivery (BrevoOptions) and RabbitMQ. |
 | 14 | Application.Common.Utilities | Provides helper utilities for formatting notification titles, bodies, and alert templates. |
 | 15 | Application.Features (Notifications) | Organizes commands, queries, handlers, and DTOs for managing user notifications. |
 | 16 | Infrastructure | Implements database persistence, RabbitMQ event consumers, and external email delivery. |

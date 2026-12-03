@@ -268,7 +268,7 @@ Bộ kiểm thử tích hợp và kiểm thử hồi quy (integration & regressi
   - `NOTIF_JOB_001`: Đẩy email cho thông báo chưa đẩy (`IsPushed = false`) của người dùng hợp lệ, cập nhật `IsPushed = true` và `PushedAt = UtcNow`.
   - `NOTIF_JOB_002`: Xử lý an toàn người dùng có email null hoặc rỗng, đánh dấu `IsPushed = true` để tránh vòng lặp vô tận (poison message).
   - `NOTIF_JOB_003`: Bỏ qua các thông báo đã đẩy (`IsPushed = true`), không gửi trùng lặp email.
-  - `NOTIF_JOB_004`: Khả năng phục hồi xử lý hàng loạt: Khi 1 thông báo lỗi (SendGrid error), các thông báo còn lại trong batch tiếp tục được xử lý bình thường.
+  - `NOTIF_JOB_004`: Khả năng phục hồi xử lý hàng loạt: Khi 1 thông báo lỗi (Brevo error), các thông báo còn lại trong batch tiếp tục được xử lý bình thường.
   - `NOTIF_JOB_005`: Người dùng bị xóa mềm (`user.IsDeleted = true`) được nạp dưới dạng navigation null an toàn, đánh dấu `IsPushed = true` và không gửi email.
 - **Function B: DailySummaryJob (5 TCs)**:
   - `NOTIF_JOB_006`: Tạo thông báo tổng kết ngày cho `SystemAdmin` và `Manager` với type `"DailySummary"`, referenceType `"System"`, tiêu đề `"📊 Báo cáo tổng hợp hàng ngày"`.
@@ -286,7 +286,7 @@ Bộ kiểm thử tích hợp và kiểm thử hồi quy (integration & regressi
   - `NOTIF_JOB_017`: Ghi log thông báo không có token hết hạn/thu hồi khi bảng `RefreshTokens` hoàn toàn sạch.
 - **Function D: Job Edge Cases & Reliability (11 TCs)**:
   - `NOTIF_JOB_018`: Xử lý an toàn số lượng lớn thông báo chưa đẩy (batch 50+ items).
-  - `NOTIF_JOB_019`: Xử lý lỗi Rate Limit (HTTP 429) từ SendGrid: bắt lỗi ở cấp phần tử, giữ `IsPushed = false` để Hangfire thử lại trong chu kỳ minutely tiếp theo.
+  - `NOTIF_JOB_019`: Xử lý lỗi Rate Limit (HTTP 429) từ Brevo: bắt lỗi ở cấp phần tử, giữ `IsPushed = false` để Hangfire thử lại trong chu kỳ minutely tiếp theo.
   - `NOTIF_JOB_020`: Bảo toàn toàn vẹn bảng mã tiếng Việt Unicode UTF-8 (`⚠️ Cảnh báo khẩn cấp`, `Kiểm tra cột điện #105`).
   - `NOTIF_JOB_021`: Xử lý hệ thống khi có 0 thống kê (0 missions, 0 inspections, 0 defects) an toàn mà không bị lỗi chia cho 0.
   - `NOTIF_JOB_022`: Xử lý khi hệ thống không có bất kỳ người dùng SystemAdmin hoặc Manager nào, hoàn thành êm dịu và log số lượng gửi = 0.
@@ -304,9 +304,9 @@ Bộ kiểm thử tích hợp và kiểm thử hồi quy (integration & regressi
   - `NOTIF_MAIL_003`: Kiểm tra hàm gửi email tổng quát `SendEmailAsync` gán đầy đủ cả PlainText và HTML content cho body.
   - `NOTIF_MAIL_004`: Bảo toàn toàn vẹn bảng mã tiếng Việt Unicode UTF-8 (`⚠️ Cảnh báo khẩn cấp`, `Thạnh Mỹ - Pleiku`).
 - **Function B: Failed Email — Error Handling & Configuration (4 TCs)**:
-  - `NOTIF_MAIL_005`: Ném ngoại lệ `InvalidOperationException` ("SendGrid:ApiKey is not configured.") khi ApiKey bị rỗng hoặc null.
-  - `NOTIF_MAIL_006`: Ném ngoại lệ `Exception` ("SendGrid returned status code {StatusCode}") khi SendGrid trả về lỗi cho OTP/Reset email.
-  - `NOTIF_MAIL_007`: Ném ngoại lệ `Exception` ("SendGrid returned status code {StatusCode} for sending email to {toEmail}") cho hàm `SendEmailAsync`.
+  - `NOTIF_MAIL_005`: Ném ngoại lệ `InvalidOperationException` ("Brevo:ApiKey is not configured.") khi ApiKey bị rỗng hoặc null.
+  - `NOTIF_MAIL_006`: Ném ngoại lệ `Exception` ("Brevo returned status code {StatusCode}") khi Brevo trả về lỗi cho OTP/Reset email.
+  - `NOTIF_MAIL_007`: Ném ngoại lệ `Exception` ("Brevo returned status code {StatusCode} for sending email to {toEmail}") cho hàm `SendEmailAsync`.
   - `NOTIF_MAIL_008`: Xử lý ngoại lệ kết nối mạng / timeout (`HttpRequestException`, `TaskCanceledException`) an toàn.
 - **Function C: Template Formatting & Validation Edge Cases (14 TCs)**:
   - `NOTIF_MAIL_009`: Định dạng thời gian hết hạn OTP theo chuẩn `yyyy-MM-dd HH:mm:ss UTC` (chu kỳ 3 phút).
@@ -316,17 +316,17 @@ Bộ kiểm thử tích hợp và kiểm thử hồi quy (integration & regressi
   - `NOTIF_MAIL_013`: Xử lý token chứa ký tự đặc biệt URL/Base64 (`+`, `/`, `=`, `&`) an toàn.
   - `NOTIF_MAIL_014`: Xử lý an toàn khi reset token là chuỗi rỗng.
   - `NOTIF_MAIL_015`: Bảo toàn các thẻ HTML tùy biến (`<h1>`, `<p>`) khi truyền vào body của `SendEmailAsync`.
-  - `NOTIF_MAIL_016`: Sử dụng cấu hình người gửi tùy biến `FromEmail` và `FromName` từ `SendGridOptions`.
-  - `NOTIF_MAIL_017`: Xử lý ngoại lệ khi SendGrid trả về lỗi HTTP 400 Bad Request.
-  - `NOTIF_MAIL_018`: Xử lý ngoại lệ khi SendGrid trả về lỗi HTTP 429 Too Many Requests (Rate limit) hỗ trợ retry chính sách Hangfire.
-  - `NOTIF_MAIL_019`: Xử lý ngoại lệ khi SendGrid trả về lỗi HTTP 500 Internal Server Error.
+  - `NOTIF_MAIL_016`: Sử dụng cấu hình người gửi tùy biến `FromEmail` và `FromName` từ `BrevoOptions`.
+  - `NOTIF_MAIL_017`: Xử lý ngoại lệ khi Brevo trả về lỗi HTTP 400 Bad Request.
+  - `NOTIF_MAIL_018`: Xử lý ngoại lệ khi Brevo trả về lỗi HTTP 429 Too Many Requests (Rate limit) hỗ trợ retry chính sách Hangfire.
+  - `NOTIF_MAIL_019`: Xử lý ngoại lệ khi Brevo trả về lỗi HTTP 500 Internal Server Error.
   - `NOTIF_MAIL_020`: Phân tách kiến trúc logging: `EmailService` tập trung gửi mail, ghi log dispatch do orchestrator (`PushNotificationsJob`) đảm nhiệm.
   - `NOTIF_MAIL_021`: Xử lý tiêu đề và nội dung rỗng mà không quăng `NullReferenceException`.
   - `NOTIF_MAIL_022`: Đảm bảo an toàn đa luồng (thread-safe) khi gọi đồng thời nhiều tiến trình gửi email.
 - **Function D: Supplementary Configuration & Reliability (6 TCs)**:
-  - `NOTIF_MAIL_023`: Kiểm tra DataAnnotation validation của `SendGridOptions` (`[Required]` ApiKey, `[EmailAddress]` FromEmail).
+  - `NOTIF_MAIL_023`: Kiểm tra DataAnnotation validation của `BrevoOptions` (`[Required]` ApiKey, `[EmailAddress]` FromEmail).
   - `NOTIF_MAIL_024`: Kiểm tra giá trị mặc định của `FromName` là `"UavPms Notification System"`.
-  - `NOTIF_MAIL_025`: Xử lý an toàn trường hợp địa chỉ email nhận là null thông qua SendGrid client pipeline.
+  - `NOTIF_MAIL_025`: Xử lý an toàn trường hợp địa chỉ email nhận là null thông qua Brevo client pipeline.
   - `NOTIF_MAIL_026`: Kiểm tra ràng buộc thời gian hết hạn OTP được xác định rõ là 3 phút UTC.
   - `NOTIF_MAIL_027`: Kiểm tra hợp đồng xếp hàng Hangfire `BackgroundJob.Enqueue<IEmailService>`.
   - `NOTIF_MAIL_028`: Xác thực đăng ký Dependency Injection của `IEmailService` dưới dạng `Scoped` trong DI container.

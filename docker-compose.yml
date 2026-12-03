@@ -18,10 +18,6 @@ x-service-environment: &service-environment
   Brevo__FromEmail: ${BREVO_FROM_EMAIL}
   Brevo__FromName: ${BREVO_FROM_NAME:-UavPms System}
 
-  SendGrid__ApiKey: ${SENDGRID_API_KEY}
-  SendGrid__FromEmail: ${SENDGRID_FROM_EMAIL}
-  SendGrid__FromName: ${SENDGRID_FROM_NAME}
-
   Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN_0:-http://localhost:3000}
   Cors__AllowedOrigins__1: ${CORS_ALLOWED_ORIGIN_1:-http://localhost:5173}
   Cors__AllowedOrigins__2: ${CORS_ALLOWED_ORIGIN_2:-http://localhost:5194}

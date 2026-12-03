@@ -403,7 +403,7 @@ Table 5 lists the functions that run without a user screen: background jobs, mes
 | :---: | :---: | :---: | :---: | :---: |
 | NS-01 | MF01 | Assessment Expiry Job | Background service of the Operations Service that runs every 2 minutes and sets Ready assessments whose validity has passed to Expired; the same expiry rule is also applied when an assessment is read, evaluated or used (BR-028). | UC-MF01-02 |
 | NS-02 | MF02 | Mission Confirmation Overdue Job | Hangfire recurring job (every minute) that finds Pending Acceptance missions whose confirmation deadline has passed, notifies the manager (MISSION\_CONFIRMATION\_OVERDUE), writes an OVERDUE communication log and sends a real-time event (BR-040). | UC-MF02-08 |
-| NS-03 | CF | Notification Dispatcher | RabbitMQ consumers that turn integration events (mission created, defect detected, notification push, AI status changed) into in-app notifications, and the Hangfire job push-notifications-sync (every minute) that e-mails unsent notifications through SendGrid and marks them pushed (BR-052). | UC-CF-05 |
+| NS-03 | CF | Notification Dispatcher | RabbitMQ consumers that turn integration events (mission created, defect detected, notification push, AI status changed) into in-app notifications, and the Hangfire job push-notifications-sync (every minute) that e-mails unsent notifications through Brevo and marks them pushed (BR-052). | UC-CF-05 |
 | NS-04 | CF | Outbox Dispatcher | Publishes integration events written to the OutboxMessages table (for example media uploaded, mission created from assessment) to the RabbitMQ topic exchange every 2 seconds. | UC-MF02-04, UC-MF04-01 |
 | NS-06 | MF04 | AI Request Publisher | Consumes the media-uploaded event, creates an analysis request and publishes it to the server, image or video request queue (BR-059). | UC-MF04-02 |
 | NS-07 | MF04 | AI Result Consumer | Consumes AI results, validates them, evaluates each detection through NS-09, stores detections, retries transient errors and moves failed messages to the dead-letter queue (BR-060 – BR-064). | UC-MF04-02 |
@@ -869,7 +869,7 @@ The Create and Assign Inspection Mission module (MF02) translates approved, unex
 - **Function trigger:**
     - System Trigger: Invoked synchronously during the completion of the Create Mission workflow (UC-MF02-01).
 - **Function description:**
-    - Actors / Roles: Primary: System Orchestrator / Operations Service. Secondary: Notification Provider (SendGrid / Brevo).
+    - Actors / Roles: Primary: System Orchestrator / Operations Service. Secondary: Notification Provider (Brevo / Brevo).
     - Purpose: Formally transition a newly created mission from specification into operational scheduling: lock calendar resource bookings, transition status to Pending Acceptance, generate multi-channel dispatch notices (in-app SignalR, push, email), and activate assignment response tracking with countdown timers.
     - Interface: Non-screen backend orchestration flow triggered by "Dispatch Mission" action on SCR-11.
     - Data Processing: Verifies integrity of mission targets and crew assignments; sets mission status to PendingAcceptance; sets each assignment status to Pending; commits ResourceBooking records; creates Notification records for all assigned crew; publishes MissionDispatched integration event via Outbox pattern.
