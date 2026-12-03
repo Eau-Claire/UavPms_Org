@@ -116,3 +116,5 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/T
 Services/OperationsService/UavPms.OperationsService.Tests/Features/MasterData/DeleteInUseGuardTests.cs
 # 2026-12-03 Human Owner: chặn upload media trước khi bay (Confirmed/Ready/Postponed), vẫn cho InProgress/Suspended/Completed (RED: 3 ca trước bay lọt)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/UploadMissionStateTests.cs
+# 2026-12-03 Human Owner: video không có phụ đề GPS (DJI Osmo in tọa độ lên hình) → OCR ảnh frame của lỗi để lấy vị trí + gắn cột gần nhất (RED: parser NotImplemented, handler chưa OCR)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/VideoOverlayGpsOcrTests.cs

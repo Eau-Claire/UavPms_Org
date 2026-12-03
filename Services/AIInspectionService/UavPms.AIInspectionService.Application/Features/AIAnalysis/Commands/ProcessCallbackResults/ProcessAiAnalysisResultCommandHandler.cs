@@ -38,6 +38,7 @@ public class ProcessAiAnalysisResultCommandHandler
     private readonly ISystemSettingService _systemSettingService;
     private readonly IGenericRepository<EmergencyAlert>? _alertRepo;
     private readonly IMissionTowerLocator? _towerLocator;
+    private readonly IFrameGpsReader? _frameGpsReader;
 
     /// <summary>SystemSettings key prefix mapping a raw model label to a DefectCategory code, e.g. "AiLabel:bird_nest".</summary>
     public const string ModelLabelSettingPrefix = "AiLabel:";
@@ -54,7 +55,8 @@ public class ProcessAiAnalysisResultCommandHandler
         ILogger<ProcessAiAnalysisResultCommandHandler> logger,
         ISystemSettingService systemSettingService,
         IGenericRepository<EmergencyAlert>? alertRepo = null,
-        IMissionTowerLocator? towerLocator = null)
+        IMissionTowerLocator? towerLocator = null,
+        IFrameGpsReader? frameGpsReader = null)
     {
         _systemSettingService = systemSettingService;
         _runRepo = runRepo;
@@ -68,6 +70,7 @@ public class ProcessAiAnalysisResultCommandHandler
         _logger = logger;
         _alertRepo = alertRepo;
         _towerLocator = towerLocator;
+        _frameGpsReader = frameGpsReader;
     }
 
     public async Task<AiAnalysisCallbackResponseDto> Handle(
@@ -152,6 +155,7 @@ public class ProcessAiAnalysisResultCommandHandler
                 var labelMap = detections.Count == 0
                     ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                     : await LoadModelLabelMapAsync(cancellationToken);
+                var frameGpsByUrl = new Dictionary<string, FrameGps?>(StringComparer.Ordinal);
 
                 foreach (var detection in detections)
                 {
@@ -195,6 +199,20 @@ public class ProcessAiAnalysisResultCommandHandler
                     var location = ToPoint(detection.Gps)
                         ?? FrameLocation(media.GpsTrackJson, frameTime)
                         ?? ImageLocation(media);
+                    if (location == null && media.MediaType == "Video" &&
+                        !string.IsNullOrWhiteSpace(detection.ImageUrl) && _frameGpsReader != null)
+                    {
+                        if (!frameGpsByUrl.TryGetValue(detection.ImageUrl, out var frameGps))
+                        {
+                            frameGps = await _frameGpsReader.ReadAsync(detection.ImageUrl, cancellationToken);
+                            frameGpsByUrl[detection.ImageUrl] = frameGps;
+                        }
+                        if (frameGps != null && double.IsFinite(frameGps.Latitude) && double.IsFinite(frameGps.Longitude) &&
+                            Math.Abs(frameGps.Latitude) <= 90 && Math.Abs(frameGps.Longitude) <= 180)
+                        {
+                            location = Wgs84Factory.CreatePoint(new Coordinate(frameGps.Longitude, frameGps.Latitude));
+                        }
+                    }
                     var towerId = ResolveTowerId(detection.TowerId, media.TowerId)
                         ?? await NearestMissionTowerAsync(media.MissionId, location, cancellationToken);
 

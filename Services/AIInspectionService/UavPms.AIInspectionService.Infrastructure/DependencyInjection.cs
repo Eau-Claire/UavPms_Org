@@ -104,6 +104,7 @@ public static class DependencyInjection
         {
             services.AddSingleton(_ => MinioFileStorageService.CreateClient(minio));
             services.AddScoped<IFileStorageService, MinioFileStorageService>();
+            services.AddScoped<IFrameGpsReader, MinioFrameGpsReader>();
         }
         else
         {
