@@ -235,11 +235,12 @@ jobs:
             cmp -s -- "$expected" "$build_dir/actual" || fail "Migration history has missing or unexpected entries."
           }
 
-          dump_hash() {
+          dump_text() {
             # Chỉ bỏ token ngẫu nhiên của pg_dump để so nội dung logic.
             db_exec pg_dump "${connection[@]}" -d "$db_name" "$@" </dev/null |
-              sed -E '/^\\(un)?restrict [[:alnum:]]+$/d' | sha256sum
+              sed -E '/^\\(un)?restrict [[:alnum:]]+$/d'
           }
+          dump_hash() { dump_text "$@" | sha256sum; }
           for database in ef_baseline ef_restored ef_reference; do
             psql_checked -c "CREATE DATABASE $database TEMPLATE template0;" </dev/null >/dev/null || fail "Create database failed."
           done
@@ -260,12 +261,16 @@ jobs:
           verify_checksum
           psql_checked -f - <"$sql" >/dev/null || fail "Target apply failed."
           verify_history "$build_dir/target.expected"
-          actual_schema="$(dump_hash --schema-only)" || fail "Could not read rehearsed schema."
+          dump_text --schema-only >"$build_dir/actual_schema.sql" || fail "Could not read rehearsed schema."
           db_name=ef_reference
           psql_checked -f - <"$build_dir/reference.sql" >/dev/null || fail "Reference apply failed."
           verify_history "$build_dir/target.expected"
-          expected_schema="$(dump_hash --schema-only)" || fail "Could not read reference schema."
-          [[ "$actual_schema" == "$expected_schema" ]] || fail "Target schema differs from reference."
+          dump_text --schema-only >"$build_dir/expected_schema.sql" || fail "Could not read reference schema."
+          if ! diff -u "$build_dir/expected_schema.sql" "$build_dir/actual_schema.sql" >"$build_dir/schema.diff"; then
+            # Chỉ in schema (không có dữ liệu) để biết lệch ở đâu.
+            head -n 120 "$build_dir/schema.diff"
+            fail "Target schema differs from reference."
+          fi
           db_name=ef_restored
           first_snapshot="$(dump_hash)" || fail "Could not snapshot rehearsed database."
           verify_checksum
