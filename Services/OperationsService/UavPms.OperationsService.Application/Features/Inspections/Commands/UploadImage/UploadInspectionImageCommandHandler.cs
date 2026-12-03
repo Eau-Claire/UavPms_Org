@@ -121,8 +121,10 @@ public class UploadInspectionImageCommandHandler
             throw new KeyNotFoundException($"Mission with ID '{request.MissionId}' was not found.");
         }
 
-        // 1b. State Machine Guard: Không cho phép nạp dữ liệu kiểm tra khi nhiệm vụ chưa thực thi hoặc bị hủy
-        if (mission.Status is MissionStatus.Draft or MissionStatus.PendingAcceptance)
+        // 1b. State Machine Guard: chỉ nhận media khi đã bay hoặc bay xong. Completed vẫn cho vì video DJI thường
+        // chỉ chép ra sau khi hạ cánh; trước khi bay (kể cả Confirmed / Ready / Postponed) chưa có gì để nạp.
+        if (mission.Status is MissionStatus.Draft or MissionStatus.PendingAcceptance
+            or MissionStatus.Confirmed or MissionStatus.Ready or MissionStatus.Postponed)
         {
             throw new BusinessRuleException("MISSION_NOT_EXECUTING_OR_COMPLETED", "Cannot upload inspection media before the mission is executing or completed.");
         }
