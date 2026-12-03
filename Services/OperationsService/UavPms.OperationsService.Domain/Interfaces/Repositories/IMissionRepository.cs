@@ -26,4 +26,10 @@ public interface IMissionRepository : IGenericRepository<Mission>
 
     /// <summary>Ghi danh sách lỗi ưu tiên (mã hoặc tên DefectCategories) vào bảng MissionPriorityDefects; mã không tồn tại bị bỏ qua.</summary>
     Task SetPriorityDefectsAsync(Mission mission, IEnumerable<string>? categoryCodes, CancellationToken cancellationToken = default);
+
+    /// <summary>Còn nhiệm vụ chưa kết thúc (khác Completed / Cancelled) nhắm tới cột này.</summary>
+    Task<bool> HasUnfinishedMissionForTowerAsync(Guid towerId, CancellationToken cancellationToken = default);
+
+    /// <summary>Còn nhiệm vụ chưa kết thúc (khác Completed / Cancelled) thuộc vùng này.</summary>
+    Task<bool> HasUnfinishedMissionInRegionAsync(Guid regionId, CancellationToken cancellationToken = default);
 }

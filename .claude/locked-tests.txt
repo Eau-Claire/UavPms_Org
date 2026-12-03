@@ -112,3 +112,5 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/T
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TicketRealtimeProgressTests.cs
 # 2026-12-03 Human Owner: danh sách chọn Technician lọc theo vùng (Manager: vùng mình; ?ticketId: vùng phiếu) (RED: trả mọi Technician)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TechnicianPickerScopeTests.cs
+# 2026-12-03 Rà P1: chặn xóa mềm Cột/Vùng/Drone khi còn nhiệm vụ chưa kết thúc, mã RESOURCE_IN_ACTIVE_MISSION (409) (RED: stub NotImplemented, Drone xóa được)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/MasterData/DeleteInUseGuardTests.cs

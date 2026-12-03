@@ -230,6 +230,12 @@ public sealed class UavManagementService : IUavManagementService
         // Chỉ xóa Drone trong vùng của mình (SystemAdmin mọi vùng).
         await DroneRegionScope.EnsureAsync(_db, _current, drone, ct);
 
+        // Drone còn gắn nhiệm vụ chưa kết thúc thì không xóa, tránh nhiệm vụ mất thiết bị bay.
+        var inUnfinishedMission = await _db.Missions.AnyAsync(m => m.UavId == drone.Id && !m.IsDeleted
+            && m.Status != MissionStatus.Completed && m.Status != MissionStatus.Cancelled, ct);
+        if (inUnfinishedMission)
+            throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The drone is still assigned to an unfinished mission.");
+
         drone.IsDeleted = true;
         drone.DeletedAt = DateTime.UtcNow;
 

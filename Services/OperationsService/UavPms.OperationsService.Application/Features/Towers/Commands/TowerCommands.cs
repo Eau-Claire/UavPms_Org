@@ -9,6 +9,7 @@ using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Features.Towers.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
+using UavPms.Shared.Contracts.Constants;
 
 namespace UavPms.OperationsService.Application.Features.Towers.Commands;
 
@@ -152,11 +153,13 @@ public class UpdateTowerCommandHandler : IRequestHandler<UpdateTowerCommand, Tow
 public class DeleteTowerCommandHandler : IRequestHandler<DeleteTowerCommand>
 {
     private readonly ITowerRepository _towerRepository;
+    private readonly IMissionRepository _missionRepository;
     private readonly IUnitOfWork _unitOfWork;
 
-    public DeleteTowerCommandHandler(ITowerRepository towerRepository, IUnitOfWork unitOfWork)
+    public DeleteTowerCommandHandler(ITowerRepository towerRepository, IMissionRepository missionRepository, IUnitOfWork unitOfWork)
     {
         _towerRepository = towerRepository;
+        _missionRepository = missionRepository;
         _unitOfWork = unitOfWork;
     }
 
@@ -165,6 +168,10 @@ public class DeleteTowerCommandHandler : IRequestHandler<DeleteTowerCommand>
         var tower = await _towerRepository.GetByIdAsync(request.Id);
         if (tower == null || tower.IsDeleted)
             throw new NotFoundException("Tower", request.Id);
+
+        // Cột còn nằm trong nhiệm vụ chưa kết thúc thì không xóa, tránh nhiệm vụ mất mục tiêu giữa chừng.
+        if (await _missionRepository.HasUnfinishedMissionForTowerAsync(tower.Id, cancellationToken))
+            throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The tower is still targeted by an unfinished mission.");
 
         tower.IsDeleted = true;
         tower.DeletedAt = DateTime.UtcNow;

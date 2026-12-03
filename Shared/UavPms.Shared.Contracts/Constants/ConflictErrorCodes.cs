@@ -8,6 +8,9 @@ namespace UavPms.Shared.Contracts.Constants;
 /// </summary>
 public static class ConflictErrorCodes
 {
+    /// <summary>Xóa cột / vùng / Drone khi còn nhiệm vụ chưa kết thúc dùng tới nó.</summary>
+    public const string ResourceInActiveMission = "RESOURCE_IN_ACTIVE_MISSION";
+
     private static readonly HashSet<string> Codes = new(StringComparer.Ordinal)
     {
         "INVALID_MISSION_STATE",
@@ -32,7 +35,8 @@ public static class ConflictErrorCodes
         "DRONE_NOT_READY",
         "DRONE_REGION_MISMATCH",
         "FC_ALREADY_PAIRED",
-        "REQUIRED_ACCEPTANCE_PENDING"
+        "REQUIRED_ACCEPTANCE_PENDING",
+        ResourceInActiveMission
     };
 
     public static bool IsConflict(string? code)

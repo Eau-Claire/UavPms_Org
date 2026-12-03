@@ -101,7 +101,7 @@ public class RegionCommandHandlerTests
         var existingRegion = new Region { Id = regionId, Name = "Region To Delete", IsDeleted = false };
         _regionRepositoryMock.Setup(r => r.GetByIdAsync(regionId, true)).ReturnsAsync(existingRegion);
 
-        var handler = new DeleteRegionCommandHandler(_regionRepositoryMock.Object, _unitOfWorkMock.Object);
+        var handler = new DeleteRegionCommandHandler(_regionRepositoryMock.Object, Mock.Of<IMissionRepository>(), _unitOfWorkMock.Object);
         var command = new DeleteRegionCommand(regionId);
 
         // Act
@@ -119,7 +119,7 @@ public class RegionCommandHandlerTests
         var regionId = Guid.NewGuid();
         _regionRepositoryMock.Setup(r => r.GetByIdAsync(regionId, true)).ReturnsAsync((Region?)null);
 
-        var handler = new DeleteRegionCommandHandler(_regionRepositoryMock.Object, _unitOfWorkMock.Object);
+        var handler = new DeleteRegionCommandHandler(_regionRepositoryMock.Object, Mock.Of<IMissionRepository>(), _unitOfWorkMock.Object);
         var command = new DeleteRegionCommand(regionId);
 
         // Act

@@ -166,4 +166,14 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
             mission.PriorityDefects.Add(new MissionPriorityDefect { MissionId = mission.Id, CategoryId = category.Id, Category = category });
         }
     }
+
+    // Kiểm tra trên toàn bộ nhiệm vụ (không lọc theo người gọi): guard xóa phải thấy cả nhiệm vụ ngoài phạm vi xem.
+    public Task<bool> HasUnfinishedMissionForTowerAsync(Guid towerId, CancellationToken cancellationToken = default) =>
+        _context.MissionTargets.AnyAsync(t => t.TowerId == towerId && !t.IsDeleted
+            && t.Mission != null && !t.Mission.IsDeleted
+            && t.Mission.Status != MissionStatus.Completed && t.Mission.Status != MissionStatus.Cancelled, cancellationToken);
+
+    public Task<bool> HasUnfinishedMissionInRegionAsync(Guid regionId, CancellationToken cancellationToken = default) =>
+        _context.Missions.AnyAsync(m => m.RegionId == regionId && !m.IsDeleted
+            && m.Status != MissionStatus.Completed && m.Status != MissionStatus.Cancelled, cancellationToken);
 }
