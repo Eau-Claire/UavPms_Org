@@ -196,12 +196,13 @@ Ký hiệu: v = `AverageSpeedKmh`, r = `ReserveBatteryPercent`, m = `InspectionM
 - Thông báo Manager kèm đẩy chuông realtime (`MaintenanceTicketNotifications.NotifyManagerTicketCreated`).
 
 **Tạo tay:** `POST /maintenance/tickets` (Admin, Manager trong vùng).
-- Có `technicianId` thì tạo ở trạng thái `Assigned`, không có thì `Open` (`:102`).
+- Thực tế luôn phải chọn Technician (`LoadTechnicianAsync` báo lỗi nếu trống), nên phiếu tạo tay ở trạng thái `Assigned`. Technician phải còn hoạt động và có vùng của phiếu (từ 03/12).
+- Mã phiếu tạo tay **khác** phiếu tự sinh: `TCK-yyyyMMdd-NNN` (số thứ tự trong ngày, 3 chữ số, `MaintenanceTicketService.cs:88`). Phiếu tự sinh dùng `TKT-yyyyMMdd-NNNN` (4 chữ số ngẫu nhiên).
 
 **Giao tay:** `PUT /maintenance/tickets/{id}/assign` (Admin, Manager).
-- Chỉ áp dụng cho phiếu `Open` hoặc `Assigned` (giao lại được).
-- Người được giao phải là Technician đang hoạt động, đúng vùng.
-- Sau khi giao: `Status = Assigned`.
+- Chỉ áp dụng cho phiếu `Open` hoặc `Assigned` (giao lại được). Manager phải có vùng của phiếu (`EnsureManagerTicketScopeAsync`).
+- Người được giao (từ 03/12, `EnsureTechnicianEligibleAsync`): có role Technician, tài khoản còn hoạt động (`TECHNICIAN_INACTIVE`), và có vùng của phiếu, tức vùng của cột lỗi (`TECHNICIAN_OUTSIDE_TICKET_REGION`). Danh sách chọn `GET /maintenance/tickets/technicians` vẫn trả mọi Technician còn hoạt động, chưa lọc vùng.
+- Sau khi giao: `Status = Assigned`, `AssignedAt = now`; đổi hạn thì đặt lại các cờ nhắc hạn.
 
 **Chuyển trạng thái** (`UpdateTicketStatusAsync :236`, `CloseTicketAsync :478`):
 
@@ -489,5 +490,8 @@ Lấy theo `git log 04d88e8..7ad006e` (10 commit). Không tính test và tài li
 | 36 | Ước tính GIS không có đầu vào thì dùng hành lang 5 km ghi cứng | [CODE] | `UavManagementService.cs` (`corridorKm = 5.0`) |
 | 37 | OTP mock (`Otp:BypassCode`) **đang bật** trên production. Report cần ghi là cấu hình kiểm thử, tắt bằng cách xóa giá trị | [PROD] | mục 1 |
 | 38 | Nhóm realtime `mission_{id}` của NotificationHub chỉ cho Manager phụ trách và Inspector được giao. **Analyst/Technician được giao không nhận** `MissionLifecycleEvent` / `MaintenanceTicketEvent` qua nhóm nhiệm vụ (Technician vẫn nhận qua `user:{id}`). Cần quyết định: ghi là hạn chế, hay mở cho mọi thành viên được giao | **[CHƯA XONG]** | `NotificationHub.cs:125-135`  — **Đã sửa 02/12**: mọi thành viên được giao vào được `mission_{id}`. |
+| 39 | Giao phiếu bảo trì **không kiểm tra** Technician còn hoạt động và cùng vùng với phiếu (tài liệu bản đầu ghi sai là có kiểm tra) | [CODE] | `MaintenanceTicketService.EnsureTechnicianEligibleAsync` — **Đã sửa 03/12**: chặn `TECHNICIAN_INACTIVE` / `TECHNICIAN_OUTSIDE_TICKET_REGION` khi giao và khi tạo tay. |
+| 40 | Hai định dạng mã phiếu: tạo tay `TCK-yyyyMMdd-NNN`, tự sinh `TKT-yyyyMMdd-NNNN` | [CODE] | `MaintenanceTicketService.cs:88`, `MissionLifecycleService.cs` |
+| 41 | Màn System Settings của FE chỉ có tab AI / Drone / Auth / Otp / Mission (+ Tất cả). Các key nhóm Assessment, Media, Maintenance, Reminder chỉ thấy ở tab "Tất cả tham số" | [FE] | `UavPms_FE/src/app/features/system-settings/pages/system-settings/system-settings.ts:41-48` |
 
 25 mục cũ vẫn đúng. Mục 18 (dung lượng upload) cần ghi thêm `.tif/.tiff` và trần 50 MB của máy chủ.

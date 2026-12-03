@@ -77,10 +77,12 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         }
 
         // Manager chỉ tạo phiếu cho defect trong vùng của mình (SystemAdmin mọi vùng).
-        if (!await RegionScope.IsGrantedAsync(_db, _currentUser, await AnomalyRegionIdAsync(anomaly.Id, ct), ct))
+        var ticketRegionId = await AnomalyRegionIdAsync(anomaly.Id, ct);
+        if (!await RegionScope.IsGrantedAsync(_db, _currentUser, ticketRegionId, ct))
         {
             throw new ForbiddenException("TICKET_REGION_SCOPE_REQUIRED");
         }
+        await EnsureTechnicianEligibleAsync(tech, ticketRegionId, ct);
 
         // 7. Generate TicketCode
         var today = DateTime.UtcNow.Date;
@@ -157,6 +159,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         }
 
         var tech = await LoadTechnicianAsync(request.TechnicianId, ct);
+        await EnsureTechnicianEligibleAsync(tech, await AnomalyRegionIdAsync(ticket.AnomalyId, ct), ct);
         var old = new { ticket.TechnicianId, ticket.DueDate, Status = ticket.Status.ToString() };
         var now = DateTime.UtcNow;
 
@@ -231,6 +234,30 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         }
 
         return tech;
+    }
+
+    /// <summary>
+    /// Cùng luật với phân công nhiệm vụ: chỉ giao phiếu cho Technician còn hoạt động và có vùng của phiếu (vùng của cột lỗi),
+    /// để phiếu không rơi vào tài khoản đã khóa hoặc người không làm việc ở vùng đó.
+    /// </summary>
+    private async Task EnsureTechnicianEligibleAsync(User technician, Guid? ticketRegionId, CancellationToken ct)
+    {
+        if (!MissionResourceGuard.IsActive(technician.Status))
+        {
+            throw new BusinessRuleException("TECHNICIAN_INACTIVE", "The selected technician account is not active.");
+        }
+
+        if (ticketRegionId is not Guid regionId)
+        {
+            return;
+        }
+
+        var inRegion = await _db.UserGeographicScopes
+            .AnyAsync(s => s.UserId == technician.Id && s.RegionId == regionId && !s.IsDeleted, ct);
+        if (!inRegion)
+        {
+            throw new BusinessRuleException("TECHNICIAN_OUTSIDE_TICKET_REGION", "The selected technician is not assigned to the ticket's region.");
+        }
     }
 
     public async Task<MaintenanceTicketDto> UpdateTicketStatusAsync(Guid ticketId, string newStatus, string? reason = null, CancellationToken ct = default)

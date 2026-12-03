@@ -64,7 +64,6 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/TowerImport
 # P0-2 / BRL-09: phiếu tự sinh luôn Open, chưa có Technician, Manager giao thủ công (Human Owner chốt 2026-12-01; RED 1/1 fail: phiếu Assigned cho Technician của nhiệm vụ)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/AutoTicketManualAssignmentTests.cs
 # P1-3: tiến độ phiếu bảo trì đẩy chuông (NotificationPushEvent) cho bên kia + MaintenanceTicketRealtimeEvent qua outbox; hub nhóm maintenance_{id} chỉ bên liên quan / SystemAdmin, nhóm danh sách chỉ SystemAdmin (2026-12-01; RED: Ops 3/3 fail, Notification không biên dịch)
-Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TicketRealtimeProgressTests.cs
 Services/NotificationService/UavPms.NotificationService.Tests/Features/Notifications/MaintenanceTicketRealtimeTests.cs
 # P1-4 (Human Owner duyệt vùng Auth 2026-12-01): JWT ký theo Auth:AccessTokenExpiryMinutes, login/otp-send trả otpExpiresInSeconds/otpExpiresAt/resendCooldownSeconds, IdentityService đọc setting không qua cache RAM (RED: không biên dịch)
 Services/IdentityService/UavPms.IdentityService.Tests/Features/Auth/AuthSettingsFromSystemSettingsTests.cs
@@ -107,3 +106,7 @@ Services/NotificationService/UavPms.NotificationService.Tests/Features/Notificat
 # 2026-12-03 Human Owner: NotificationService gửi email qua Brevo, gỡ hẳn SendGrid (RED: thiếu BrevoOptions / constructor HttpClient)
 # 2026-12-03: Human Owner duyệt đổi tiêu đề test Brevo sang ASCII (JSON mã hóa tiếng Việt thành \u....)
 Services/NotificationService/UavPms.NotificationService.Tests/Features/Email/EmailServiceTests.cs
+# 2026-12-03 Human Owner: giao / tạo phiếu bảo trì chỉ cho Technician Active và có vùng của phiếu (RED: chỉ kiểm role)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TicketTechnicianEligibilityTests.cs
+# 2026-12-03: Human Owner duyệt thêm vùng cho Technician trong SeedAsync của TicketRealtimeProgressTests (luật giao phiếu theo vùng)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TicketRealtimeProgressTests.cs

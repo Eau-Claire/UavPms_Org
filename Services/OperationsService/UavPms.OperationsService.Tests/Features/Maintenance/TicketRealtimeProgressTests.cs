@@ -127,6 +127,8 @@ public class TicketRealtimeProgressTests
         db.Roles.Add(new Role { Id = 901, RoleName = UserRoles.Technician });
         db.UserRoles.Add(new UserRole { UserId = technicianId, RoleId = 901 });
         db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = managerId, RegionId = regionId });
+        // Technician chỉ được giao phiếu trong vùng của mình (rà 03/12).
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = technicianId, RegionId = regionId });
         var tower = new Tower { Id = Guid.NewGuid(), RegionId = regionId, TowerCode = "T-RT" };
         var mission = new Mission { Id = Guid.NewGuid(), MissionCode = "MS-RT-1", Title = "Realtime", ManagerId = managerId, RegionId = regionId, Status = MissionStatus.Completed };
         var media = new InspectionMedia { Id = Guid.NewGuid(), MissionId = mission.Id, TowerId = tower.Id, MediaType = "Image", FileUrl = "defect.jpg", ValidationStatus = "PendingReview" };
