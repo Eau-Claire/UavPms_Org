@@ -51,9 +51,9 @@ public class MaintenanceTicketController : ControllerBase
     /// </summary>
     [HttpGet("technicians")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
-    public async Task<IActionResult> GetTechnicians(CancellationToken ct)
+    public async Task<IActionResult> GetTechnicians([FromQuery] Guid? ticketId, CancellationToken ct)
     {
-        var result = await _ticketService.GetTechniciansAsync(ct);
+        var result = await _ticketService.GetTechniciansAsync(ticketId, ct);
         return Ok(new ApiResponse(true, "Technicians retrieved successfully.", result));
     }
 

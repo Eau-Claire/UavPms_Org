@@ -110,3 +110,5 @@ Services/NotificationService/UavPms.NotificationService.Tests/Features/Email/Ema
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TicketTechnicianEligibilityTests.cs
 # 2026-12-03: Human Owner duyệt thêm vùng cho Technician trong SeedAsync của TicketRealtimeProgressTests (luật giao phiếu theo vùng)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TicketRealtimeProgressTests.cs
+# 2026-12-03 Human Owner: danh sách chọn Technician lọc theo vùng (Manager: vùng mình; ?ticketId: vùng phiếu) (RED: trả mọi Technician)
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TechnicianPickerScopeTests.cs

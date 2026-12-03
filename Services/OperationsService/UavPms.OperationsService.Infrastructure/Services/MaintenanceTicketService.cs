@@ -198,12 +198,25 @@ public class MaintenanceTicketService : IMaintenanceTicketService
     }
 
     /// <summary>Kỹ thuật viên đang hoạt động kèm số phiếu chưa đóng, để chọn khi giao phiếu.</summary>
-    public async Task<IReadOnlyList<TechnicianSummaryDto>> GetTechniciansAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Danh sách chọn Technician khi giao phiếu, chỉ gồm người giao được (cùng luật EnsureTechnicianEligibleAsync):
+    /// có ticketId thì lấy Technician có vùng của phiếu; không có thì SystemAdmin thấy tất cả, Manager thấy Technician
+    /// cùng vùng với mình.
+    /// </summary>
+    public async Task<IReadOnlyList<TechnicianSummaryDto>> GetTechniciansAsync(Guid? ticketId, CancellationToken ct = default)
     {
         var technicianRoles = new[] { UserRoles.Technician.ToLower(), UserRoles.Technician.ToLower() };
-        return await _db.Users.AsNoTracking()
+        var query = _db.Users.AsNoTracking()
             .Where(u => !u.IsDeleted && (u.Status == "Active" || u.Status == "Enabled") &&
-                        u.UserRoles.Any(ur => technicianRoles.Contains(ur.Role!.RoleName.ToLower())))
+                        u.UserRoles.Any(ur => technicianRoles.Contains(ur.Role!.RoleName.ToLower())));
+
+        var regionIds = await PickerRegionIdsAsync(ticketId, ct);
+        if (regionIds != null)
+        {
+            query = query.Where(u => _db.UserGeographicScopes.Any(s => s.UserId == u.Id && regionIds.Contains(s.RegionId) && !s.IsDeleted));
+        }
+
+        return await query
             .OrderBy(u => u.FullName)
             .Select(u => new TechnicianSummaryDto
             {
@@ -213,6 +226,31 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 ActiveTicketCount = _db.MaintenanceTickets.Count(t => t.TechnicianId == u.Id && !t.IsDeleted &&
                     t.Status != TicketStatus.Closed && t.Status != TicketStatus.Cancelled)
             })
+            .ToListAsync(ct);
+    }
+
+    /// <summary>Vùng dùng để lọc danh sách chọn Technician; null = không lọc (SystemAdmin không truyền phiếu).</summary>
+    private async Task<IReadOnlyList<Guid>?> PickerRegionIdsAsync(Guid? ticketId, CancellationToken ct)
+    {
+        if (ticketId is Guid id)
+        {
+            var ticket = await _db.MaintenanceTickets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted, ct)
+                ?? throw new NotFoundException("Maintenance ticket not found");
+            await EnsureManagerTicketScopeAsync(ticket, ct);
+            var ticketRegionId = await AnomalyRegionIdAsync(ticket.AnomalyId, ct);
+            return ticketRegionId is Guid regionId ? new[] { regionId } : null;
+        }
+
+        if (RegionScope.IsSystemAdmin(_currentUser))
+        {
+            return null;
+        }
+
+        var userId = _currentUser.UserId;
+        return await _db.UserGeographicScopes.AsNoTracking()
+            .Where(s => s.UserId == userId && !s.IsDeleted)
+            .Select(s => s.RegionId)
+            .Distinct()
             .ToListAsync(ct);
     }
 

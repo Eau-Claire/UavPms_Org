@@ -36,7 +36,7 @@ public class MaintenanceAssignmentTests
             managerId = await InsertUserAsync(db, $"m-{tag}@it.test", "Manager");
             technicianId = await InsertUserAsync(db, $"t-{tag}@it.test", "Technician");
             inspectorId = await InsertUserAsync(db, $"i-{tag}@it.test", "Inspector");
-            ticketId = await SeedUnassignedTicketAsync(db, tag, managerId);
+            ticketId = await SeedUnassignedTicketAsync(db, tag, managerId, technicianId);
         }
 
         var current = new Mock<ICurrentUserServices>();
@@ -48,7 +48,7 @@ public class MaintenanceAssignmentTests
         {
             var service = new MaintenanceTicketService(db, current.Object);
 
-            var technicians = await service.GetTechniciansAsync();
+            var technicians = await service.GetTechniciansAsync(ticketId);
             technicians.Should().Contain(t => t.Id == technicianId && t.ActiveTicketCount == 0);
             technicians.Should().NotContain(t => t.Id == inspectorId);
 
@@ -59,7 +59,7 @@ public class MaintenanceAssignmentTests
             dto.TechnicianId.Should().Be(technicianId);
             dto.AssignedAt.Should().NotBeNull();
 
-            (await service.GetTechniciansAsync()).Single(t => t.Id == technicianId).ActiveTicketCount.Should().Be(1);
+            (await service.GetTechniciansAsync(ticketId)).Single(t => t.Id == technicianId).ActiveTicketCount.Should().Be(1);
 
             // Bắt đầu sửa là việc của Technician được giao; Manager không làm thay (Human Owner chốt 30/11).
             var managerStarts = () => service.UpdateTicketStatusAsync(ticketId, "InProgress");
@@ -99,7 +99,7 @@ public class MaintenanceAssignmentTests
         {
             managerId = await InsertUserAsync(db, $"m-{tag}@it.test", "Manager");
             technicianId = await InsertUserAsync(db, $"t-{tag}@it.test", "Technician");
-            ticketId = await SeedUnassignedTicketAsync(db, tag, managerId);
+            ticketId = await SeedUnassignedTicketAsync(db, tag, managerId, technicianId);
             var ticket = await db.MaintenanceTickets.SingleAsync(t => t.Id == ticketId);
             ticket.TechnicianId = technicianId;
             ticket.Status = TicketStatus.InProgress;
@@ -158,7 +158,7 @@ public class MaintenanceAssignmentTests
         return current.Object;
     }
 
-    private static async Task<Guid> SeedUnassignedTicketAsync(ApplicationDbContext db, string tag, Guid managerId)
+    private static async Task<Guid> SeedUnassignedTicketAsync(ApplicationDbContext db, string tag, Guid managerId, Guid technicianId)
     {
         var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = "Region", Type = "Province" };
         var tower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = $"T-{tag}", Geom = new Point(105.85, 21.03) { SRID = 4326 } };
@@ -167,6 +167,8 @@ public class MaintenanceAssignmentTests
         db.AddRange(region, tower, mission, category);
         // Manager thao tác phiếu vì có vùng của phiếu, không phải vì đứng tên phụ trách (FR-001).
         db.UserGeographicScopes.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
+        // Technician chỉ được liệt kê / giao phiếu trong vùng của mình (rà 03/12).
+        db.UserGeographicScopes.Add(new UserGeographicScope { UserId = technicianId, RegionId = region.Id });
         await db.SaveChangesAsync();
 
         var media = new InspectionMedia { Id = Guid.NewGuid(), MissionId = mission.Id, TowerId = tower.Id, MediaType = "Image", ValidationStatus = "PendingReview", FileUrl = "uav-media/it.jpg", CapturedAt = DateTime.UtcNow };

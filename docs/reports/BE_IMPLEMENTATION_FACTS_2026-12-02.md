@@ -201,7 +201,7 @@ Ký hiệu: v = `AverageSpeedKmh`, r = `ReserveBatteryPercent`, m = `InspectionM
 
 **Giao tay:** `PUT /maintenance/tickets/{id}/assign` (Admin, Manager).
 - Chỉ áp dụng cho phiếu `Open` hoặc `Assigned` (giao lại được). Manager phải có vùng của phiếu (`EnsureManagerTicketScopeAsync`).
-- Người được giao (từ 03/12, `EnsureTechnicianEligibleAsync`): có role Technician, tài khoản còn hoạt động (`TECHNICIAN_INACTIVE`), và có vùng của phiếu, tức vùng của cột lỗi (`TECHNICIAN_OUTSIDE_TICKET_REGION`). Danh sách chọn `GET /maintenance/tickets/technicians` vẫn trả mọi Technician còn hoạt động, chưa lọc vùng.
+- Người được giao (từ 03/12, `EnsureTechnicianEligibleAsync`): có role Technician, tài khoản còn hoạt động (`TECHNICIAN_INACTIVE`), và có vùng của phiếu, tức vùng của cột lỗi (`TECHNICIAN_OUTSIDE_TICKET_REGION`). Danh sách chọn `GET /maintenance/tickets/technicians[?ticketId=]` lọc cùng luật: có `ticketId` thì Technician có vùng của phiếu; không có thì SystemAdmin thấy tất cả, Manager thấy Technician cùng vùng (`PickerRegionIdsAsync`).
 - Sau khi giao: `Status = Assigned`, `AssignedAt = now`; đổi hạn thì đặt lại các cờ nhắc hạn.
 
 **Chuyển trạng thái** (`UpdateTicketStatusAsync :236`, `CloseTicketAsync :478`):
