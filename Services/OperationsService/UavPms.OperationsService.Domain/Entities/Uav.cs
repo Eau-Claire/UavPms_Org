@@ -21,7 +21,7 @@ public class Uav : BaseEntity
     public double OperationalRangeKm { get; set; } = 10.0;
     public string? CameraPayloadInfo { get; set; }
     public Guid? LastTechnicalInspectionId { get; set; }
-    public double BatteryLevel { get; set; }
+    public double? BatteryLevel { get; set; }
     public Point? CurrentLocation { get; set; }
     public DateTime? LastTelemetryAt { get; set; }
     public DateTime? LastMaintenanceAt { get; set; }

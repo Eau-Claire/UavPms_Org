@@ -51,19 +51,19 @@ public static class DroneTechnicalHealthEvaluationPolicy
         "TELEMETRY"
     };
 
-    private static readonly HashSet<string> BatteryCodes = new(StringComparer.OrdinalIgnoreCase) { "BATTERY_HEALTH", "BATTERY" };
+    private static readonly HashSet<string> BatteryCodes = new(StringComparer.OrdinalIgnoreCase) { "BATTERY_HEALTH", "BATTERY", "BATTERY_PERCENT" };
     private static readonly HashSet<string> RfLinkCodes = new(StringComparer.OrdinalIgnoreCase) { "RF_LINK_TELEMETRY", "TELEMETRY" };
 
     public static bool IsKnownCritical(string metricCode) => KnownCriticalCodes.Contains(metricCode);
 
     public static DroneTechnicalEvaluationResult Evaluate(
         IReadOnlyList<DroneMetricSubmitDto>? requestedMetrics,
-        double droneBatteryLevel)
+        double? droneBatteryLevel)
         => Evaluate(requestedMetrics, droneBatteryLevel, new UavPms.Shared.Contracts.Settings.DroneThresholdSettingsDto());
 
     public static DroneTechnicalEvaluationResult Evaluate(
         IReadOnlyList<DroneMetricSubmitDto>? requestedMetrics,
-        double droneBatteryLevel,
+        double? droneBatteryLevel,
         UavPms.Shared.Contracts.Settings.DroneThresholdSettingsDto? settings)
     {
         settings ??= new UavPms.Shared.Contracts.Settings.DroneThresholdSettingsDto();
@@ -112,7 +112,7 @@ public static class DroneTechnicalHealthEvaluationPolicy
 
             if (BatteryCodes.Contains(m.MetricCode))
             {
-                decimal? batteryVal = m.NumericValue ?? (droneBatteryLevel > 0 ? (decimal)droneBatteryLevel : null);
+                decimal? batteryVal = m.NumericValue ?? (droneBatteryLevel.HasValue ? (decimal)droneBatteryLevel.Value : null);
                 if (!batteryVal.HasValue)
                 {
                     // No level at all: only an explicit verdict counts; otherwise the item has no reading.

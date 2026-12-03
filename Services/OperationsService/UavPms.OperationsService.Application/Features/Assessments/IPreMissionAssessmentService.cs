@@ -27,8 +27,7 @@ public interface IPreMissionAssessmentService
         int requiredInspectors = 1,
         int requiredAnalysts = 1,
         int requiredTechnicians = 1,
-        int maxDronesLimit = 1,
-        IReadOnlyCollection<Guid>? droneIds = null);
+        int maxDronesLimit = 1);
 
     Task<PreMissionAssessment> GetAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<PreMissionAssessment>> ListAsync(CancellationToken ct);

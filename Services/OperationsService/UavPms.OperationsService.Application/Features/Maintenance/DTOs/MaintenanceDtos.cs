@@ -93,6 +93,11 @@ public class AssignTechnicianRequest
     public DateTime? DueDate { get; set; }
 }
 
+public class ExtendTicketDueDateRequest
+{
+    public DateTime DueDate { get; set; }
+}
+
 public class TechnicianSummaryDto
 {
     public Guid Id { get; set; }

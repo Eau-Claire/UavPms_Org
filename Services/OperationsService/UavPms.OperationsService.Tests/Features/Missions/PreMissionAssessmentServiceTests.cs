@@ -243,7 +243,7 @@ public class PreMissionAssessmentServiceTests
         var evaluated = await service.EvaluateAsync(assessment.Id, CancellationToken.None);
 
         evaluated.Status.Should().Be(PreMissionAssessmentStatus.Ready);
-        evaluated.PersonnelCandidates.Should().HaveCount(5);
+        evaluated.PersonnelCandidates.Should().HaveCount(4);
 
         var cleanCand = evaluated.PersonnelCandidates.Single(x => x.UserId == eligibleInspector.Id);
         cleanCand.IsEligible.Should().BeTrue();
@@ -254,9 +254,7 @@ public class PreMissionAssessmentServiceTests
         busyCand.ReasonCode.Should().Be("SCHEDULE_CONFLICT");
         busyCand.AvailabilityStatus.Should().Be(ResourceAvailabilityStatus.Unavailable);
 
-        var outScopeCand = evaluated.PersonnelCandidates.Single(x => x.UserId == outOfScopeInspector.Id);
-        outScopeCand.IsEligible.Should().BeFalse();
-        outScopeCand.ReasonCode.Should().Be("OUTSIDE_MANAGEMENT_SCOPE");
+        evaluated.PersonnelCandidates.Should().NotContain(x => x.UserId == outOfScopeInspector.Id);
     }
 
     [Fact]

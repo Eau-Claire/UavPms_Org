@@ -49,7 +49,7 @@ public static class AssessmentMappingExtensions
                 d.TechnicalHealth.ToString(),
                 d.TechnicalInspectionId,
                 d.ReasonCode,
-                d.Drone?.BatteryLevel ?? 100,
+                d.Drone?.BatteryLevel,
                 d.Suitability.ToString().ToUpperInvariant(),
                 d.EstimatedFlightsNeeded,
                 d.CoverageDistanceKm,
@@ -60,6 +60,8 @@ public static class AssessmentMappingExtensions
             .ToList();
 
         var isReadyOrCompleted = entity.Status is PreMissionAssessmentStatus.Ready or PreMissionAssessmentStatus.Completed;
+        var requiredDrones = AssessmentFindings.ReadDroneCount(entity.Findings);
+        var hasRequiredDrones = entity.DroneCandidates.Count(d => d.IsEligible) >= requiredDrones;
 
         var siteCheck = new AssessmentCheckResultDto(
             (isReadyOrCompleted || entity.SiteFeasibilityStatus == ReadinessCheckStatus.Passed) ? "PASS" : "FAIL",
@@ -68,14 +70,14 @@ public static class AssessmentMappingExtensions
         );
 
         var uavCheck = new AssessmentCheckResultDto(
-            (isReadyOrCompleted || entity.DroneCandidates.Any(d => d.IsEligible)) ? "PASS" : "FAIL",
-            (isReadyOrCompleted || entity.DroneCandidates.Any(d => d.IsEligible)) ? null : "Chưa có UAV nào đạt hạn kiểm định hoặc khả dụng trong khung giờ này.",
+            (isReadyOrCompleted || hasRequiredDrones) ? "PASS" : "FAIL",
+            (isReadyOrCompleted || hasRequiredDrones) ? null : "Chưa đủ UAV đạt hạn kiểm định hoặc khả dụng trong khung giờ này.",
             entity.UpdatedAt ?? entity.CreatedAt
         );
 
         var technicalCheck = new AssessmentCheckResultDto(
-            (isReadyOrCompleted || ((entity.OverallTechnicalHealth is TechnicalHealth.Healthy or TechnicalHealth.Warning) && entity.DroneCandidates.Any(d => d.IsEligible))) ? "PASS" : "FAIL",
-            (isReadyOrCompleted || ((entity.OverallTechnicalHealth is TechnicalHealth.Healthy or TechnicalHealth.Warning) && entity.DroneCandidates.Any(d => d.IsEligible))) ? null : "Chưa có UAV nào ở trạng thái Ready; kiểm tra kỹ thuật được thực hiện tại Chi tiết Drone.",
+            (isReadyOrCompleted || ((entity.OverallTechnicalHealth is TechnicalHealth.Healthy or TechnicalHealth.Warning) && hasRequiredDrones)) ? "PASS" : "FAIL",
+            (isReadyOrCompleted || ((entity.OverallTechnicalHealth is TechnicalHealth.Healthy or TechnicalHealth.Warning) && hasRequiredDrones)) ? null : "Chưa đủ UAV ở trạng thái Ready; kiểm tra kỹ thuật được thực hiện tại Chi tiết Drone.",
             entity.UpdatedAt ?? entity.CreatedAt
         );
 
@@ -126,7 +128,8 @@ public static class AssessmentMappingExtensions
             entity.Manager?.FullName ?? entity.Manager?.Email,
             reqInsp,
             reqAna,
-            reqTech
+            reqTech,
+            requiredDrones
         );
     }
 

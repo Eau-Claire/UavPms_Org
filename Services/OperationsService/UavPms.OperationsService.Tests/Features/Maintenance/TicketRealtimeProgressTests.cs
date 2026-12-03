@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using UavPms.OperationsService.Domain.Entities;
+using UavPms.OperationsService.Application.Features.Maintenance.DTOs;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
 using UavPms.OperationsService.Infrastructure.Persistence;
@@ -26,6 +27,31 @@ namespace UavPms.OperationsService.Tests.Features.Maintenance;
 /// </summary>
 public class TicketRealtimeProgressTests
 {
+    [Theory]
+    [InlineData(TicketStatus.Open)]
+    [InlineData(TicketStatus.Assigned)]
+    [InlineData(TicketStatus.InProgress)]
+    public async Task ManagerExtendsDueDate_EmitsRealtimeEvent(TicketStatus status)
+    {
+        var s = await SeedAsync(status);
+        var dueDate = DateTime.UtcNow.AddDays(3);
+        var result = await s.As(s.ManagerId, UserRoles.Manager).ExtendDueDateAsync(s.TicketId, dueDate);
+
+        result.DueDate.Should().Be(dueDate);
+        var evt = (await TicketEventsAsync(s)).Should().ContainSingle().Subject;
+        evt.Type.Should().Be(MaintenanceTicketRealtimeEvent.DueDateChanged);
+        evt.MissionId.Should().Be(s.MissionId);
+    }
+
+    [Fact]
+    public async Task TechnicianLogsMaterial_EmitsRealtimeEvent()
+    {
+        var s = await SeedAsync(TicketStatus.InProgress);
+        await s.As(s.TechnicianId, UserRoles.Technician).LogMaterialAsync(s.TicketId,
+            new LogMaterialRequest { ComponentName = "Dây", Unit = "m", QuantityUsed = 1 });
+        (await TicketEventsAsync(s)).Should().ContainSingle().Which.Type.Should().Be(MaintenanceTicketRealtimeEvent.MaterialLogged);
+    }
+
     [Fact]
     public async Task TechnicianProgress_PushesBellToManager_AndTicketEventToBothParties()
     {

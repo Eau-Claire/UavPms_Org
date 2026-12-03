@@ -69,7 +69,7 @@ flowchart LR
    - Mọi thành viên trong Mission đều **xem** được defect của Mission; chỉ `Analyst` được giao trong Mission và có vùng của nhiệm vụ (và `SystemAdmin`) được **duyệt (`Approve`/`Reject`)**.
    - **Sau khi duyệt**: **bỏ toàn bộ chữ `"AI Review"` / `"Chờ AI"`**, hiển thị kết quả chính thức; **xóa sạch các chỗ hiện `N/A`**; đồng nhất UI giữa tất cả các role.
 5. **Auto Maintenance Tickets, Notification Matrix, Hangfire Cron, Reports & List Ordering**:
-   - `Approve` defect thuộc Mission → tự tạo `MaintenanceTicket` (`Emergency` | `Normal`) và **tự động gán thẳng cho `Technician` của Mission** (`Assigned`).
+   - `Approve` defect thuộc Mission → tự tạo `MaintenanceTicket` (`Emergency` | `Normal`) ở trạng thái **`Open`, chưa giao Technician**; Manager/SystemAdmin giao phiếu sau.
    - Notification chia đúng role theo từng hành động; **khử trùng lặp Popup/Toast** ở cả BE & FE; toàn bộ danh sách mặc định luôn xếp **mới nhất, gần nhất lên đầu**.
 
 ### ❌ Các phân hệ LOẠI BỎ / Tạm hoãn (Dọn sạch khỏi DB, BE và FE)
@@ -106,9 +106,9 @@ flowchart LR
 ## 4. Ma trận Phân quyền (5 Roles + Multi-Role + Geographic Scope)
 
 - **5 Role chuẩn**: `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician` (từ `UserRoles` — cấm tự tạo role mới).
-- **`SystemAdmin` toàn quyền tuyệt đối (Superuser 100%)**:
+- **`SystemAdmin` quản trị toàn hệ thống, trừ thao tác sửa chữa chỉ dành cho Technician được giao phiếu**:
   - **Không** bị giới hạn bởi `UserGeographicScopes` (xem và thao tác trên toàn bộ các vùng địa lý).
-  - Có quyền thực hiện **TẤT CẢ thao tác của mọi role** trong toàn hệ thống (bao gồm cả BIST/FC Drone, Pre-Mission, Mission Accept/Check-in/Bay, Upload/Duyệt AI `Approve`/`Reject`, Giao & Xử lý Bảo trì, `SystemSettings`, User/Multi-Role/Scope, Audit Logs).
+  - Có quyền quản trị toàn hệ thống (BIST/FC Drone, Pre-Mission, Mission Accept/Check-in/Bay, Upload/Duyệt AI `Approve`/`Reject`, **Giao/gia hạn/đóng Bảo trì**, `SystemSettings`, User/Multi-Role/Scope, Audit Logs); **không Start, upload Proof/Materials hoặc gửi nghiệm thu thay Technician được giao**.
 - **Multi-Role & Geographic Scope cho 4 role còn lại**:
   - Quyền hiệu lực = hợp (union) của các role user đang giữ.
   - Mọi truy vấn dữ liệu (`Towers`, `UAVs`, `PreMissionAssessments`, `Missions`, `DetectedAnomalies`, `MaintenanceTickets`, `Reports`, Dashboard `monitor/*`, cảnh báo khẩn, telemetry) phải lọc theo `UserGeographicScopes` của user (ngoại trừ `SystemAdmin`). **Chỉ tính vùng được gán trực tiếp**: gán vùng cha không kéo theo vùng con (BE-REQ-005 BD-02).
@@ -135,7 +135,7 @@ flowchart LR
 | Xem Dashboard (`monitor/*`) | ✅ | ✅ *(nhiệm vụ được xem)* | ✅ *(nhiệm vụ được xem)* | ✅ *(nhiệm vụ được xem)* | ✅ *(nhiệm vụ được xem)* |
 | Xem Báo cáo (`Reports` PDF/Excel) | ✅ | ✅ *(trong vùng)* | ❌ | ✅ *(trong vùng)* | Xem danh sách |
 | Giao / Đóng Phiếu bảo trì (`MaintenanceTickets`) | ✅ | ✅ *(trong vùng)* | ❌ | ❌ | ❌ |
-| Xử lý Phiếu bảo trì, cập nhật vật tư & ảnh minh chứng trước/sau | ✅ | Xem / Duyệt đóng | ❌ | ❌ | ✅ *(phiếu được giao)* |
+| Xử lý Phiếu bảo trì, cập nhật vật tư & ảnh minh chứng trước/sau | **❌ *(chỉ quản lý/gia hạn/đóng)*** | Xem / Duyệt đóng | ❌ | ❌ | ✅ *(chỉ Technician được giao phiếu)* |
 
 ---
 
@@ -179,7 +179,7 @@ flowchart LR
    - **Loại bỏ hoàn toàn màn hình & bước kiểm tra kỹ thuật Drone khỏi Pre-Mission** (không bắt `Manager` kiểm tra BIST/FC trong MF01).
    - **Các bước của `Manager` (hoặc `SystemAdmin`) trong MF01**:
      1. Chọn Khu vực (`Region`) và Danh sách Cột điện cần bay (`PreMissionAssessmentTowers`).
-     2. Chọn các **Drone đang ở trạng thái `Đạt chuẩn / Sẵn sàng`** (kế thừa kết quả kiểm tra từ màn Chi tiết Drone). **`[BRL-01 — Ràng buộc vùng tài sản]`**: *Drone thuộc vùng nào chỉ được sử dụng cho hồ sơ Pre-Mission / Mission của đúng vùng đó (`Uav.AssignedRegionId == RegionId`) — áp dụng bắt buộc cho TẤT CẢ các role kể cả `SystemAdmin` (vi phạm trả `409 DRONE_REGION_MISMATCH`).* **`[BRL-03 — Tự động lọc Drone khi Re-evaluate]`**: *Khi gọi `/re-evaluate` không truyền `droneIds[]` mới, tự động loại bỏ các Drone đã chuyển vùng hoặc không còn `Ready` ra khỏi hồ sơ rồi tính lại kết quả sẵn sàng (còn khi truyền `droneIds[]` mới vẫn chặn `409` nếu lệch vùng/chưa Ready).*
+     2. **Nhập `maxDronesLimit >= 1` là số UAV yêu cầu.** MF01 đánh giá toàn bộ UAV thuộc `RegionId`, đạt khi **số UAV đủ điều kiện ≥ `maxDronesLimit`**; không chọn `droneIds[]` đích danh ở MF01 (gửi trường cũ trả `400 MF01_DRONE_IDS_NOT_ALLOWED`). **MF02 chọn đúng số UAV đã yêu cầu**, thiếu/thừa trả `DRONE_COUNT_MISMATCH`. UAV khác vùng không vào danh sách ứng viên; số đo pin chưa có được lưu `null`.
      3. Kiểm tra điều kiện Thời tiết / Không vực an toàn.
      4. **Chỉ chọn SỐ LƯỢNG nhân sự cần thiết theo từng role** (`inspectorCount`, `analystCount`, `technicianCount` lưu tại `PreMissionAssessments.Findings` `jsonb` — không tạo migration thừa) — **chưa chọn đích danh tên người** ở MF01.
    - **Ràng buộc cứng**: Phải có bản `PreMissionAssessment` đạt chuẩn và còn hiệu lực (tối đa **≤ 7 ngày**) thì mới được tạo và bắt đầu Mission.
@@ -238,14 +238,13 @@ flowchart LR
 
 ---
 
-### Luồng 5 — Tự động gán Phiếu Bảo trì, Notification Matrix, SignalR, Hangfire & List Ordering
-1. **Tự động tạo & Tự động gán Phiếu Bảo trì (`MaintenanceTickets`)**:
+### Luồng 5 — Tự động tạo Phiếu Bảo trì, Notification Matrix, SignalR, Hangfire & List Ordering
+1. **Tự động tạo Phiếu Bảo trì (`MaintenanceTickets`)**:
    - Ngay khi `Analyst` (hoặc `SystemAdmin`) bấm **`Approve`** một khuyết tật thuộc Mission:
      - BE tự tạo 1 `MaintenanceTicket` riêng (quan hệ 1–1 với khuyết tật, kế thừa mức **`Emergency` | `Normal`**).
-     - Nếu Mission đó **đã có `Technician` được phân công** (`MissionAssignments`): BE **tự động gán luôn phiếu đó cho `Technician` của Mission** và đặt trạng thái ban đầu là **`Assigned` ngay lập tức** (bắn Notification cho `Technician` đó và `Manager`).
-     - Nếu là lỗi chưa có `Technician` trong Mission: tạo phiếu trạng thái **`Open`** và bắn Notification cho `Manager` vào gán thủ công từ `/api/v1/maintenance/tickets/technicians`.
+     - **Phiếu tự sinh luôn `Open`, `TechnicianId = null`**; Technician Active của nhiệm vụ được xem phiếu chưa giao. Manager/SystemAdmin giao thủ công qua `PUT /maintenance/tickets/{id}/assign`.
 2. **Xử lý Bảo trì hai chiều (`Technician` ↔ `Manager`)**:
-   - `Technician` (hoặc `SystemAdmin`) bấm bắt đầu (`InProgress`), ghi vật tư (`MaterialLogs`), tải ảnh minh chứng trước/sau lên S3 (`MaintenanceProofs`), gửi nghiệm thu (`PendingVerification`).
+   - **Chỉ Technician được giao phiếu** bấm bắt đầu (`InProgress`), ghi vật tư (`MaterialLogs`), tải ảnh minh chứng trước/sau lên S3 (`MaintenanceProofs`), gửi nghiệm thu (`PendingVerification`).
    - `Manager` (hoặc `SystemAdmin`) kiểm tra minh chứng → bấm Đóng phiếu (`Closed`) hoặc Yêu cầu làm lại (`InProgress`). Mọi bước chuyển trạng thái đều bắn Notification hai chiều đúng người phụ trách.
 3. **Ma trận Notification chia đúng Role (SignalR + DB + Email)**:
 
@@ -314,8 +313,7 @@ stateDiagram-v2
 2. **`MaintenanceTicket` State Machine** *(6 trạng thái: `Open`, `Assigned`, `InProgress`, `PendingVerification`, `Closed`, `Cancelled`)*:
 ```mermaid
 stateDiagram-v2
-    [*] --> Open: "Approve (không có sẵn Technician)"
-    [*] --> Assigned: "Approve Mission (tự gán Technician của Mission)"
+    [*] --> Open: "Approve Mission (chưa giao Technician)"
     Open --> Assigned: "assignTechnician (Manager gán)"
     Open --> Cancelled: "cancelTicket"
     Assigned --> InProgress: "startMaintenance"
@@ -368,7 +366,7 @@ stateDiagram-v2
 | **Đợt 0** *(Đang chốt)* | **Nền tảng, Bảo mật P0 & Chạy thông Luồng chính** | Đã xong `H`, `C1`, `C2a`, `C2b`, `C3a`, `G1` (P0-5), `N1` (P0-3). Làm nốt: **`P0-4` (`N2+N3`)** + **`P0-1`** + **`P0-2`** (MailKit SMTP) + **`CU`** (`CreateUser`). | Đã xong `FE-REQ-002` (Lint/Utils), `FE-REQ-003` (gỡ phân hệ thừa), `FE-REQ-004` 4/6 màn GIS. Chốt **`FE-REQ-005`** (Check-in realtime + Kết quả giám định đồng nhất) + sửa 2 lỗi CI PR + sort `/ai-review` mới nhất lên đầu. |
 | **Đợt 1** | **Dọn DB, Silent Refresh, List Ordering & OpenAPI v1.0** | Migration **DROP 4 bảng** (+ xử lý `DroneTelemetry`), `InspectionMedia.MissionId` & `TowerId` nullable. Chuẩn hóa 1 `ApiResponse` + `camelCase` + mặc định **OrderByDescending mới nhất** toàn bộ API. **Xuất `openapi.json` v1.0**. | **Silent Refresh Token** (không bị văng khi đang dùng). Sync `docs/contracts/openapi.json` v1.0. Chuyển nốt 2 màn Pre-Mission sang **Local-only GIS** (`FE-REQ-004` PR-1b2). |
 | **Đợt 2** | **Drone BIST/FC, Pre-Mission 3 Role, Check-in GPS 50m & Telemetry MF03** | Chuyển BIST/FC sang Drone Detail (`Technician`/`Admin`), bỏ BIST khỏi Pre-Mission, MF01 chọn số lượng → MF02 chọn đích danh 3 role → cả 3 `Accept` → `Inspector` Check-in GPS `≤ 50m` tại Cột 1 + bắn SignalR. `/hubs/telemetry` RAM-only (delay `≤ 10s`, không lưu DB). `SystemAdmin` full quyền + `SystemSettings`. | Nối UI Chi tiết Drone (BIST/FC/nhập tay cho `Technician`/`Admin`), bỏ kiểm tra Drone ở Pre-Mission, MF02 chọn 3 role + 3 nút `Accept`, Check-in GPS `50m` tại Cột 1, nối `/hubs/telemetry` trên Local GIS, UI `SystemSettings` cho `SystemAdmin`. |
-| **Đợt 3** | **EXIF GPS/Video Frame, Xóa "AI Review" & `N/A`, Auto Maintenance, Notification Matrix** | Trích EXIF GPS ảnh & frame lỗi video gắn cột gần nhất (`TowerId` nullable), cho phép đổi cột. Mở quyền **Xem** defect cho mọi thành viên Mission (chỉ `Analyst` Mission / `SystemAdmin` **Duyệt**). Tự gán `MaintenanceTicket` cho `Technician` của Mission. Chia đúng Notification Matrix + Hangfire cron + chống duplicate SignalR. | Upload ảnh không cần chọn cột + đổi cột thủ công, **bỏ chữ `"AI Review"` sau duyệt**, **xóa sạch `N/A`**, đồng nhất UI các role, bỏ `preferredModel` & khóa `20MB`/`200MB`, khử duplicate popup Notification, mặc định mọi list mới nhất lên đầu. |
+| **Đợt 3** | **EXIF GPS/Video Frame, Xóa "AI Review" & `N/A`, Auto Maintenance, Notification Matrix** | Trích EXIF GPS ảnh & frame lỗi video gắn cột gần nhất (`TowerId` nullable), cho phép đổi cột. Mở quyền **Xem** defect cho mọi thành viên Mission (chỉ `Analyst` Mission / `SystemAdmin` **Duyệt**). **Tạo `MaintenanceTicket` Open, Manager/SystemAdmin giao Technician sau.** Chia đúng Notification Matrix + Hangfire cron + chống duplicate SignalR. | Upload ảnh không cần chọn cột + đổi cột thủ công, **bỏ chữ `"AI Review"` sau duyệt**, **xóa sạch `N/A`**, đồng nhất UI các role, bỏ `preferredModel` & khóa `20MB`/`200MB`, khử duplicate popup Notification, mặc định mọi list mới nhất lên đầu. |
 | **Đợt 4** | **Kiểm thử tích hợp thật Zero Mock & Bảo vệ đồ án** | Test tích hợp thật (SMTP OTP, RabbitMQ AI + EXIF/Video, GPS 50m Check-in, Telemetry ≤ 10s RAM-only, Hangfire cron, Notification Matrix). | Playwright E2E đủ 5 luồng + Multi-role + Silent Refresh + Test rút mạng bản đồ PMTiles + dọn code theo `readable-code-defense`. |
 
 ---

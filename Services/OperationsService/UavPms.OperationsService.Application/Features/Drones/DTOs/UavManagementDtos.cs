@@ -20,7 +20,7 @@ public class UavDetailsDto
     public double FlightEnduranceMinutes { get; set; }
     public double OperationalRangeKm { get; set; }
     public string? CameraPayloadInfo { get; set; }
-    public double BatteryLevel { get; set; }
+    public double? BatteryLevel { get; set; }
     public DateTime? LastMaintenanceAt { get; set; }
     public DateTime? TechnicalHealthUpdatedAt { get; set; }
     public FlightControllerBindingDto? ActiveFlightController { get; set; }
@@ -58,7 +58,7 @@ public class CreateUavRequest
     public double? FlightEnduranceMinutes { get; set; } = 30.0;
     public double? OperationalRangeKm { get; set; } = 10.0;
     public string? CameraPayloadInfo { get; set; }
-    public double? BatteryLevel { get; set; } = 100.0;
+    public double? BatteryLevel { get; set; } = null;
 }
 
 public class UpdateUavRequest

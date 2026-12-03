@@ -126,6 +126,11 @@ public sealed class DroneTechnicalInspectionService : IDroneTechnicalInspectionS
         _db.DroneTechnicalInspections.Add(inspection);
 
         // Update drone's technical health state
+        var batteryPercent = request.Metrics?.FirstOrDefault(m =>
+            string.Equals(m.MetricCode, "BATTERY_PERCENT", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(m.MetricCode, "BATTERY_HEALTH", StringComparison.OrdinalIgnoreCase))?.NumericValue;
+        if (batteryPercent is >= 0 and <= 100)
+            drone.BatteryLevel = (double)batteryPercent.Value;
         drone.TechnicalHealth = inspection.Health;
         drone.LastTechnicalInspectionId = inspection.Id;
         drone.Version++;

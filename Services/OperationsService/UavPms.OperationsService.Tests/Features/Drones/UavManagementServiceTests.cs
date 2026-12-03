@@ -85,6 +85,27 @@ public class UavManagementServiceTests
         var dbDrone = await db.Uavs.SingleOrDefaultAsync(x => x.UavCode == "UAV-101");
         dbDrone.Should().NotBeNull();
         dbDrone!.Name.Should().Be("Survey Hexacopter 01");
+        dbDrone.BatteryLevel.Should().Be(98);
+    }
+
+    [Fact]
+    public async Task CreateDrone_UnknownBatteryStaysNull_RealZeroStaysZero()
+    {
+        var managerId = Guid.NewGuid();
+        var userMock = CreateUserMock(managerId, UserRoles.Manager);
+        await using var db = CreateContext(userMock.Object);
+        var service = new UavManagementService(db, userMock.Object, Mock.Of<IDroneTechnicalInspectionService>());
+        var regionId = await GrantRegionAsync(db, managerId);
+
+        var unknown = await service.CreateDroneAsync(new CreateUavRequest
+            { Code = "UAV-NO-BATTERY", Name = "No battery", Model = "M300", AssignedRegionId = regionId });
+        var empty = await service.CreateDroneAsync(new CreateUavRequest
+            { Code = "UAV-EMPTY-BATTERY", Name = "Empty battery", Model = "M300", AssignedRegionId = regionId, BatteryLevel = 0 });
+
+        unknown.BatteryLevel.Should().BeNull();
+        empty.BatteryLevel.Should().Be(0);
+        (await db.Uavs.SingleAsync(d => d.Id == unknown.Id)).BatteryLevel.Should().BeNull();
+        (await db.Uavs.SingleAsync(d => d.Id == empty.Id)).BatteryLevel.Should().Be(0);
     }
 
     [Fact]

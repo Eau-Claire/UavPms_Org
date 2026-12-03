@@ -20,9 +20,9 @@ public sealed class Be101AuditFixR2Tests : IDisposable
 
     public void Dispose() => _world.Dispose();
 
-    private async Task<Guid> CreateMf01Async(HttpClient client, Be101World.RegionSeed region, params Guid[] droneIds)
+    private async Task<Guid> CreateMf01Async(HttpClient client, Be101World.RegionSeed region, int requiredDrones = 1)
     {
-        var response = await Be101World.PostJsonAsync(client, Mf01Url, Be101World.Mf01Payload(region, droneIds: droneIds));
+        var response = await Be101World.PostJsonAsync(client, Mf01Url, Be101World.Mf01Payload(region, maxDronesLimit: requiredDrones));
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return (await Be101World.ReadJsonAsync(response)).GetProperty("id").GetGuid();
     }
@@ -32,15 +32,6 @@ public sealed class Be101AuditFixR2Tests : IDisposable
             .Select(c => c.GetProperty("droneId").GetGuid())
             .ToList();
 
-    private async Task<List<Guid>> StoredDroneIdsAsync(Guid assessmentId)
-    {
-        var findings = await _world.WithDbAsync(async db =>
-            (await db.PreMissionAssessments.SingleAsync(a => a.Id == assessmentId)).Findings);
-        using var doc = JsonDocument.Parse(findings);
-        return doc.RootElement.TryGetProperty("droneIds", out var ids)
-            ? ids.EnumerateArray().Select(i => i.GetGuid()).ToList()
-            : new List<Guid>();
-    }
     // ------------------------------------------------ 1. GET /drones/eligible lọc theo quyền và scope
 
     [Fact]
@@ -107,7 +98,7 @@ public sealed class Be101AuditFixR2Tests : IDisposable
         var movedDrone = await _world.SeedDroneAsync(regionA.RegionId, TechnicalHealth.Healthy);
         var managerId = await _world.SeedUserAsync(new[] { UserRoles.Manager }, regionA.RegionId);
         var client = _world.Client(managerId, UserRoles.Manager);
-        var assessmentId = await CreateMf01Async(client, regionA, keptDrone, movedDrone);
+        var assessmentId = await CreateMf01Async(client, regionA, 2);
 
         await _world.WithDbAsync(async db =>
         {
@@ -118,7 +109,6 @@ public sealed class Be101AuditFixR2Tests : IDisposable
 
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         (await CandidateIdsAsync(response)).Should().Equal(keptDrone);
-        (await StoredDroneIdsAsync(assessmentId)).Should().Equal(keptDrone);
     }
 
     [Fact]
@@ -129,7 +119,7 @@ public sealed class Be101AuditFixR2Tests : IDisposable
         var brokenDrone = await _world.SeedDroneAsync(region.RegionId, TechnicalHealth.Healthy);
         var managerId = await _world.SeedUserAsync(new[] { UserRoles.Manager }, region.RegionId);
         var client = _world.Client(managerId, UserRoles.Manager);
-        var assessmentId = await CreateMf01Async(client, region, keptDrone, brokenDrone);
+        var assessmentId = await CreateMf01Async(client, region, 2);
 
         await _world.WithDbAsync(async db =>
         {
@@ -139,12 +129,12 @@ public sealed class Be101AuditFixR2Tests : IDisposable
         var response = await Be101World.PostJsonAsync(client, $"{Mf01Url}/{assessmentId}/re-evaluate", null);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
-        (await CandidateIdsAsync(response)).Should().Equal(keptDrone);
-        (await StoredDroneIdsAsync(assessmentId)).Should().Equal(keptDrone);
+        (await CandidateIdsAsync(response)).Should().BeEquivalentTo(new[] { keptDrone, brokenDrone });
+        (await Be101World.ReadJsonAsync(response)).GetProperty("status").GetString().Should().Be("NotReady");
     }
 
     [Fact]
-    public async Task ReEvaluate_WhenEverySelectedDroneIsPruned_DoesNotFallBackToAllRegionDrones()
+    public async Task ReEvaluate_UsesAllRemainingRegionDrones()
     {
         var regionA = await _world.SeedRegionAsync();
         var regionB = await _world.SeedRegionAsync();
@@ -152,7 +142,7 @@ public sealed class Be101AuditFixR2Tests : IDisposable
         await _world.SeedDroneAsync(regionA.RegionId, TechnicalHealth.Healthy); // Ready cùng vùng nhưng không được chọn
         var managerId = await _world.SeedUserAsync(new[] { UserRoles.Manager }, regionA.RegionId);
         var client = _world.Client(managerId, UserRoles.Manager);
-        var assessmentId = await CreateMf01Async(client, regionA, selectedDrone);
+        var assessmentId = await CreateMf01Async(client, regionA);
 
         await _world.WithDbAsync(async db =>
         {
@@ -162,31 +152,30 @@ public sealed class Be101AuditFixR2Tests : IDisposable
         var response = await Be101World.PostJsonAsync(client, $"{Mf01Url}/{assessmentId}/re-evaluate", null);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
-        (await CandidateIdsAsync(response)).Should().BeEmpty();
-        (await StoredDroneIdsAsync(assessmentId)).Should().BeEmpty();
+        (await CandidateIdsAsync(response)).Should().HaveCount(1).And.NotContain(selectedDrone);
     }
 
     [Fact]
-    public async Task ReEvaluate_WithNewDroneIdsThatAreNotReady_IsStillRejected409()
+    public async Task ReEvaluate_WithDroneIds_IsRejected400()
     {
         var region = await _world.SeedRegionAsync();
         var readyDrone = await _world.SeedDroneAsync(region.RegionId, TechnicalHealth.Healthy);
         var warningDrone = await _world.SeedDroneAsync(region.RegionId, TechnicalHealth.Warning);
         var managerId = await _world.SeedUserAsync(new[] { UserRoles.Manager }, region.RegionId);
         var client = _world.Client(managerId, UserRoles.Manager);
-        var assessmentId = await CreateMf01Async(client, region, readyDrone);
+        var assessmentId = await CreateMf01Async(client, region);
 
         var response = await Be101World.PostJsonAsync(
             client, $"{Mf01Url}/{assessmentId}/re-evaluate", new { droneIds = new[] { warningDrone } });
 
-        response.StatusCode.Should().Be(HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync());
-        (await Be101World.ReadJsonAsync(response)).GetProperty("errorCode").GetString().Should().Be("DRONE_NOT_READY");
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync());
+        (await Be101World.ReadJsonAsync(response)).GetProperty("errorCode").GetString().Should().Be("MF01_DRONE_IDS_NOT_ALLOWED");
     }
 
     // ------------------------------------------------ 3. Idempotency đối chiếu droneIds và headcount
 
     private static object IdempotentPayload(
-        Be101World.RegionSeed region, DateTime plannedStart, string key, int inspectorCount, params Guid[] droneIds) =>
+        Be101World.RegionSeed region, DateTime plannedStart, string key, int inspectorCount, int droneCount = 1) =>
         new Dictionary<string, object?>
         {
             ["regionId"] = region.RegionId,
@@ -196,7 +185,7 @@ public sealed class Be101AuditFixR2Tests : IDisposable
             ["inspectorCount"] = inspectorCount,
             ["analystCount"] = 1,
             ["technicianCount"] = 1,
-            ["droneIds"] = droneIds,
+            ["maxDronesLimit"] = droneCount,
             ["idempotencyKey"] = key
         };
 
@@ -215,8 +204,8 @@ public sealed class Be101AuditFixR2Tests : IDisposable
         var client = _world.Client(managerId, UserRoles.Manager);
         var start = FixedPlannedStart();
 
-        var first = await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-same", 1, droneId));
-        var replay = await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-same", 1, droneId));
+        var first = await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-same", 1));
+        var replay = await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-same", 1));
 
         first.StatusCode.Should().Be(HttpStatusCode.OK, await first.Content.ReadAsStringAsync());
         replay.StatusCode.Should().Be(HttpStatusCode.OK, await replay.Content.ReadAsStringAsync());
@@ -225,7 +214,7 @@ public sealed class Be101AuditFixR2Tests : IDisposable
     }
 
     [Fact]
-    public async Task Idempotency_ReplayWithDifferentDroneIds_Returns409KeyReused()
+    public async Task Idempotency_ReplayWithDifferentDroneCount_Returns409KeyReused()
     {
         var region = await _world.SeedRegionAsync();
         var firstDrone = await _world.SeedDroneAsync(region.RegionId, TechnicalHealth.Healthy);
@@ -234,9 +223,9 @@ public sealed class Be101AuditFixR2Tests : IDisposable
         var client = _world.Client(managerId, UserRoles.Manager);
         var start = FixedPlannedStart();
 
-        (await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-drone", 1, firstDrone)))
+        (await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-drone", 1, 1)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        var replay = await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-drone", 1, otherDrone));
+        var replay = await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-drone", 1, 2));
 
         replay.StatusCode.Should().Be(HttpStatusCode.Conflict, await replay.Content.ReadAsStringAsync());
         (await Be101World.ReadJsonAsync(replay)).GetProperty("errorCode").GetString().Should().Be("IDEMPOTENCY_KEY_REUSED");
@@ -251,9 +240,9 @@ public sealed class Be101AuditFixR2Tests : IDisposable
         var client = _world.Client(managerId, UserRoles.Manager);
         var start = FixedPlannedStart();
 
-        (await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-count", 1, droneId)))
+        (await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-count", 1)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        var replay = await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-count", 2, droneId));
+        var replay = await Be101World.PostJsonAsync(client, Mf01Url, IdempotentPayload(region, start, "key-r2-count", 2));
 
         replay.StatusCode.Should().Be(HttpStatusCode.Conflict, await replay.Content.ReadAsStringAsync());
         (await Be101World.ReadJsonAsync(replay)).GetProperty("errorCode").GetString().Should().Be("IDEMPOTENCY_KEY_REUSED");

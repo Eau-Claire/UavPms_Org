@@ -145,7 +145,7 @@ public sealed class UavManagementService : IUavManagementService
             FlightEnduranceMinutes = request.FlightEnduranceMinutes.GetValueOrDefault(30.0),
             OperationalRangeKm = request.OperationalRangeKm.GetValueOrDefault(10.0),
             CameraPayloadInfo = request.CameraPayloadInfo?.Trim(),
-            BatteryLevel = request.BatteryLevel.GetValueOrDefault(100.0),
+            BatteryLevel = request.BatteryLevel,
             FlightStatus = DroneStatus.Idle,
             Version = 1,
             CreatedAt = DateTime.UtcNow

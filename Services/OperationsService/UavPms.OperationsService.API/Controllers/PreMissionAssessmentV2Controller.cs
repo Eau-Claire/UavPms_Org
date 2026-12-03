@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Features.Assessments.DTOs;
+using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Infrastructure.Services;
 using UavPms.Shared.Contracts.Constants;
 
@@ -36,6 +37,8 @@ public sealed class PreMissionAssessmentV2Controller : ControllerBase
     [Authorize(Roles = UserRoles.AdminAndManager)]
     public async Task<IActionResult> Create([FromBody] CreateAssessmentRequest request, CancellationToken ct)
     {
+        if (request.HasLegacyDroneIds)
+            throw new BusinessRuleException("MF01_DRONE_IDS_NOT_ALLOWED", "MF01 nhận số lượng UAV qua maxDronesLimit; chọn UAV tại MF02.");
         var assessment = await _service.CreateAsync(
             request.RegionId,
             request.PlannedStart,
@@ -48,8 +51,7 @@ public sealed class PreMissionAssessmentV2Controller : ControllerBase
             request.InspectorCount ?? 0,
             request.AnalystCount ?? 0,
             request.TechnicianCount ?? 0,
-            request.MaxDronesLimit ?? 1,
-            request.DroneIds);
+            request.MaxDronesLimit ?? 1);
         return Ok(assessment.ToDto());
     }
 
@@ -96,6 +98,8 @@ public sealed class PreMissionAssessmentV2Controller : ControllerBase
     [Authorize(Roles = UserRoles.AdminAndManager)]
     public async Task<IActionResult> ReEvaluate(Guid id, [FromBody] ReEvaluateAssessmentRequest? request, CancellationToken ct)
     {
+        if (request?.HasLegacyDroneIds == true)
+            throw new BusinessRuleException("MF01_DRONE_IDS_NOT_ALLOWED", "MF01 nhận số lượng UAV qua maxDronesLimit; chọn UAV tại MF02.");
         var assessment = await _service.ReEvaluateAsync(id, request, ct);
         return Ok(assessment.ToDto());
     }

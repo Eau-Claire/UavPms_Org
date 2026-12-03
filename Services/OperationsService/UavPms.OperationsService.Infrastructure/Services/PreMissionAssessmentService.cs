@@ -59,13 +59,14 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         int requiredInspectors = 1,
         int requiredAnalysts = 1,
         int requiredTechnicians = 1,
-        int maxDronesLimit = 1,
-        IReadOnlyCollection<Guid>? droneIds = null)
+        int maxDronesLimit = 1)
     {
         await RequireManager(ct);
 
         // MF01 chỉ nhận số lượng theo role; thiếu hoặc < 1 là lỗi 400 trước khi chạm DB.
         EnsureValidHeadcount(requiredInspectors, requiredAnalysts, requiredTechnicians);
+        if (maxDronesLimit < 1)
+            throw new BusinessRuleException("INVALID_DRONE_COUNT", "maxDronesLimit phải >= 1.");
 
         // BR-14: a missing tower list is an empty scope (400), not a NullReferenceException (500).
         if (towerIds == null || towerIds.Count == 0 || towerIds.Any(id => id == Guid.Empty) ||
@@ -81,7 +82,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         {
             var existing = await FindByIdempotencyKeyAsync(idempotencyKey, ct);
             if (existing != null)
-                return await ReplayIdempotentCreateAsync(existing, regionId, plannedStart, plannedEnd, towerIds, boundaryWkt, new AssessmentHeadcount(requiredInspectors, requiredAnalysts, requiredTechnicians), droneIds, ct);
+                return await ReplayIdempotentCreateAsync(existing, regionId, plannedStart, plannedEnd, towerIds, boundaryWkt, new AssessmentHeadcount(requiredInspectors, requiredAnalysts, requiredTechnicians), maxDronesLimit, ct);
         }
 
         if (plannedEnd <= plannedStart || plannedEnd <= DateTime.UtcNow)
@@ -113,16 +114,11 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         if (!siteResult.IsValid)
             throw new BusinessRuleException(siteResult.ErrorMessage ?? "SITE_FEASIBILITY_FAILED");
 
-        // Drone chọn phải Ready; kiểm tra trước khi tạo hồ sơ để lỗi 409 không để lại bản ghi dở.
-        var selectedDroneIds = await EnsureSelectedDronesReadyAsync(droneIds, regionId, ct);
-
         var findingsDict = JsonSerializer.Deserialize<Dictionary<string, object>>(siteResult.FindingsJson) ?? new Dictionary<string, object>();
         findingsDict[AssessmentFindings.InspectorCount] = requiredInspectors;
         findingsDict[AssessmentFindings.AnalystCount] = requiredAnalysts;
         findingsDict[AssessmentFindings.TechnicianCount] = requiredTechnicians;
-        findingsDict["maxDronesLimit"] = Math.Max(1, maxDronesLimit);
-        if (selectedDroneIds.Count > 0)
-            findingsDict[AssessmentFindings.DroneIds] = selectedDroneIds;
+        findingsDict[AssessmentFindings.MaxDronesLimit] = maxDronesLimit;
 
         var assessment = new PreMissionAssessment
         {
@@ -162,7 +158,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             if (existing == null)
                 throw new BusinessRuleException("IDEMPOTENCY_CONFLICT", "An assessment with the same idempotency key is currently being processed.");
 
-            return await ReplayIdempotentCreateAsync(existing, regionId, plannedStart, plannedEnd, towerIds, boundaryWkt, new AssessmentHeadcount(requiredInspectors, requiredAnalysts, requiredTechnicians), droneIds, ct);
+            return await ReplayIdempotentCreateAsync(existing, regionId, plannedStart, plannedEnd, towerIds, boundaryWkt, new AssessmentHeadcount(requiredInspectors, requiredAnalysts, requiredTechnicians), maxDronesLimit, ct);
         }
 
         try
@@ -212,7 +208,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         IReadOnlyCollection<Guid> towerIds,
         string? boundaryWkt,
         AssessmentHeadcount requestedHeadcount,
-        IReadOnlyCollection<Guid>? requestedDroneIds,
+        int requestedDrones,
         CancellationToken ct)
     {
         if (existing.ManagerId != _current.UserId)
@@ -227,9 +223,9 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                           existing.Towers.Select(t => t.TowerId).ToHashSet().SetEquals(towerIds) &&
                           existing.Towers.Count == towerIds.Count &&
                           sameBoundary &&
-                          // Đổi Drone hoặc số lượng nhân sự là một yêu cầu khác, không được trả lại kết quả cũ.
+                          // Đổi số lượng UAV hoặc nhân sự là một yêu cầu khác.
                           AssessmentFindings.ReadHeadcount(existing.Findings) == requestedHeadcount &&
-                          (ReadSelectedDroneIds(existing.Findings) ?? new HashSet<Guid>()).SetEquals(requestedDroneIds ?? Array.Empty<Guid>());
+                          AssessmentFindings.ReadDroneCount(existing.Findings) == requestedDrones;
         if (!samePayload)
             throw new BusinessRuleException("IDEMPOTENCY_KEY_REUSED", "Khóa idempotency đã được dùng với vùng, khung giờ, danh sách cột, Drone hoặc số lượng nhân sự khác.");
 
@@ -264,7 +260,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
          (pg.ConstraintName.StartsWith("IX_PreMissionAssessmentPersonnel_", StringComparison.Ordinal) ||
           pg.ConstraintName.StartsWith("IX_PreMissionAssessmentDrones_", StringComparison.Ordinal)));
 
-    /// <summary>Số lượng nhân sự và Drone đã chọn nằm trong PreMissionAssessments.Findings (jsonb), không thêm cột DB.</summary>
+    /// <summary>Số lượng nhân sự và UAV nằm trong PreMissionAssessments.Findings (jsonb), không thêm cột DB.</summary>
     /// <summary>Giá trị không truyền (null) được bỏ qua; giá trị có truyền phải >= 1 (FR-005/FR-007).</summary>
     private static void EnsureValidHeadcount(int? inspectors, int? analysts, int? technicians)
     {
@@ -272,86 +268,14 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             throw new BusinessRuleException("INVALID_ROLE_HEADCOUNT", "inspectorCount, analystCount và technicianCount phải >= 1.");
     }
 
-    /// <summary>
-    /// Drone chọn vào MF01 phải cùng vùng với hồ sơ (mọi role, kể cả SystemAdmin) và đang Ready (TechnicalHealth = Healthy).
-    /// Trả tập Id đã kiểm tra; rỗng nghĩa là chưa chọn (tự nạp Drone cùng vùng). Drone không tồn tại là 404,
-    /// khác vùng hoặc chưa gắn vùng là 409 DRONE_REGION_MISMATCH, không Ready là 409 DRONE_NOT_READY.
-    /// </summary>
-    private async Task<HashSet<Guid>> EnsureSelectedDronesReadyAsync(IReadOnlyCollection<Guid>? droneIds, Guid assessmentRegionId, CancellationToken ct)
-    {
-        if (droneIds == null || droneIds.Count == 0)
-            return new HashSet<Guid>();
-
-        var requestedIds = droneIds.Distinct().ToList();
-        var drones = await _db.Uavs
-            .Where(x => requestedIds.Contains(x.Id) && !x.IsDeleted)
-            .Select(x => new { x.Id, x.TechnicalHealth, x.AssignedRegionId })
-            .ToListAsync(ct);
-
-        var unknownIds = requestedIds.Where(id => drones.All(d => d.Id != id)).ToList();
-        if (unknownIds.Count > 0)
-            throw new NotFoundException("Drone", unknownIds[0]);
-
-        if (drones.Any(d => d.AssignedRegionId != assessmentRegionId))
-            throw new BusinessRuleException("DRONE_REGION_MISMATCH", "Drone chỉ được dùng cho hồ sơ MF01 của đúng vùng được gán cho Drone.");
-
-        if (drones.Any(d => DroneReadiness.FromHealth(d.TechnicalHealth) != DroneReadiness.Ready))
-            throw new BusinessRuleException("DRONE_NOT_READY", "Chỉ được chọn Drone ở trạng thái Ready (đã đạt kiểm tra kỹ thuật tại Chi tiết Drone).");
-
-        return requestedIds.ToHashSet();
-    }
-
-    /// <summary>null = hồ sơ chưa chọn Drone (tự nạp theo vùng); tập rỗng = đã chọn nhưng đều bị loại.</summary>
-    private static HashSet<Guid>? ReadSelectedDroneIds(string? findings)
-    {
-        if (string.IsNullOrWhiteSpace(findings))
-            return null;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(findings);
-            if (!doc.RootElement.TryGetProperty(AssessmentFindings.DroneIds, out var array) || array.ValueKind != JsonValueKind.Array)
-                return null;
-
-            var ids = new HashSet<Guid>();
-            foreach (var item in array.EnumerateArray())
-            {
-                if (item.TryGetGuid(out var id))
-                    ids.Add(id);
-            }
-
-            return ids;
-        }
-        catch (JsonException)
-        {
-            // Findings hỏng thì coi như chưa chọn Drone; các phần khác của đánh giá vẫn chạy.
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// BRL-03: mỗi lần đánh giá lại chỉ giữ Drone đã chọn mà vẫn cùng vùng hồ sơ và còn Ready (Healthy);
-    /// Drone đã chuyển vùng, bị xóa hoặc hỏng bị loại khỏi danh sách đã lưu.
-    /// </summary>
-    private async Task<HashSet<Guid>> KeepUsableDronesAsync(HashSet<Guid> selectedDroneIds, Guid assessmentRegionId, CancellationToken ct)
-    {
-        if (selectedDroneIds.Count == 0)
-            return selectedDroneIds;
-
-        var usableIds = await _db.Uavs
-            .Where(x => selectedDroneIds.Contains(x.Id) && !x.IsDeleted &&
-                        x.AssignedRegionId == assessmentRegionId &&
-                        x.TechnicalHealth == TechnicalHealth.Healthy)
-            .Select(x => x.Id)
-            .ToListAsync(ct);
-
-        return usableIds.ToHashSet();
-    }
-    /// <summary>Áp số lượng/Drone mới vào Findings của hồ sơ (lưu cùng lượt đánh giá lại), sau khi kiểm tra như lúc tạo.</summary>
-    private async Task ApplyRequirementChangesAsync(PreMissionAssessment assessment, ReEvaluateAssessmentRequest changes, CancellationToken ct)
+    /// <summary>Áp số lượng nhân sự và UAV mới vào Findings trước khi đánh giá lại.</summary>
+    private void ApplyRequirementChanges(PreMissionAssessment assessment, ReEvaluateAssessmentRequest changes)
     {
         EnsureValidHeadcount(changes.InspectorCount, changes.AnalystCount, changes.TechnicianCount);
-        var newDroneIds = await EnsureSelectedDronesReadyAsync(changes.DroneIds, assessment.RegionId, ct);
+        if (changes.HasLegacyDroneIds)
+            throw new BusinessRuleException("MF01_DRONE_IDS_NOT_ALLOWED", "MF01 nhận số lượng UAV qua maxDronesLimit; chọn UAV tại MF02.");
+        if (changes.MaxDronesLimit is < 1)
+            throw new BusinessRuleException("INVALID_DRONE_COUNT", "maxDronesLimit phải >= 1.");
 
         var findings = JsonNode.Parse(string.IsNullOrWhiteSpace(assessment.Findings) ? "{}" : assessment.Findings) as JsonObject
             ?? new JsonObject();
@@ -361,11 +285,11 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         findings[AssessmentFindings.InspectorCount] = changes.InspectorCount ?? current.Inspectors;
         findings[AssessmentFindings.AnalystCount] = changes.AnalystCount ?? current.Analysts;
         findings[AssessmentFindings.TechnicianCount] = changes.TechnicianCount ?? current.Technicians;
+        findings[AssessmentFindings.MaxDronesLimit] = changes.MaxDronesLimit ?? AssessmentFindings.ReadDroneCount(assessment.Findings);
         foreach (var legacyKey in AssessmentFindings.LegacyHeadcountKeys)
             findings.Remove(legacyKey);
 
-        if (newDroneIds.Count > 0)
-            findings[AssessmentFindings.DroneIds] = new JsonArray(newDroneIds.Select(id => (JsonNode?)JsonValue.Create(id.ToString())).ToArray());
+        findings.Remove(AssessmentFindings.DroneIds);
 
         assessment.Findings = findings.ToJsonString();
     }
@@ -558,7 +482,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
         // Thay đổi nhân sự/Drone chỉ áp khi hồ sơ còn mở (đã qua các guard Completed/Cancelled/Expired ở trên).
         if (changes != null)
-            await ApplyRequirementChangesAsync(assessment, changes, ct);
+            ApplyRequirementChanges(assessment, changes);
 
         // Step 1: Site Feasibility
         var towerIds = assessment.Towers.OrderBy(x => x.Sequence).Select(x => x.TowerId).ToList();
@@ -578,18 +502,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         var reqInspectors = headcount.Inspectors;
         var reqAnalysts = headcount.Analysts;
         var reqTechnicians = headcount.Technicians;
-        var maxDrones = 1;
-        if (!string.IsNullOrEmpty(assessment.Findings))
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(assessment.Findings);
-                if (doc.RootElement.TryGetProperty("maxDronesLimit", out var pMaxDrones) && pMaxDrones.TryGetInt32(out var vMax)) maxDrones = Math.Max(1, vMax);
-            }
-            catch { }
-        }
-        var storedDroneIds = ReadSelectedDroneIds(assessment.Findings);
-        var selectedDroneIds = storedDroneIds == null ? null : await KeepUsableDronesAsync(storedDroneIds, assessment.RegionId, ct);
+        var maxDrones = AssessmentFindings.ReadDroneCount(assessment.Findings);
         var mergedFindings = JsonSerializer.Deserialize<Dictionary<string, object>>(siteResult.FindingsJson) ?? new Dictionary<string, object>();
         AssessmentWeatherForecast.Snapshot? weather = null;
         if (siteResult.IsValid && _weather != null)
@@ -618,10 +531,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         mergedFindings[AssessmentFindings.InspectorCount] = reqInspectors;
         mergedFindings[AssessmentFindings.AnalystCount] = reqAnalysts;
         mergedFindings[AssessmentFindings.TechnicianCount] = reqTechnicians;
-        mergedFindings["maxDronesLimit"] = maxDrones;
-        // Giữ danh sách Drone đã chọn qua mỗi lần đánh giá lại, nếu không re-evaluate sẽ quay về quét toàn bộ Drone.
-        if (selectedDroneIds != null)
-            mergedFindings[AssessmentFindings.DroneIds] = selectedDroneIds;
+        mergedFindings[AssessmentFindings.MaxDronesLimit] = maxDrones;
         assessment.Findings = JsonSerializer.Serialize(mergedFindings);
 
         // Step 2: Clear old candidates (Gap #4)
@@ -651,7 +561,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
             .Where(x => !x.UserRoles.Any(r => r.Role != null && nonOperationalRoles.Contains(r.Role.RoleName)))
             .Where(x => x.UserRoles.Any(r => r.Role != null && operationalRoles.Contains(r.Role.RoleName)))
-            .Where(x => (x.IsEmailVerified && (x.Status == "Active" || x.Status == "Enabled")) ||
+            .Where(x => (x.IsEmailVerified && (x.Status == "Active" || x.Status == "Enabled")) &&
                         regionStaffIds.Contains(x.Id))
             .ToListAsync(ct);
 
@@ -695,10 +605,6 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
         foreach (var (drone, result) in droneResults)
         {
-            // Đã chọn Drone cụ thể thì chỉ đánh giá các Drone đó (kể cả khi bị loại hết); chưa chọn thì nạp Drone cùng vùng.
-            if (selectedDroneIds != null && !selectedDroneIds.Contains(drone.Id))
-                continue;
-
             var droneCandidate = new PreMissionAssessmentDrone
             {
                 Assessment = assessment,
@@ -728,7 +634,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         var hasEligibleAnalyst = assessment.PersonnelCandidates.Count(x => x.IsEligible && string.Equals(x.Role, "Analyst", StringComparison.OrdinalIgnoreCase)) >= reqAnalysts;
         var hasEligibleTechnician = assessment.PersonnelCandidates.Count(x => x.IsEligible && string.Equals(x.Role, "Technician", StringComparison.OrdinalIgnoreCase)) >= reqTechnicians;
         var hasEligiblePersonnel = hasEligibleInspector && hasEligibleAnalyst && hasEligibleTechnician;
-        var hasEligibleDrone = assessment.DroneCandidates.Any(x => x.IsEligible);
+        var hasEligibleDrone = assessment.DroneCandidates.Count(x => x.IsEligible) >= maxDrones;
 
         var isReady = isSiteFeasible && hasEligiblePersonnel && hasEligibleDrone;
         assessment.Status = isReady ? PreMissionAssessmentStatus.Ready : PreMissionAssessmentStatus.NotReady;
@@ -858,21 +764,11 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                 throw new BusinessRuleException("PERSONNEL_ASSIGNMENT_REQUIRED", "Every person needs a UserId.");
             if (request.Personnel.Select(p => p.UserId).Distinct().Count() != request.Personnel.Count)
                 throw new BusinessRuleException("DUPLICATE_PERSONNEL", "A person is listed more than once.");
-            int maxDronesLimit = 1;
-            if (!string.IsNullOrEmpty(assessment.Findings))
-            {
-                try
-                {
-                    using var doc = JsonDocument.Parse(assessment.Findings);
-                    if (doc.RootElement.TryGetProperty("maxDronesLimit", out var pMax) && pMax.TryGetInt32(out var vMax))
-                        maxDronesLimit = Math.Max(1, vMax);
-                }
-                catch { }
-            }
+            var requiredDrones = AssessmentFindings.ReadDroneCount(assessment.Findings);
             if (request.DroneIds.Distinct().Count() != request.DroneIds.Count)
                 throw new BusinessRuleException("DUPLICATE_DRONE", "A UAV is listed more than once.");
-            if (request.DroneIds.Count > maxDronesLimit)
-                throw new BusinessRuleException("MULTIPLE_DRONES_NOT_SUPPORTED", $"Hồ sơ đánh giá chỉ cho phép tối đa {maxDronesLimit} UAV cho mỗi chuyến bay; đã chọn {request.DroneIds.Count} UAV.");
+            if (request.DroneIds.Count != requiredDrones)
+                throw new BusinessRuleException("DRONE_COUNT_MISMATCH", $"Nhiệm vụ cần đúng {requiredDrones} UAV theo hồ sơ đánh giá; đã chọn {request.DroneIds.Count} UAV.");
             if (!request.Personnel.Any(p => p.IsRequired))
                 throw new BusinessRuleException("REQUIRED_MEMBER_REQUIRED", "At least one person must be required.");
 

@@ -127,7 +127,7 @@ public class MissionResourceConflictTests
         await Expect("DUPLICATE_PERSONNEL", () => w.CreateMissionAsync(MissionWorld.Request(assessment,
             new[] { new MissionPersonnelAssignmentRequest(inspector, "INSPECTOR", true), new MissionPersonnelAssignmentRequest(inspector, "ANALYST", false) }, new[] { drone })));
         await Expect("DUPLICATE_DRONE", () => w.CreateMissionAsync(MissionWorld.Request(assessment, one, new[] { drone, drone })));
-        await Expect("MULTIPLE_DRONES_NOT_SUPPORTED", () => w.CreateMissionAsync(MissionWorld.Request(assessment, one, new[] { drone, drone2 })));
+        await Expect("DRONE_COUNT_MISMATCH", () => w.CreateMissionAsync(MissionWorld.Request(assessment, one, new[] { drone, drone2 })));
         await Expect("REQUIRED_MEMBER_REQUIRED", () => w.CreateMissionAsync(MissionWorld.Request(assessment,
             new[] { new MissionPersonnelAssignmentRequest(inspector, "INSPECTOR", false) }, new[] { drone })));
         await Expect("INVALID_CONFIRMATION_DEADLINE", () => w.CreateMissionAsync(MissionWorld.Request(assessment, one, new[] { drone }, confirmationDeadline: Hour(3))));

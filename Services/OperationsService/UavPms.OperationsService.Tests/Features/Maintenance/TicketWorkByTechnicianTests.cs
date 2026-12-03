@@ -4,6 +4,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using UavPms.OperationsService.Application.Common.Exceptions;
+using UavPms.OperationsService.Application.Features.Maintenance.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -16,7 +17,7 @@ namespace UavPms.OperationsService.Tests.Features.Maintenance;
 
 /// <summary>
 /// Human Owner chốt 30/11: bắt đầu sửa (→ InProgress) và gửi nghiệm thu (→ PendingVerification) là việc của Technician được
-/// giao (hoặc SystemAdmin). Manager của vùng không làm thay, để người nghiệm thu không tự gửi rồi tự duyệt; Manager vẫn trả
+/// giao. Manager và SystemAdmin không làm thay; Manager vẫn trả
 /// làm lại và đóng phiếu.
 /// </summary>
 public class TicketWorkByTechnicianTests
@@ -43,17 +44,51 @@ public class TicketWorkByTechnicianTests
         (await s.Db.MaintenanceTickets.SingleAsync(t => t.Id == s.TicketId)).Status.Should().Be(TicketStatus.InProgress);
     }
 
-    [Theory]
-    [InlineData(UserRoles.Technician)]
-    [InlineData(UserRoles.SystemAdmin)]
-    public async Task AssignedTechnicianOrAdmin_DoesTheRepairWork(string role)
+    [Fact]
+    public async Task AssignedTechnician_DoesTheRepairWork()
     {
         var s = await SeedAsync(TicketStatus.Assigned, withProofs: true);
-        var caller = role == UserRoles.Technician ? s.TechnicianId : Guid.NewGuid();
-        var service = s.As(caller, role);
+        var service = s.As(s.TechnicianId, UserRoles.Technician);
 
         (await service.UpdateTicketStatusAsync(s.TicketId, "InProgress")).Status.Should().Be("InProgress");
         (await service.UpdateTicketStatusAsync(s.TicketId, "PendingVerification")).Status.Should().Be("PendingVerification");
+    }
+
+    [Fact]
+    public async Task SystemAdmin_CannotStartRepair()
+    {
+        var s = await SeedAsync(TicketStatus.Assigned);
+        var act = () => s.As(Guid.NewGuid(), UserRoles.SystemAdmin).UpdateTicketStatusAsync(s.TicketId, "InProgress");
+        await act.Should().ThrowAsync<ForbiddenException>().WithMessage("*TICKET_WORK_REQUIRES_TECHNICIAN*");
+    }
+
+    [Fact]
+    public async Task ActiveMissionTechnician_CanReadOpenUnassignedTicket_ButCannotRepairIt()
+    {
+        var s = await SeedAsync(TicketStatus.Open, withTechnician: false);
+        var technician = s.As(s.TechnicianId, UserRoles.Technician);
+
+        (await technician.GetMyTicketsAsync()).Should().ContainSingle(t => t.Id == s.TicketId);
+        (await technician.GetTicketsAsync(0, 10, null, null)).Items.Should().ContainSingle(t => t.Id == s.TicketId);
+        (await technician.GetTicketByIdAsync(s.TicketId)).Id.Should().Be(s.TicketId);
+        var start = () => technician.UpdateTicketStatusAsync(s.TicketId, "InProgress");
+        await start.Should().ThrowAsync<ForbiddenException>();
+
+        var outsider = s.As(Guid.NewGuid(), UserRoles.Technician);
+        (await outsider.GetMyTicketsAsync()).Should().BeEmpty();
+        var read = () => outsider.GetTicketByIdAsync(s.TicketId);
+        await read.Should().ThrowAsync<ForbiddenException>();
+    }
+
+    [Fact]
+    public async Task SystemAdmin_CannotUploadProofOrMaterials()
+    {
+        var s = await SeedAsync(TicketStatus.InProgress);
+        var admin = s.As(Guid.NewGuid(), UserRoles.SystemAdmin);
+        var proof = () => admin.UploadProofAsync(s.TicketId, null!, null);
+        var material = () => admin.LogMaterialAsync(s.TicketId, new LogMaterialRequest { ComponentName = "Dây", Unit = "m", QuantityUsed = 1 });
+        await proof.Should().ThrowAsync<ForbiddenException>();
+        await material.Should().ThrowAsync<ForbiddenException>();
     }
 
     [Fact]
@@ -79,7 +114,7 @@ public class TicketWorkByTechnicianTests
         }
     }
 
-    private static async Task<Seeded> SeedAsync(TicketStatus status, bool withProofs = false)
+    private static async Task<Seeded> SeedAsync(TicketStatus status, bool withProofs = false, bool withTechnician = true)
     {
         var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -95,12 +130,18 @@ public class TicketWorkByTechnicianTests
         var mission = new Mission { Id = Guid.NewGuid(), MissionCode = "MS-WORK-1", Title = "Work", ManagerId = managerId, RegionId = regionId, Status = MissionStatus.Completed };
         var media = new InspectionMedia { Id = Guid.NewGuid(), MissionId = mission.Id, TowerId = tower.Id, MediaType = "Image", FileUrl = "defect.jpg", ValidationStatus = "PendingReview" };
         db.Missions.Add(mission);
+        db.MissionAssignments.Add(new MissionAssignment
+        {
+            Id = Guid.NewGuid(), MissionId = mission.Id, UserId = technicianId,
+            AssignmentRole = MissionAssignment.TechnicianRole, Status = MissionAssignmentStatus.Active,
+            AssignedById = managerId
+        });
         var category = new DefectCategory { Id = 79, CategoryCode = "BIRD_NEST", CategoryName = "Tổ chim", SeverityWeight = 2 };
         var anomaly = new DetectedAnomaly { Id = Guid.NewGuid(), MediaId = media.Id, TowerId = tower.Id, CategoryId = category.Id, BoundingBox = "{}", ValidationStatus = DetectedAnomaly.StatusConfirmed };
         var ticket = new MaintenanceTicket
         {
             Id = Guid.NewGuid(), TicketCode = "TK-WORK-1", AnomalyId = anomaly.Id, ManagerId = managerId,
-            TechnicianId = technicianId, Status = status, Description = "Tổ chim"
+            TechnicianId = withTechnician ? technicianId : null, Status = status, Description = "Tổ chim"
         };
         db.AddRange(tower, media, category, anomaly, ticket);
         if (withProofs)

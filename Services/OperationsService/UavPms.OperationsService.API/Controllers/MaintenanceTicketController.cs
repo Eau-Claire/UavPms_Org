@@ -46,6 +46,14 @@ public class MaintenanceTicketController : ControllerBase
         return Ok(new ApiResponse(true, "Technician assigned successfully.", result));
     }
 
+    [HttpPut("{id:guid}/due-date")]
+    [Authorize(Roles = UserRoles.AdminAndManager)]
+    public async Task<IActionResult> ExtendDueDate([FromRoute] Guid id, [FromBody] ExtendTicketDueDateRequest request, CancellationToken ct)
+    {
+        var result = await _ticketService.ExtendDueDateAsync(id, request.DueDate, ct);
+        return Ok(new ApiResponse(true, "Ticket due date extended successfully.", result));
+    }
+
     /// <summary>
     /// Danh sách kỹ thuật viên đang hoạt động và số phiếu chưa đóng của từng người
     /// </summary>
@@ -73,7 +81,7 @@ public class MaintenanceTicketController : ControllerBase
     /// </summary>
     [HttpPost("{id:guid}/proof")]
     // Minh chứng và vật tư do Technician được giao ghi (spec §4); Manager chỉ xem/duyệt đóng.
-    [Authorize(Roles = UserRoles.AdminTechnician)]
+    [Authorize(Roles = UserRoles.Technician)]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> UploadProof(
         [FromRoute] Guid id,
@@ -92,7 +100,7 @@ public class MaintenanceTicketController : ControllerBase
     /// Khai báo nhật ký vật tư thiết bị đã thay thế
     /// </summary>
     [HttpPost("{id:guid}/materials")]
-    [Authorize(Roles = UserRoles.AdminTechnician)]
+    [Authorize(Roles = UserRoles.Technician)]
     public async Task<IActionResult> LogMaterial([FromRoute] Guid id, [FromBody] LogMaterialRequest request, CancellationToken ct)
     {
         var result = await _ticketService.LogMaterialAsync(id, request, ct);

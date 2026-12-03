@@ -88,7 +88,7 @@ public class MaintenanceTicketAssignedConsumer : BackgroundService
                             var existing = (await notificationRepo.FindAsync(n =>
                                 n.UserId == ticketEvent.AssignedToUserId &&
                                 n.ReferenceId == ticketEvent.TicketId &&
-                                n.ReferenceType == "MaintenanceTicket"))?.FirstOrDefault();
+                                n.ReferenceType == "MaintenanceTicket"))?.OrderByDescending(x => x.SentAt).FirstOrDefault();
 
                             if (existing != null)
                             {

@@ -14,7 +14,24 @@ public static class AssessmentFindings
     public const string InspectorCount = "inspectorCount";
     public const string AnalystCount = "analystCount";
     public const string TechnicianCount = "technicianCount";
+    public const string MaxDronesLimit = "maxDronesLimit";
     public const string DroneIds = "droneIds";
+
+    public static int ReadDroneCount(string? findings)
+    {
+        if (string.IsNullOrWhiteSpace(findings))
+            return 1;
+        try
+        {
+            using var doc = JsonDocument.Parse(findings);
+            return doc.RootElement.TryGetProperty(MaxDronesLimit, out var value) && value.TryGetInt32(out var count)
+                ? Math.Max(1, count) : 1;
+        }
+        catch (JsonException)
+        {
+            return 1;
+        }
+    }
 
     public static readonly string[] LegacyHeadcountKeys = { "requiredInspectors", "requiredAnalysts", "requiredTechnicians" };
 

@@ -2437,7 +2437,7 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Property<Guid?>("AssignedRegionId")
                         .HasColumnType("uuid");
 
-                    b.Property<double>("BatteryLevel")
+                    b.Property<double?>("BatteryLevel")
                         .HasColumnType("double precision");
 
                     b.Property<string>("CameraPayloadInfo")

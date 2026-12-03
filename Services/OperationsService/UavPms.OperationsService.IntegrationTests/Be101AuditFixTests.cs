@@ -15,7 +15,6 @@ namespace UavPms.OperationsService.IntegrationTests;
 public sealed class Be101AuditFixTests : IDisposable
 {
     private const string Mf01Url = "/api/v1/pre-mission-assessments";
-    private const string RegionMismatchCode = "DRONE_REGION_MISMATCH";
 
     private readonly Be101World _world = new();
 
@@ -31,7 +30,7 @@ public sealed class Be101AuditFixTests : IDisposable
     [Theory]
     [InlineData(UserRoles.Manager)]
     [InlineData(UserRoles.SystemAdmin)]
-    public async Task Create_ReadyDroneOfAnotherRegion_Returns409DroneRegionMismatch_ForEveryRole(string role)
+    public async Task Create_OnlyListsDronesOfAssessmentRegion_ForEveryRole(string role)
     {
         var regionA = await _world.SeedRegionAsync();
         var regionB = await _world.SeedRegionAsync();
@@ -39,25 +38,26 @@ public sealed class Be101AuditFixTests : IDisposable
         var creatorId = await SeedMf01CreatorAsync(role, regionA);
 
         var response = await Be101World.PostJsonAsync(
-            _world.Client(creatorId, role), Mf01Url, Be101World.Mf01Payload(regionA, droneIds: new[] { droneOfB }));
+            _world.Client(creatorId, role), Mf01Url, Be101World.Mf01Payload(regionA));
 
-        response.StatusCode.Should().Be(HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync());
-        (await Be101World.ReadJsonAsync(response)).GetProperty("errorCode").GetString().Should().Be(RegionMismatchCode);
-        (await _world.WithDbAsync(db => db.PreMissionAssessments.CountAsync())).Should().Be(0);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await Be101World.ReadJsonAsync(response)).GetProperty("droneCandidates").EnumerateArray()
+            .Select(c => c.GetProperty("droneId").GetGuid()).Should().NotContain(droneOfB);
     }
 
     [Fact]
-    public async Task Create_ReadyDroneWithoutAssignedRegion_Returns409DroneRegionMismatch()
+    public async Task Create_DoesNotListDroneWithoutAssignedRegion()
     {
         var region = await _world.SeedRegionAsync();
         var unassignedDrone = await _world.SeedDroneAsync(null, TechnicalHealth.Healthy);
         var adminId = await _world.SeedUserAsync(new[] { UserRoles.SystemAdmin });
 
         var response = await Be101World.PostJsonAsync(
-            _world.Client(adminId, UserRoles.SystemAdmin), Mf01Url, Be101World.Mf01Payload(region, droneIds: new[] { unassignedDrone }));
+            _world.Client(adminId, UserRoles.SystemAdmin), Mf01Url, Be101World.Mf01Payload(region));
 
-        response.StatusCode.Should().Be(HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync());
-        (await Be101World.ReadJsonAsync(response)).GetProperty("errorCode").GetString().Should().Be(RegionMismatchCode);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await Be101World.ReadJsonAsync(response)).GetProperty("droneCandidates").EnumerateArray()
+            .Select(c => c.GetProperty("droneId").GetGuid()).Should().NotContain(unassignedDrone);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class Be101AuditFixTests : IDisposable
         var adminId = await _world.SeedUserAsync(new[] { UserRoles.SystemAdmin });
 
         var response = await Be101World.PostJsonAsync(
-            _world.Client(adminId, UserRoles.SystemAdmin), Mf01Url, Be101World.Mf01Payload(region, droneIds: new[] { droneOfRegion }));
+            _world.Client(adminId, UserRoles.SystemAdmin), Mf01Url, Be101World.Mf01Payload(region));
 
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
     }
@@ -76,7 +76,7 @@ public sealed class Be101AuditFixTests : IDisposable
     [Theory]
     [InlineData(UserRoles.Manager)]
     [InlineData(UserRoles.SystemAdmin)]
-    public async Task ReEvaluate_SwitchingToReadyDroneOfAnotherRegion_Returns409DroneRegionMismatch(string role)
+    public async Task ReEvaluate_RejectsLegacyDroneIds(string role)
     {
         var regionA = await _world.SeedRegionAsync();
         var regionB = await _world.SeedRegionAsync();
@@ -85,15 +85,15 @@ public sealed class Be101AuditFixTests : IDisposable
         var creatorId = await SeedMf01CreatorAsync(role, regionA);
         var client = _world.Client(creatorId, role);
 
-        var created = await Be101World.PostJsonAsync(client, Mf01Url, Be101World.Mf01Payload(regionA, droneIds: new[] { droneOfA }));
+        var created = await Be101World.PostJsonAsync(client, Mf01Url, Be101World.Mf01Payload(regionA));
         created.StatusCode.Should().Be(HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
         var assessmentId = (await Be101World.ReadJsonAsync(created)).GetProperty("id").GetGuid();
 
         var response = await Be101World.PostJsonAsync(
             client, $"{Mf01Url}/{assessmentId}/re-evaluate", new { droneIds = new[] { droneOfB } });
 
-        response.StatusCode.Should().Be(HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync());
-        (await Be101World.ReadJsonAsync(response)).GetProperty("errorCode").GetString().Should().Be(RegionMismatchCode);
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync());
+        (await Be101World.ReadJsonAsync(response)).GetProperty("errorCode").GetString().Should().Be("MF01_DRONE_IDS_NOT_ALLOWED");
     }
 
     [Fact]

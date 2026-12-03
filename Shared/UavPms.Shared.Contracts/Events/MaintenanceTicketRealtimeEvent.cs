@@ -10,6 +10,8 @@ public class MaintenanceTicketRealtimeEvent
     public const string Assigned = "MaintenanceTicketAssigned";
     public const string StatusChanged = "MaintenanceTicketStatusChanged";
     public const string ProofUploaded = "MaintenanceProofUploaded";
+    public const string MaterialLogged = "MaintenanceMaterialLogged";
+    public const string DueDateChanged = "MaintenanceDueDateChanged";
     public const string Closed = "MaintenanceTicketClosed";
 
     public Guid TicketId { get; set; }

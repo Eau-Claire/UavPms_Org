@@ -66,6 +66,7 @@ public class DroneTechnicalInspectionTests
 
         var updatedDrone = await db.Uavs.FindAsync(drone.Id);
         updatedDrone!.TechnicalHealth.Should().Be(TechnicalHealth.Critical);
+        updatedDrone.BatteryLevel.Should().Be(95);
         updatedDrone.LastTechnicalInspectionId.Should().Be(result.Id);
     }
 
@@ -101,6 +102,7 @@ public class DroneTechnicalInspectionTests
 
         var updatedDrone = await db.Uavs.FindAsync(drone.Id);
         updatedDrone!.TechnicalHealth.Should().Be(TechnicalHealth.Healthy);
+        updatedDrone.BatteryLevel.Should().Be(98);
         updatedDrone.LastTechnicalInspectionId.Should().Be(result.Id);
     }
 

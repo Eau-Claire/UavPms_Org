@@ -88,6 +88,11 @@ public class AnomaliesController : ControllerBase
         {
             id = a.Id.ToString(),
             mediaUrl = a.ImageUrl ?? a.CropUrl ?? a.Media?.FileUrl ?? string.Empty,
+            imageUrl = a.ImageUrl,
+            cropUrl = a.CropUrl,
+            latitude = a.Location?.Y,
+            longitude = a.Location?.X,
+            timestampSeconds = a.FrameTimeSeconds,
             towerId = a.TowerId,
             towerCode = a.Tower?.TowerCode ?? string.Empty,
             missionId = a.Media?.MissionId,
@@ -168,6 +173,11 @@ public class AnomaliesController : ControllerBase
             {
                 id = a.Id.ToString(),
                 mediaUrl = a.ImageUrl ?? a.CropUrl ?? a.Media?.FileUrl ?? string.Empty,
+                imageUrl = a.ImageUrl,
+                cropUrl = a.CropUrl,
+                latitude = a.Location?.Y,
+                longitude = a.Location?.X,
+                timestampSeconds = a.FrameTimeSeconds,
                 towerId = a.TowerId,
                 towerCode = a.Tower?.TowerCode ?? string.Empty,
                 missionId = a.Media?.MissionId,
@@ -203,7 +213,7 @@ public class AnomaliesController : ControllerBase
     /// Lấy danh sách các anomaly/phát hiện đang chờ thẩm định (Pending validation)
     /// </summary>
     [HttpGet("pending")]
-    [Authorize(Roles = UserRoles.AdminAnalyst)]
+    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
     public async Task<IActionResult> GetPendingAnomalies(
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 12,
@@ -238,6 +248,11 @@ public class AnomaliesController : ControllerBase
             {
                 id = a.Id.ToString(),
                 mediaUrl = a.ImageUrl ?? a.CropUrl ?? a.Media?.FileUrl ?? string.Empty,
+                imageUrl = a.ImageUrl,
+                cropUrl = a.CropUrl,
+                latitude = a.Location?.Y,
+                longitude = a.Location?.X,
+                timestampSeconds = a.FrameTimeSeconds,
                 towerId = a.TowerId,
                 towerCode = a.Tower?.TowerCode ?? string.Empty,
                 missionId = a.Media?.MissionId,

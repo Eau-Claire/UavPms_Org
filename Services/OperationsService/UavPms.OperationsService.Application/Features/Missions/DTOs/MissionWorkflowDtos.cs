@@ -31,6 +31,8 @@ public class MissionDetectionDto
     public string? TowerId { get; set; }
     public string? Tower { get; set; }
     public string? Gps { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
     public string? Description { get; set; }
     public DateTime? DetectedAt { get; set; }
     public string? ReviewedByUserId { get; set; }

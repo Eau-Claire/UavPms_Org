@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using UavPms.OperationsService.Domain.Enums;
 
 namespace UavPms.OperationsService.Application.Features.Assessments.DTOs;
@@ -12,17 +14,28 @@ public record CreateAssessmentRequest(
     int? InspectorCount = null,
     int? AnalystCount = null,
     int? TechnicianCount = null,
-    int? MaxDronesLimit = null,
-    IReadOnlyCollection<Guid>? DroneIds = null
-);
+    int? MaxDronesLimit = null
+)
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtraFields { get; init; }
+    [JsonIgnore]
+    public bool HasLegacyDroneIds => ExtraFields?.Keys.Any(k => string.Equals(k, "droneIds", StringComparison.OrdinalIgnoreCase)) == true;
+}
 
 /// <summary>Body tùy chọn của re-evaluate: đổi số lượng nhân sự hoặc danh sách Drone đã chọn (chỉ Drone Ready).</summary>
 public record ReEvaluateAssessmentRequest(
     int? InspectorCount = null,
     int? AnalystCount = null,
     int? TechnicianCount = null,
-    IReadOnlyCollection<Guid>? DroneIds = null
-);
+    int? MaxDronesLimit = null
+)
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtraFields { get; init; }
+    [JsonIgnore]
+    public bool HasLegacyDroneIds => ExtraFields?.Keys.Any(k => string.Equals(k, "droneIds", StringComparison.OrdinalIgnoreCase)) == true;
+}
 
 public record MissionPersonnelAssignmentRequest(
     Guid UserId,
@@ -121,7 +134,7 @@ public record PreMissionAssessmentDroneDto(
     string TechnicalHealth,
     Guid? TechnicalInspectionId,
     string? ReasonCode,
-    double BatteryLevel,
+    double? BatteryLevel,
     string? Suitability = null,
     int? EstimatedFlightsNeeded = null,
     double? CoverageDistanceKm = null,
@@ -162,7 +175,8 @@ public record PreMissionAssessmentDto(
     string? ManagerName = null,
     int InspectorCount = 1,
     int AnalystCount = 1,
-    int TechnicianCount = 1
+    int TechnicianCount = 1,
+    int MaxDronesLimit = 1
 )
 {
     public Guid? CompletedMissionId => ConsumedByMissionId;

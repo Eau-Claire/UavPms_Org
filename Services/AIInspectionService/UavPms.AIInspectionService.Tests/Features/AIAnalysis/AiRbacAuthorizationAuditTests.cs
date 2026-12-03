@@ -45,10 +45,12 @@ public class AiRbacAuthorizationAuditTests
     [Fact]
     public void AnomaliesController_ReviewEndpoints_AllowAnalystAndSystemAdminOnly()
     {
-        foreach (var action in new[] { nameof(AnomaliesController.ValidateAnomaly), nameof(AnomaliesController.AssignTower), nameof(AnomaliesController.GetPendingAnomalies) })
+        foreach (var action in new[] { nameof(AnomaliesController.ValidateAnomaly), nameof(AnomaliesController.AssignTower) })
         {
             GetRoles(typeof(AnomaliesController), action)
                 .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Analyst }, action);
         }
+        GetRoles(typeof(AnomaliesController), nameof(AnomaliesController.GetPendingAnomalies))
+            .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Manager, UserRoles.Analyst });
     }
 }

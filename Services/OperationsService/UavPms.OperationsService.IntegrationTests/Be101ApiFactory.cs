@@ -269,7 +269,10 @@ public sealed class Be101World : IDisposable
         int? analystCount = 1,
         int? technicianCount = 1,
         IEnumerable<Guid>? droneIds = null,
-        string? idempotencyKey = null) => new Dictionary<string, object?>
+        string? idempotencyKey = null,
+        int? maxDronesLimit = 1)
+    {
+        var payload = new Dictionary<string, object?>
         {
             ["regionId"] = region.RegionId,
             ["plannedStart"] = DateTime.UtcNow.AddDays(1),
@@ -278,9 +281,13 @@ public sealed class Be101World : IDisposable
             ["inspectorCount"] = inspectorCount,
             ["analystCount"] = analystCount,
             ["technicianCount"] = technicianCount,
-            ["droneIds"] = droneIds?.ToArray(),
+            ["maxDronesLimit"] = maxDronesLimit,
             ["idempotencyKey"] = idempotencyKey
         };
+        if (droneIds != null)
+            payload["droneIds"] = droneIds.ToArray();
+        return payload;
+    }
 
     public static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
     {
