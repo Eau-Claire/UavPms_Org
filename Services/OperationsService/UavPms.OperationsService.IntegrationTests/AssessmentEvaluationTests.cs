@@ -25,7 +25,7 @@ public class AssessmentEvaluationTests
     private static DateTime Start => DateTime.UtcNow.AddHours(1);
 
     [Fact]
-    public async Task Evaluate_ByAdmin_CandidateScopeComesFromCandidateRows_AndInactiveStaffGetReasons()
+    public async Task Evaluate_ByAdmin_OnlyActiveVerifiedStaffInRegionBecomeCandidates()
     {
         if (!_pg.Available) return;
 
@@ -54,16 +54,12 @@ public class AssessmentEvaluationTests
         {
             var candidates = await db.PreMissionAssessmentPersonnel.Where(p => p.AssessmentId == assessment.Id).ToListAsync();
 
-            // BR-18: the evaluating admin's role does not put an out-of-scope field user in scope.
-            var outsider = candidates.Single(p => p.UserId == outsiderId);
-            outsider.IsEligible.Should().BeFalse();
-            outsider.ReasonCode.Should().Be("OUTSIDE_MANAGEMENT_SCOPE");
+            // MF01 không đưa người ngoài vùng hoặc chưa hoạt động/xác thực vào danh sách ứng viên.
+            candidates.Should().NotContain(p => p.UserId == outsiderId);
 
             candidates.Single(p => p.UserId == site.InspectorId).IsEligible.Should().BeTrue();
 
-            // BR-18 / #19: inactive or unverified staff of the region are listed with USER_INACTIVE.
-            candidates.Single(p => p.UserId == inactiveId).ReasonCode.Should().Be("USER_INACTIVE");
-            candidates.Single(p => p.UserId == unverifiedId).ReasonCode.Should().Be("USER_INACTIVE");
+            candidates.Should().NotContain(p => p.UserId == inactiveId || p.UserId == unverifiedId);
 
             // The admin and the manager are never candidates.
             candidates.Should().NotContain(p => p.UserId == adminId || p.UserId == site.ManagerId);
