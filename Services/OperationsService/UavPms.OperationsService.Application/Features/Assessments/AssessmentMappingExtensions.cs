@@ -111,7 +111,7 @@ public static class AssessmentMappingExtensions
             entity.ValidUntil,
             entity.Version,
             entity.Mission?.Id,
-            entity.Findings,
+            AssessmentFindings.WithWeatherGustAlias(entity.Findings),
             entity.SiteFeasibilityStatus.ToString(),
             entity.EvaluationPolicyVersion,
             entity.IdempotencyKey,

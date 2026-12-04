@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace UavPms.OperationsService.Application.Features.Assessments;
 
@@ -69,5 +70,34 @@ public static class AssessmentFindings
         if (root.TryGetProperty(legacyKey, out var legacyValue) && legacyValue.TryGetInt32(out var legacyCount))
             return Math.Max(1, legacyCount);
         return 1;
+    }
+
+    private const string Weather = "weather";
+    private const string WindGustMs = "windGustMs";
+    private const string LegacyPeakGust = "peakGustMetersPerSecond";
+
+    /// <summary>
+    /// Hồ sơ đánh giá trước khi sửa tên khóa chỉ có `weather.peakGustMetersPerSecond`, nên FE (đọc `windGustMs`) hiện "—".
+    /// Chỉ bổ sung khóa chuẩn khi trả về, không ghi lại DB; JSON hỏng hoặc đã có khóa chuẩn thì giữ nguyên.
+    /// </summary>
+    public static string WithWeatherGustAlias(string findings)
+    {
+        if (string.IsNullOrWhiteSpace(findings) || !findings.Contains(LegacyPeakGust, StringComparison.Ordinal))
+            return findings;
+
+        try
+        {
+            if (JsonNode.Parse(findings) is not JsonObject root || root[Weather] is not JsonObject weather)
+                return findings;
+            if (weather.ContainsKey(WindGustMs) || !weather.ContainsKey(LegacyPeakGust))
+                return findings;
+
+            weather[WindGustMs] = weather[LegacyPeakGust]?.DeepClone();
+            return root.ToJsonString();
+        }
+        catch (JsonException)
+        {
+            return findings;
+        }
     }
 }
