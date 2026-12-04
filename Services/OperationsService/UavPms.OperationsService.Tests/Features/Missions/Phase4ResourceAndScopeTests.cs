@@ -303,4 +303,70 @@ public class Phase4ResourceAndScopeTests
         booking.StartAt.Should().Be(targetMission.PlannedStart!.Value);
         booking.EndAt.Should().Be(targetMission.PlannedEnd!.Value);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AssignDroneAsync_PreservesOtherUavBookings(bool chooseAlreadyAssignedUav)
+    {
+        var managerId = Guid.NewGuid();
+        var regionId = Guid.NewGuid();
+        var droneId = Guid.NewGuid();
+        var targetMissionId = Guid.NewGuid();
+
+        var user = CreateUserMock(managerId, UserRoles.SystemAdmin);
+        await using var db = CreateContext(user.Object);
+
+        var now = DateTime.UtcNow;
+        db.Users.Add(new User { Id = managerId, Status = "Active" });
+        db.Regions.Add(new Region { Id = regionId, Code = "REG-01" });
+        db.Uavs.Add(new Uav { Id = droneId, UavCode = "DRONE-FREE", Model = "Matrice 350", FlightStatus = DroneStatus.Idle, TechnicalHealth = TechnicalHealth.Healthy });
+
+        var targetMission = new Mission
+        {
+            Id = targetMissionId,
+            MissionCode = "MS-FREE-01",
+            Title = "Target Mission Free",
+            RegionId = regionId,
+            Status = MissionStatus.Confirmed,
+            PlannedStart = now,
+            PlannedEnd = now.AddHours(2),
+            ManagerId = managerId
+        };
+        var previous = Guid.NewGuid();
+        var unchanged = Guid.NewGuid();
+        targetMission.UavId = previous;
+        db.Uavs.Add(new Uav { Id = unchanged, UavCode = "DRONE-UNCHANGED", Model = "Matrice 350", FlightStatus = DroneStatus.Idle, TechnicalHealth = TechnicalHealth.Healthy });
+        db.Missions.Add(targetMission);
+        foreach (var id in new[] { previous, unchanged })
+        {
+            db.ResourceBookings.Add(new ResourceBooking
+            {
+                MissionId = targetMissionId, DroneId = id, StartAt = now, EndAt = now.AddHours(2),
+                Status = ResourceBookingStatus.Active
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var notifier = new Mock<IMissionRealtimeNotifier>();
+        var service = new MissionLifecycleService(db, user.Object, notifier.Object);
+
+        var replacement = chooseAlreadyAssignedUav ? unchanged : droneId;
+        var act = () => service.AssignDroneAsync(targetMissionId, replacement, CancellationToken.None);
+        if (chooseAlreadyAssignedUav)
+        {
+            var error = (await act.Should().ThrowAsync<BusinessRuleException>()).Which;
+            error.Code.Should().Be("DRONE_ALREADY_ASSIGNED");
+        }
+        else
+        {
+            await act();
+        }
+
+        targetMission.UavId.Should().Be(chooseAlreadyAssignedUav ? previous : droneId);
+        var activeDroneIds = await db.ResourceBookings
+            .Where(b => b.MissionId == targetMissionId && b.Status == ResourceBookingStatus.Active)
+            .Select(b => b.DroneId).ToListAsync();
+        activeDroneIds.Should().BeEquivalentTo(new Guid?[] { unchanged, chooseAlreadyAssignedUav ? previous : droneId });
+    }
 }

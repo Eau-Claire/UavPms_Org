@@ -332,7 +332,7 @@ public class MissionResourceConflictTests
     }
 
     [Fact]
-    public async Task ChangeUav_CancelsEveryOtherUavBookingOfTheMission()
+    public async Task ChangeUav_CancelsOnlyTheOutgoingPrimaryUavBooking()
     {
         if (!_pg.Available) return;
         var w = await MissionWorld.CreateAsync(_pg);
@@ -341,7 +341,7 @@ public class MissionResourceConflictTests
         var drone2 = await w.AddDroneAsync();
         var drone3 = await w.AddDroneAsync();
         var mission = await w.CreateMissionAsync(Hour(2), Hour(4), inspector, drone1);
-        // A second Active UAV booking, as the old multi-drone create left behind.
+        // The mission also holds an active booking for a second UAV.
         await w.Write(db =>
         {
             db.ResourceBookings.Add(new ResourceBooking { MissionId = mission.Id, DroneId = drone2, StartAt = Hour(2), EndAt = Hour(4) });
@@ -351,19 +351,21 @@ public class MissionResourceConflictTests
         await w.AsManager(s => s.AssignDroneAsync(mission.Id, drone3, default));
 
         var drones = (await w.BookingsAsync(mission.Id)).Where(b => b.DroneId != null).ToList();
-        drones.Where(b => b.Status == ResourceBookingStatus.Active).Select(b => b.DroneId).Should().Equal(drone3);
-        drones.Where(b => b.DroneId != drone3).Should().OnlyContain(b => b.Status == ResourceBookingStatus.Cancelled);
+        drones.Where(b => b.Status == ResourceBookingStatus.Active).Select(b => b.DroneId)
+            .Should().BeEquivalentTo(new Guid?[] { drone2, drone3 });
+        drones.Single(b => b.DroneId == drone1).Status.Should().Be(ResourceBookingStatus.Cancelled);
         (await w.LoadMissionAsync(mission.Id)).UavId.Should().Be(drone3);
 
-        // drone1 and drone2 are free for another mission in the same window; a Critical or booked UAV is refused.
+        // Only drone1 is released for another mission; a Critical or booked UAV is refused.
         var inspector2 = await w.AddUserAsync();
-        var other = await w.CreateMissionAsync(Hour(2), Hour(4), inspector2, drone2);
+        var other = await w.CreateMissionAsync(Hour(2), Hour(4), inspector2, drone1);
         var booked = () => w.AsManager(s => s.AssignDroneAsync(other.Id, drone3, default));
         (await booked.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("RESOURCE_BOOKING_CONFLICT");
         var critical = await w.AddDroneAsync(TechnicalHealth.Critical);
         var bad = () => w.AsManager(s => s.AssignDroneAsync(other.Id, critical, default));
         (await bad.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("DRONE_CRITICAL_HEALTH");
-        await w.AsManager(s => s.AssignDroneAsync(other.Id, drone1, default));
+        var free = await w.AddDroneAsync();
+        await w.AsManager(s => s.AssignDroneAsync(other.Id, free, default));
     }
 
     private static async Task<(Mission? Mission, Exception? Error)> Capture(Func<Task<Mission>> create)

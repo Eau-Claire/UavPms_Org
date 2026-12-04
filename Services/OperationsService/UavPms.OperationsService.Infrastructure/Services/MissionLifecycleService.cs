@@ -242,10 +242,21 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
         if (drone.FlightStatus != DroneStatus.Idle && mission.UavId != droneId) throw new BusinessRuleException("DRONE_UNAVAILABLE", $"UAV {drone.UavCode} flight status is {drone.FlightStatus}, not Idle.");
 
-        // One UAV per mission: cancel every Active UAV booking of the mission that is not for the new UAV (Table 60).
-        await MissionResourceGuard.EndActiveBookingsAsync(_db, missionId, ResourceBookingStatus.Cancelled, ct, b => b.DroneId.HasValue && b.DroneId != droneId);
-        if (plannedStart.HasValue && plannedEnd.HasValue
-            && !await _db.ResourceBookings.AnyAsync(b => b.MissionId == missionId && b.DroneId == droneId && b.Status == ResourceBookingStatus.Active, ct))
+        var previousUavId = mission.UavId;
+        var replaced = previousUavId.HasValue && previousUavId.Value != Guid.Empty && previousUavId != droneId;
+        var alreadyBooked = await _db.ResourceBookings.AnyAsync(b =>
+            b.MissionId == missionId && b.DroneId == droneId && b.Status == ResourceBookingStatus.Active, ct);
+        if (replaced && alreadyBooked)
+            throw new BusinessRuleException("DRONE_ALREADY_ASSIGNED", "Replacement UAV is already booked for this mission.");
+
+        // This endpoint changes the primary UAV, not the other UAVs reserved at creation.
+        if (replaced)
+        {
+            await MissionResourceGuard.EndActiveBookingsAsync(_db, missionId, ResourceBookingStatus.Cancelled, ct,
+                booking => booking.DroneId == previousUavId);
+        }
+
+        if (plannedStart.HasValue && plannedEnd.HasValue && !alreadyBooked)
         {
             _db.ResourceBookings.Add(new ResourceBooking
             {
@@ -257,8 +268,6 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             });
         }
 
-        var previousUavId = mission.UavId;
-        var replaced = previousUavId.HasValue && previousUavId.Value != Guid.Empty && previousUavId != droneId;
         mission.UavId = droneId;
         mission.DroneCode = drone.UavCode;
         mission.RecalculateReadiness();
