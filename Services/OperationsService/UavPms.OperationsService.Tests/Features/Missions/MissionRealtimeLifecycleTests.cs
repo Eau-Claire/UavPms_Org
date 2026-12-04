@@ -332,4 +332,54 @@ public class MissionRealtimeLifecycleTests
         logs.Should().ContainSingle();
         logs[0].Content.Should().Be("Kiểm tra kỹ camera nhiệt tại trụ 15");
     }
+
+    [Theory]
+    [InlineData(true, MissionStatus.Postponed)]
+    [InlineData(false, MissionStatus.PendingAcceptance)]
+    public async Task PostponeAssignment_PushesRealtimeEventToManager(bool isRequired, MissionStatus expectedStatus)
+    {
+        var technicianId = Guid.NewGuid();
+        var managerId = Guid.NewGuid();
+        var user = CreateUserMock(technicianId, UserRoles.Technician, "Kỹ thuật viên B");
+        await using var db = CreateContext(user.Object);
+
+        db.Users.Add(new User { Id = technicianId, Status = "Active" });
+        db.Users.Add(new User { Id = managerId, Status = "Active" });
+
+        var mission = new Mission
+        {
+            Id = Guid.NewGuid(),
+            MissionCode = "MS-POSTPONE-RT",
+            Title = "Mission Pending Acceptance",
+            ManagerId = managerId,
+            Status = MissionStatus.PendingAcceptance
+        };
+        mission.Assignments.Add(new MissionAssignment
+        {
+            MissionId = mission.Id,
+            UserId = technicianId,
+            AssignmentRole = "TECHNICIAN",
+            Status = MissionAssignmentStatus.Active,
+            ResponseStatus = MissionAssignmentResponse.Pending,
+            IsRequired = isRequired
+        });
+        db.Missions.Add(mission);
+        TestRegion.PlaceWithMembers(db, mission);
+        await db.SaveChangesAsync();
+
+        var notifierMock = new Mock<IMissionRealtimeNotifier>();
+        var service = new MissionLifecycleService(db, user.Object, notifierMock.Object);
+
+        await service.PostponeAssignmentAsync(mission.Id, "Bận việc đột xuất", CancellationToken.None);
+
+        notifierMock.Verify(n => n.NotifyAsync(
+            It.Is<MissionLifecycleEventDto>(e =>
+                e.MissionId == mission.Id.ToString() &&
+                e.Type == "POSTPONED" &&
+                e.ActorRole == "TECHNICIAN" &&
+                e.ActorId == technicianId.ToString() &&
+                e.Reason == "Bận việc đột xuất" &&
+                e.Status == expectedStatus.ToString()),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

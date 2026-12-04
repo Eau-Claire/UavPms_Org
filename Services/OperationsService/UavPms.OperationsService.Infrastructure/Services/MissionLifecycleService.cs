@@ -454,6 +454,26 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         Audit(mission.Id, "ASSIGNMENT_POSTPONED");
         NotifyOnce(new[] { mission.ManagerId }, mission, "ASSIGNMENT_POSTPONED");
         await SaveConcurrency(ct);
+
+        // Đẩy realtime như lúc tiếp nhận để màn chi tiết của Manager cập nhật ngay, không chờ tải lại trang.
+        if (_notifier != null)
+        {
+            var eventDto = new UavPms.Shared.Contracts.Events.MissionLifecycleEventDto
+            {
+                MissionId = mission.Id.ToString(),
+                Type = "POSTPONED",
+                Status = mission.Status.ToString(),
+                ActorRole = assignment.AssignmentRole,
+                ActorId = _current.UserId.ToString(),
+                ActorName = _current.Username ?? "Thành viên",
+                Reason = reason,
+                ManagerId = mission.ManagerId.ToString(),
+                InspectorId = mission.PrimaryInspectorId()?.ToString() ?? string.Empty,
+                Timestamp = DateTime.UtcNow
+            };
+            await _notifier.NotifyAsync(eventDto, ct);
+        }
+
         return assignment;
     }
 
