@@ -36,9 +36,18 @@ ASP.NET Core 9, Ocelot, MediatR, EF Core, PostgreSQL, MinIO (S3), Redis, RabbitM
 
 ```bash
 dotnet restore UavPms.sln
-dotnet build UavPms.sln
-dotnet test UavPms.UnitTests/UavPms.UnitTests.csproj
+dotnet build UavPms.sln -c Release --no-restore
+dotnet test UavPms.sln -c Release --no-build
 docker compose up -d --build
+```
+
+Run one service's tests while iterating:
+
+```bash
+dotnet test Services/IdentityService/UavPms.IdentityService.Tests/UavPms.IdentityService.Tests.csproj
+dotnet test Services/OperationsService/UavPms.OperationsService.Tests/UavPms.OperationsService.Tests.csproj
+dotnet test Services/OperationsService/UavPms.OperationsService.IntegrationTests/UavPms.OperationsService.IntegrationTests.csproj
+dotnet test Services/NotificationService/UavPms.NotificationService.Tests/UavPms.NotificationService.Tests.csproj
 ```
 
 Gateway: `http://localhost:5194`
@@ -89,6 +98,12 @@ MOCK_AI_CONFIDENCE=0.92
 GATEWAY_HTTP_PORT=5194
 RABBITMQ_MANAGEMENT_PORT=15672
 ```
+
+### Gateway CORS
+
+Allowed browser origins live in `UavPms.ApiGateway/appsettings.json` (`Cors:AllowedOrigins`), so they load in every
+environment, including a VPS that runs with `ASPNETCORE_ENVIRONMENT=Development`. To allow a new frontend, add its
+origin there and redeploy; do not add `Cors__AllowedOrigins__*` env vars (arrays merge by index and silently replace entries).
 
 ## REST API Demo
 
@@ -205,8 +220,33 @@ RabbitMQ consumers are also meaningful background workers and are suitable for l
 | Member 3 | AIInspectionService, FastAPI integration, gRPC integration |
 | Member 4 | NotificationService, RabbitMQ consumers, Hangfire, deployment |
 
+## Defense 1.1 Changes
+
+Shipped on `main` and `defense-1.1` (same commit on both branches).
+
+| Area | Change |
+|---|---|
+| Gateway CORS | Origins moved to `appsettings.json`; SignalR `/hubs/notifications/negotiate` works from the Vercel frontend. |
+| MF01 weather | Forecast snapshot uses `findings.weather.windGustMs`; assessments saved with the legacy `peakGustMetersPerSecond` key get `windGustMs` added when read, so the gust value shows instead of "—". |
+| MF01 cancel | Cancelling a mission returns its assessment to `Ready` only while `ValidUntil` and `PlannedEnd` are both still in the future; otherwise it becomes `Expired`. |
+| MF01 reschedule | `POST /api/v1/pre-mission-assessments/{id}/re-evaluate` accepts optional `plannedStart` / `plannedEnd`; an invalid window returns `INVALID_PLANNED_TIME` and nothing is saved. |
+| Change password | `POST /api/v1/users/change-password` needs `oldPassword` or an `X-StepUp-Token`. Error codes: `CURRENT_CREDENTIAL_REQUIRED`, `INVALID_OLD_PASSWORD`, `PASSWORD_REUSED`, `WEAK_PASSWORD` (8+ chars with upper, lower, digit, special). |
+| Sessions | Changing or resetting a password revokes refresh tokens and trusted devices in the same save. Access tokens already issued stay valid until they expire. |
+| Mission realtime | Every member acceptance pushes `CONFIRMED`, and a member postponing their assignment pushes `POSTPONED`, so the mission detail updates without reload. |
+| Mission list | `regionId` / `regionName` are returned for the region column. |
+
+### Who sees and changes what in a mission
+
+| Data | View | Change |
+|---|---|---|
+| Mission, team, flight logs, incidents, activity | SystemAdmin; Manager of the region; assigned Inspector / Analyst / Technician with the region | Manager manages; Inspector flies |
+| Media upload | Same as mission | Assigned Inspector or Analyst (Manager cannot upload); mission must be executing or completed |
+| AI detections / defects | Same as mission | Assigned Analyst or SystemAdmin reviews |
+| Maintenance tasks from defects | Same as mission | Manager creates, assigns, closes; Technician updates status, proof, materials |
+
 ## Troubleshooting
 
+- If the browser reports a CORS error on the gateway, check the origin is listed in `UavPms.ApiGateway/appsettings.json`.
 - If `docker compose config` fails, check `.env` quoting first, especially secret values.
 - If Hangfire does not start, configure `HANGFIRE_DB_CONNECTION` or `DB_CONNECTION`.
 - If RabbitMQ consumers do not start, verify `rabbitmq` is healthy and `RabbitMQ__HostName=rabbitmq`.
