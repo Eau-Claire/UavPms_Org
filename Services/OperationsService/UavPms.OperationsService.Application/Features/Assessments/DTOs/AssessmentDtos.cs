@@ -23,7 +23,7 @@ public record CreateAssessmentRequest(
     public bool HasLegacyDroneIds => ExtraFields?.Keys.Any(k => string.Equals(k, "droneIds", StringComparison.OrdinalIgnoreCase)) == true;
 }
 
-/// <summary>Body tùy chọn của re-evaluate: đổi số lượng nhân sự hoặc danh sách Drone đã chọn (chỉ Drone Ready).</summary>
+/// <summary>Body tùy chọn của re-evaluate: đổi lịch bay dự kiến và/hoặc số lượng nhân sự, UAV. Field không gửi thì giữ nguyên.</summary>
 public record ReEvaluateAssessmentRequest(
     int? InspectorCount = null,
     int? AnalystCount = null,
@@ -31,6 +31,9 @@ public record ReEvaluateAssessmentRequest(
     int? MaxDronesLimit = null
 )
 {
+    public DateTime? PlannedStart { get; init; }
+    public DateTime? PlannedEnd { get; init; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtraFields { get; init; }
     [JsonIgnore]

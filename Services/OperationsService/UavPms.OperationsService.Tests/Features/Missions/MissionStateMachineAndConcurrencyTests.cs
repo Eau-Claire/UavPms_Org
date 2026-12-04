@@ -131,6 +131,63 @@ public class MissionStateMachineAndConcurrencyTests
         result.EndedAt.Should().NotBeNull();
     }
 
+    // Hủy mission chỉ trả phiếu MF01 về Ready khi cả hạn phiếu lẫn lịch bay còn ở tương lai; không gia hạn phiếu.
+    [Theory]
+    [InlineData("future", true, PreMissionAssessmentStatus.Ready)]
+    [InlineData("past", true, PreMissionAssessmentStatus.Expired)]
+    [InlineData("future", false, PreMissionAssessmentStatus.Expired)]
+    [InlineData("none", true, PreMissionAssessmentStatus.Expired)]
+    public async Task CancelMissionAsync_ReturnsAssessmentToReadyOnlyWhileValidityAndScheduleRemain(
+        string validity, bool scheduleAhead, PreMissionAssessmentStatus expected)
+    {
+        var managerId = Guid.NewGuid();
+        var user = CreateUserMock(managerId, UserRoles.SystemAdmin);
+        await using var db = CreateContext(user.Object);
+        var now = DateTime.UtcNow;
+        DateTime? validUntil = validity switch
+        {
+            "future" => now.AddDays(1),
+            "past" => now.AddHours(-1),
+            _ => null
+        };
+        var assessment = new PreMissionAssessment
+        {
+            Id = Guid.NewGuid(),
+            ManagerId = managerId,
+            RegionId = Guid.NewGuid(),
+            Status = PreMissionAssessmentStatus.Completed,
+            PlannedStart = now.AddDays(-1),
+            PlannedEnd = scheduleAhead ? now.AddDays(2) : now.AddHours(-1),
+            ValidUntil = validUntil
+        };
+        var mission = new Mission
+        {
+            Id = Guid.NewGuid(),
+            MissionCode = "MSN-CANCEL-REUSE",
+            Title = "Cancel linked mission",
+            RegionId = assessment.RegionId,
+            ManagerId = managerId,
+            PreMissionAssessmentId = assessment.Id,
+            Status = MissionStatus.Postponed,
+            PostponedAt = now
+        };
+        db.Users.Add(new User { Id = managerId, Status = "Active" });
+        db.PreMissionAssessments.Add(assessment);
+        db.Missions.Add(mission);
+        await db.SaveChangesAsync();
+
+        var service = new MissionLifecycleService(db, user.Object);
+        await service.CancelMissionAsync(mission.Id, null, CancellationToken.None);
+
+        db.ChangeTracker.Clear();
+        var storedMission = await db.Missions.SingleAsync(m => m.Id == mission.Id);
+        storedMission.Status.Should().Be(MissionStatus.Cancelled);
+        storedMission.PreMissionAssessmentId.Should().BeNull();
+        var storedAssessment = await db.PreMissionAssessments.SingleAsync(a => a.Id == assessment.Id);
+        storedAssessment.Status.Should().Be(expected);
+        storedAssessment.ValidUntil.Should().Be(validUntil);
+    }
+
     [Fact]
     public async Task CancelMissionAsync_WhenMissionIsSuspended_ShouldSucceedWithout500Error()
     {

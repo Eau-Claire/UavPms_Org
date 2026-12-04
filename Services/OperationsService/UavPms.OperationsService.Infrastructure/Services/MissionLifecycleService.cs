@@ -1129,7 +1129,11 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             {
                 // Giải phóng đánh giá để có thể tạo nhiệm vụ khác từ nó (liên kết một chiều Missions.PreMissionAssessmentId).
                 mission.PreMissionAssessmentId = null;
-                if (assessment.ValidUntil > DateTime.UtcNow)
+                // Phiếu chỉ dùng lại được khi còn hạn VÀ lịch bay chưa qua; so cùng một mốc UTC, không gia hạn khi hủy.
+                var now = DateTime.UtcNow;
+                var stillValid = assessment.ValidUntil.HasValue && assessment.ValidUntil.Value > now;
+                var scheduleAhead = assessment.PlannedEnd > now;
+                if (stillValid && scheduleAhead)
                 {
                     assessment.Status = PreMissionAssessmentStatus.Ready;
                 }

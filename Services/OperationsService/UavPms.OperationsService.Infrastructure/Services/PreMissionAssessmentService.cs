@@ -85,8 +85,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                 return await ReplayIdempotentCreateAsync(existing, regionId, plannedStart, plannedEnd, towerIds, boundaryWkt, new AssessmentHeadcount(requiredInspectors, requiredAnalysts, requiredTechnicians), maxDronesLimit, ct);
         }
 
-        if (plannedEnd <= plannedStart || plannedEnd <= DateTime.UtcNow)
-            throw new BusinessRuleException("INVALID_PLANNED_TIME", "Thời điểm kết thúc phải sau thời điểm bắt đầu và ở tương lai.");
+        EnsureValidPlannedTime(plannedStart, plannedEnd);
 
         // A soft-deleted (inactive) region is hidden by the query filter, so it is reported as 404 Region not found.
         var region = await _db.Regions.SingleOrDefaultAsync(x => x.Id == regionId, ct)
@@ -294,6 +293,13 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         assessment.Findings = findings.ToJsonString();
     }
 
+    /// <summary>Cùng một luật cho tạo phiếu và đổi lịch: kết thúc sau bắt đầu và còn ở tương lai.</summary>
+    private static void EnsureValidPlannedTime(DateTime plannedStart, DateTime plannedEnd)
+    {
+        if (plannedEnd <= plannedStart || plannedEnd <= DateTime.UtcNow)
+            throw new BusinessRuleException("INVALID_PLANNED_TIME", "Thời điểm kết thúc phải sau thời điểm bắt đầu và ở tương lai.");
+    }
+
     /// <summary>PostgreSQL keeps microseconds; .NET keeps 100 ns ticks.</summary>
     private static bool SameInstant(DateTime a, DateTime b) =>
         Math.Abs((ToUtc(a) - ToUtc(b)).Ticks) < TimeSpan.TicksPerMillisecond;
@@ -450,7 +456,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
     public Task<PreMissionAssessment> EvaluateAsync(Guid id, CancellationToken ct) =>
         EvaluateCoreAsync(id, null, ct);
 
-    /// <summary>Đánh giá lại; body tùy chọn đổi số lượng nhân sự hoặc danh sách Drone Ready đã chọn.</summary>
+    /// <summary>Đánh giá lại; body tùy chọn đổi lịch bay dự kiến và số lượng nhân sự/UAV.</summary>
     public Task<PreMissionAssessment> ReEvaluateAsync(Guid id, ReEvaluateAssessmentRequest? changes, CancellationToken ct) =>
         EvaluateCoreAsync(id, changes, ct);
 
@@ -480,9 +486,26 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         if (assessment.Status == PreMissionAssessmentStatus.Expired || await ApplyExpiryAsync(assessment, ct))
             throw new BusinessRuleException("ASSESSMENT_EXPIRED", "Khung giờ bay hoặc thời hạn của bản đánh giá đã hết hạn, không thể đánh giá lại.");
 
-        // Thay đổi nhân sự/Drone chỉ áp khi hồ sơ còn mở (đã qua các guard Completed/Cancelled/Expired ở trên).
+        // Thay đổi lịch/nhân sự/Drone chỉ áp khi hồ sơ còn mở (đã qua các guard Completed/Cancelled/Expired ở trên).
         if (changes != null)
+        {
+            // Kiểm tra lịch mới trước khi đổi bất kỳ field nào, để lịch sai không làm bẩn entity.
+            var plannedStart = ToUtc(changes.PlannedStart ?? assessment.PlannedStart);
+            var plannedEnd = ToUtc(changes.PlannedEnd ?? assessment.PlannedEnd);
+            var changesSchedule = changes.PlannedStart.HasValue || changes.PlannedEnd.HasValue;
+            if (changesSchedule)
+                EnsureValidPlannedTime(plannedStart, plannedEnd);
+
             ApplyRequirementChanges(assessment, changes);
+
+            // Các bước dưới (booking, UAV, thời tiết) đọc lịch từ entity nên tự tính lại theo lịch mới.
+            if (changesSchedule)
+            {
+                assessment.PlannedStart = plannedStart;
+                assessment.PlannedEnd = plannedEnd;
+                Audit(assessment.Id, "ASSESSMENT_RESCHEDULED");
+            }
+        }
 
         // Step 1: Site Feasibility
         var towerIds = assessment.Towers.OrderBy(x => x.Sequence).Select(x => x.TowerId).ToList();
