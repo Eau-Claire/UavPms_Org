@@ -35,6 +35,8 @@ public static class DependencyInjection
         
         // Đăng ký UserTokenService
         services.AddScoped<IUserTokenService, UserTokenService>();
+        // Thu hồi RefreshToken + TrustedDevice khi đổi/đặt lại mật khẩu
+        services.AddScoped<IUserSessionRevoker, UserSessionRevoker>();
 
         // Đăng ký các Strategies cho OTP Verification
         services.AddScoped<IOtpVerificationStrategy, LoginOtpStrategy>();

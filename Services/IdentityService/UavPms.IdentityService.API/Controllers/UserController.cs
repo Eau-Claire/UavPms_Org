@@ -5,6 +5,8 @@ using UavPms.IdentityService.Domain.Entities;
 using UavPms.IdentityService.Domain.Interfaces.Repositories;
 using UavPms.IdentityService.Domain.Interfaces.Services;
 using UavPms.IdentityService.API.Filters;
+using UavPms.IdentityService.Application.Common.Interfaces;
+using UavPms.IdentityService.Application.Common.Utilities;
 using MediatR;
 using UavPms.IdentityService.Application.Features.Users.DTOs;
 using UavPms.IdentityService.Application.Features.Users.Queries.GetMyProfile;
@@ -31,14 +33,16 @@ public class UserController : ControllerBase
     private readonly IUnitOfWork _unitOfWork;
     private readonly IOtpService _otpService;
     private readonly ISender _mediator;
+    private readonly IUserSessionRevoker _sessionRevoker;
 
     public UserController(
-        IUserRepository userRepository, 
+        IUserRepository userRepository,
         IGenericRepository<Role> roleRepository,
-        IPasswordHasher passwordHasher, 
+        IPasswordHasher passwordHasher,
         IUnitOfWork unitOfWork,
         IOtpService otpService,
-        ISender mediator)
+        ISender mediator,
+        IUserSessionRevoker sessionRevoker)
     {
         _userRepository = userRepository;
         _roleRepository = roleRepository;
@@ -46,6 +50,7 @@ public class UserController : ControllerBase
         _unitOfWork = unitOfWork;
         _otpService = otpService;
         _mediator = mediator;
+        _sessionRevoker = sessionRevoker;
     }
 
     [HttpGet]
@@ -278,6 +283,12 @@ public class UserController : ControllerBase
             return BadRequest(new ApiResponse(false, "New password is required."));
         }
 
+        // Kiểm tra độ mạnh trước khi dùng Step-Up token, để mật khẩu yếu không làm mất token OTP vừa lấy.
+        if (!PasswordPolicy.IsStrong(request.NewPassword))
+        {
+            return BadRequest(new ApiResponse(false, PasswordPolicy.WeakPasswordMessage, ErrorCode: PasswordPolicy.WeakPasswordCode));
+        }
+
         var userIdString = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!Guid.TryParse(userIdString, out var userId))
         {
@@ -290,25 +301,43 @@ public class UserController : ControllerBase
             return NotFound(new ApiResponse(false, "User not found."));
         }
 
-        if (Request.Headers.TryGetValue("X-StepUp-Token", out var tokenValues) && !string.IsNullOrEmpty(tokenValues.FirstOrDefault()))
+        // BR-020: phải chứng minh danh tính bằng Step-Up token HOẶC mật khẩu hiện tại; access token một mình là không đủ.
+        var stepUpToken = Request.Headers["X-StepUp-Token"].FirstOrDefault();
+        var usesStepUp = !string.IsNullOrEmpty(stepUpToken);
+        if (usesStepUp)
         {
             var savedToken = await _otpService.GetStepUpTokenAsync(userIdString, "ChangePassword");
-            if (savedToken == null || savedToken != tokenValues.FirstOrDefault())
+            if (savedToken == null || savedToken != stepUpToken)
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new ApiResponse(false, "Step-Up token has expired, been used, or is invalid."));
             }
-            await _otpService.DeleteStepUpTokenAsync(userIdString, "ChangePassword");
         }
-        else if (!string.IsNullOrEmpty(request.OldPassword))
+        else if (string.IsNullOrEmpty(request.OldPassword))
         {
-            if (!_passwordHasher.Verify(request.OldPassword, user.PasswordHash))
-            {
-                return BadRequest(new ApiResponse(false, "Mật khẩu hiện tại không chính xác."));
-            }
+            return BadRequest(new ApiResponse(false,
+                "Vui lòng cung cấp mật khẩu hiện tại hoặc mã xác thực Step-Up.",
+                ErrorCode: "CURRENT_CREDENTIAL_REQUIRED"));
+        }
+        else if (!_passwordHasher.Verify(user.PasswordHash, request.OldPassword))
+        {
+            return BadRequest(new ApiResponse(false, "Mật khẩu hiện tại không chính xác.", ErrorCode: "INVALID_OLD_PASSWORD"));
         }
 
+        if (_passwordHasher.Verify(user.PasswordHash, request.NewPassword))
+        {
+            return BadRequest(new ApiResponse(false, "Mật khẩu mới phải khác mật khẩu hiện tại.", ErrorCode: "PASSWORD_REUSED"));
+        }
+
+        if (usesStepUp)
+        {
+            // Token chỉ dùng một lần: xóa sau khi mọi kiểm tra đã qua.
+            await _otpService.DeleteStepUpTokenAsync(userIdString, "ChangePassword");
+        }
+
+        // BR-021: đổi hash và thu hồi mọi phiên/thiết bị tin cậy trong cùng một lần SaveChanges (một transaction).
         user.PasswordHash = _passwordHasher.Hash(request.NewPassword);
         await _userRepository.UpdateAsync(user);
+        await _sessionRevoker.RevokeAllAsync(user.Id);
         await _unitOfWork.SaveChangesAsync();
 
         return Ok(new ApiResponse(true, "Password changed successfully."));
