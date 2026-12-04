@@ -65,6 +65,33 @@ public class MissionAssessmentLinkTests
         mine.Single().PreMissionAssessmentId.Should().Be(AssessmentId);
     }
 
+    [Fact]
+    public async Task List_ReturnsRegionForEachMission()
+    {
+        var region = new Region { Id = Guid.NewGuid(), Name = "South Region" };
+        var withRegion = Mission(null);
+        withRegion.RegionId = region.Id;
+        withRegion.Region = region;
+        var withoutRegion = Mission(null);
+
+        var repository = new Mock<IMissionRepository>();
+        repository.Setup(r => r.GetMissionsPagedAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(),
+                It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<string?>()))
+            .ReturnsAsync((new List<Mission> { withRegion, withoutRegion }, 2));
+
+        var handler = new ListMissionsQueryHandler(repository.Object);
+        var page = await handler.Handle(new ListMissionsQuery(1, 20, null, null), CancellationToken.None);
+
+        var mapped = page.Items.Single(x => x.Id == withRegion.Id);
+        mapped.RegionId.Should().Be(region.Id);
+        mapped.RegionName.Should().Be(region.Name);
+
+        var unmapped = page.Items.Single(x => x.Id == withoutRegion.Id);
+        unmapped.RegionId.Should().BeNull();
+        unmapped.RegionName.Should().BeNull();
+    }
+
+
     private static Mission Mission(Guid? assessmentId) => new()
     {
         Id = Guid.NewGuid(), MissionCode = "MS-PMA-1", Title = "Linked", Status = MissionStatus.Confirmed, PreMissionAssessmentId = assessmentId

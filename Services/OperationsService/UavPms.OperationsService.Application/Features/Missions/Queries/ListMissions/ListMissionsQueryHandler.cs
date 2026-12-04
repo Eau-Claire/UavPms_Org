@@ -38,6 +38,8 @@ public class ListMissionsQueryHandler : IRequestHandler<ListMissionsQuery, Pagin
             Id = mission.Id,
             MissionCode = mission.MissionCode,
             Title = mission.Title,
+            RegionId = mission.RegionId,
+            RegionName = mission.Region?.Name,
             PreMissionAssessmentId = mission.PreMissionAssessmentId,
             PreMissionAssessmentCode = mission.PreMissionAssessmentId is Guid assessmentId
                 ? AssessmentMappingExtensions.AssessmentCode(assessmentId)
