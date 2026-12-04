@@ -394,7 +394,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             NotifyOnce(new[] { mission.ManagerId }, mission, "ASSIGNMENT_ACCEPTED", assignment.AssignmentRole);
         await SaveConcurrency(ct);
 
-        if (allConfirmed && _notifier != null)
+        if (_notifier != null)
         {
             var eventDto = new UavPms.Shared.Contracts.Events.MissionLifecycleEventDto
             {

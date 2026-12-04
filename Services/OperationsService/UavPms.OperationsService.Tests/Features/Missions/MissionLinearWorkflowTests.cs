@@ -719,6 +719,76 @@ public class MissionLinearWorkflowTests
     }
 
     [Fact]
+    public async Task AcceptAssignmentAsync_EmitsRealtimeForEachMemberWithoutConfirmingEarly()
+    {
+        var managerId = Guid.NewGuid();
+        var inspectorId = Guid.NewGuid();
+        var analystId = Guid.NewGuid();
+        var technicianId = Guid.NewGuid();
+        var members = new[]
+        {
+            (inspectorId, UserRoles.Inspector, MissionAssignment.InspectorRole),
+            (analystId, UserRoles.Analyst, MissionAssignment.AnalystRole),
+            (technicianId, UserRoles.Technician, MissionAssignment.TechnicianRole)
+        };
+        var currentUser = CreateUserMock(inspectorId, UserRoles.Inspector);
+        await using var db = CreateContext(currentUser.Object);
+        db.Users.Add(new User { Id = managerId, FullName = "Manager", Status = "Active" });
+        var mission = new Mission
+        {
+            MissionCode = "MS-ACCEPT-REALTIME",
+            Title = "Mission acceptance realtime",
+            ManagerId = managerId,
+            Status = MissionStatus.PendingAcceptance
+        };
+        foreach (var (userId, _, assignmentRole) in members)
+        {
+            db.Users.Add(new User { Id = userId, FullName = assignmentRole, Status = "Active" });
+            mission.Assignments.Add(new MissionAssignment
+            {
+                UserId = userId,
+                AssignmentRole = assignmentRole,
+                Status = MissionAssignmentStatus.Active,
+                ResponseStatus = MissionAssignmentResponse.Pending,
+                IsRequired = true
+            });
+        }
+        db.Missions.Add(mission);
+        TestRegion.PlaceWithMembers(db, mission);
+        await db.SaveChangesAsync();
+
+        var notifier = new Mock<IMissionRealtimeNotifier>();
+        var events = new System.Collections.Generic.List<MissionLifecycleEventDto>();
+        notifier.Setup(n => n.NotifyAsync(It.IsAny<MissionLifecycleEventDto>(), It.IsAny<CancellationToken>()))
+            .Callback<MissionLifecycleEventDto, CancellationToken>((evt, _) => events.Add(evt))
+            .Returns(Task.CompletedTask);
+        var service = new MissionLifecycleService(db, currentUser.Object, notifier.Object);
+
+        for (var index = 0; index < members.Length; index++)
+        {
+            var (userId, userRole, assignmentRole) = members[index];
+            currentUser.SetupGet(u => u.UserId).Returns(userId);
+            currentUser.SetupGet(u => u.Roles).Returns(new[] { userRole });
+            var expectedStatus = index == members.Length - 1 ? MissionStatus.Confirmed : MissionStatus.PendingAcceptance;
+
+            var assignment = await service.AcceptAssignmentAsync(mission.Id, CancellationToken.None);
+
+            assignment.ResponseStatus.Should().Be(MissionAssignmentResponse.Accepted);
+            mission.Status.Should().Be(expectedStatus);
+            events.Should().HaveCount(index + 1);
+            var evt = events[index];
+            evt.MissionId.Should().Be(mission.Id.ToString());
+            evt.Type.Should().Be("CONFIRMED");
+            evt.ActorId.Should().Be(userId.ToString());
+            evt.ActorRole.Should().Be(assignmentRole);
+            evt.Status.Should().Be(expectedStatus.ToString());
+
+            await service.AcceptAssignmentAsync(mission.Id, CancellationToken.None);
+            events.Should().HaveCount(index + 1, "accepting an already accepted assignment does not emit again");
+        }
+    }
+
+    [Fact]
     public async Task AcceptAssignmentAsync_WhenAllRequiredRolesAccepted_ShouldAutoConfirmMissionAndEmitRealtimeEvent()
     {
         // Arrange
