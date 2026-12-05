@@ -1129,6 +1129,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task<Mission> CancelMissionAsync(Guid missionId, string? reason, CancellationToken ct)
     {
         var mission = await ManagedMission(missionId, ct, true);
+        // Nháp chưa gửi xác nhận thì thành viên chưa được báo, nên hủy nháp cũng không báo họ.
+        var wasDraft = mission.Status == MissionStatus.Draft;
         try
         {
             mission.Cancel();
@@ -1166,7 +1168,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
 
         Audit(mission.Id, "MISSION_CANCELLED");
-        NotifyOnce(MemberIds(mission), mission, "MISSION_CANCELLED");
+        if (!wasDraft)
+            NotifyOnce(MemberIds(mission), mission, "MISSION_CANCELLED");
 
         var actorName = _current.Username ?? "Quản lý";
         var commContent = string.IsNullOrWhiteSpace(reason)

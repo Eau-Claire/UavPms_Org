@@ -14,6 +14,9 @@ public static class ConflictErrorCodes
     /// <summary>Defect đã có phiếu bảo trì đang mở (chưa đóng / hủy) thì không tạo thêm phiếu thứ hai.</summary>
     public const string TicketAlreadyOpen = "TICKET_ALREADY_OPEN";
 
+    /// <summary>Hồ sơ tiền nhiệm vụ đã có nhiệm vụ nháp: mở nháp để sửa và gửi xác nhận, không tạo nhiệm vụ thứ hai.</summary>
+    public const string AssessmentDraftExists = "ASSESSMENT_DRAFT_EXISTS";
+
     private static readonly HashSet<string> Codes = new(StringComparer.Ordinal)
     {
         "INVALID_MISSION_STATE",
@@ -40,7 +43,8 @@ public static class ConflictErrorCodes
         "FC_ALREADY_PAIRED",
         "REQUIRED_ACCEPTANCE_PENDING",
         ResourceInActiveMission,
-        TicketAlreadyOpen
+        TicketAlreadyOpen,
+        AssessmentDraftExists
     };
 
     public static bool IsConflict(string? code)

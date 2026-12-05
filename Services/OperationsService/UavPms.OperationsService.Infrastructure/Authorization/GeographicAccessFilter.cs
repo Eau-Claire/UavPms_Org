@@ -41,7 +41,7 @@ public sealed class GeographicAccessFilter
     private IQueryable<Guid> AssignedTowerIds(Guid userId)
     {
         var activeMissionIds = _context.Missions.AsNoTracking()
-            .Where(m => m.Status != MissionStatus.Completed && m.Status != MissionStatus.Cancelled
+            .Where(m => m.Status != MissionStatus.Completed && m.Status != MissionStatus.Cancelled && m.Status != MissionStatus.Draft
                 && m.Assignments.Any(a => a.UserId == userId && a.Status == MissionAssignmentStatus.Active))
             .Select(m => m.Id);
         var missionTowerIds = _context.MissionTargets.AsNoTracking()

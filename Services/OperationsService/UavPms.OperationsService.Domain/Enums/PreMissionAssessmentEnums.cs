@@ -16,5 +16,6 @@ public enum MissionAssignmentResponse { Pending, Accepted, Postponed, Replaced, 
 public enum ReadinessCheckStatus { Pending, Passed, Failed, Incomplete, Warning }
 public enum ResourceAvailabilityStatus { Unknown, Available, Conflict, Unavailable }
 public enum ResourceEligibilityStatus { Unknown, Eligible, Ineligible, RequiresInspection }
-public enum ResourceBookingStatus { Active, Released, Cancelled }
+/// <summary>Draft: UAV đã chọn của nhiệm vụ nháp, chỉ ghi lựa chọn, không khóa lịch (ràng buộc chống trùng chỉ xét Active).</summary>
+public enum ResourceBookingStatus { Active, Released, Cancelled, Draft }
 public enum UavScopeSuitability { Suitable, SuitableWithSplit, Unsuitable }

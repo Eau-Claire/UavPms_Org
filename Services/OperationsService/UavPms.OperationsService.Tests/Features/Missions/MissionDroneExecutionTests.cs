@@ -141,7 +141,8 @@ public class MissionDroneExecutionTests
             RegionId = _regionId,
             Assignments = { new MissionAssignment { UserId = _userId, AssignmentRole = "INSPECTOR" } },
             UavId = _droneId,
-            Status = MissionStatus.Draft // Pending cannot be started directly
+            // Nhiệm vụ Draft thành viên chưa thấy (403); PendingAcceptance cũng chưa được bắt đầu.
+            Status = MissionStatus.PendingAcceptance
         };
         _db.Missions.Add(mission);
         await _db.SaveChangesAsync();

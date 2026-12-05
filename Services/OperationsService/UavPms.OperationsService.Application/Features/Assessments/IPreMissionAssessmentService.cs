@@ -37,6 +37,9 @@ public interface IPreMissionAssessmentService
     Task<PreMissionAssessment> EvaluateAsync(Guid id, CancellationToken ct);
     Task<Mission> CreateMissionFromAssessmentAsync(CreateMissionFromAssessmentRequest request, CancellationToken ct);
     Task<Mission> CreateMissionAsync(Guid assessmentId, string title, Guid inspectorId, Guid droneId, CancellationToken ct);
+    Task<DraftMissionDto> GetDraftMissionAsync(Guid missionId, CancellationToken ct);
+    Task<DraftMissionDto> UpdateDraftMissionAsync(Guid missionId, UpdateDraftMissionRequest request, CancellationToken ct);
+    Task<Mission> DispatchDraftMissionAsync(Guid missionId, DispatchDraftMissionRequest? request, CancellationToken ct);
     Task<PreMissionAssessment> MarkCompletedAsync(Guid assessmentId, Guid? missionId, CancellationToken ct);
     Task<PreMissionAssessment> CancelAsync(Guid id, string? reason, CancellationToken ct);
 }

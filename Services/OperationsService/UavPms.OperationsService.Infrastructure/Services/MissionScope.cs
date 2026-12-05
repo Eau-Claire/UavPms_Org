@@ -12,7 +12,8 @@ namespace UavPms.OperationsService.Infrastructure.Services;
 /// <list type="bullet">
 /// <item>SystemAdmin: mọi nhiệm vụ.</item>
 /// <item>Manager: nhiệm vụ thuộc vùng được gán trực tiếp, bất kể ai tạo. Người tạo đã mất vùng không còn thấy.</item>
-/// <item>Inspector, Analyst, Technician: cần CẢ vùng của nhiệm vụ VÀ assignment Active có vai trò khớp role tài khoản.</item>
+/// <item>Inspector, Analyst, Technician: cần CẢ vùng của nhiệm vụ VÀ assignment Active có vai trò khớp role tài khoản;
+/// nhiệm vụ Draft chưa gửi xác nhận nên thành viên chưa thấy.</item>
 /// <item>Nhiệm vụ không có vùng: chỉ SystemAdmin.</item>
 /// <item>Nhiệm vụ standalone (mã <see cref="StandaloneCodePrefix"/>): chỉ Analyst đã upload và SystemAdmin.</item>
 /// </list>
@@ -44,8 +45,9 @@ public static class MissionScope
         return db.Missions.Where(m =>
             (m.MissionCode.StartsWith(StandaloneCodePrefix) && isAnalyst && m.ManagerId == userId) ||
             (!m.MissionCode.StartsWith(StandaloneCodePrefix) && m.RegionId != null && regionIds.Contains(m.RegionId.Value) &&
-                (isManager || m.Assignments.Any(a => a.UserId == userId && a.Status == MissionAssignmentStatus.Active &&
-                                                    accountRoles.Contains(a.AssignmentRole.ToUpper())))));
+                (isManager || (m.Status != MissionStatus.Draft &&
+                               m.Assignments.Any(a => a.UserId == userId && a.Status == MissionAssignmentStatus.Active &&
+                                                    accountRoles.Contains(a.AssignmentRole.ToUpper()))))));
     }
 
     /// <summary>Nhiệm vụ vận hành được xem: bỏ nhiệm vụ standalone (spec §4B: không tính vào Dashboard / Reports).</summary>

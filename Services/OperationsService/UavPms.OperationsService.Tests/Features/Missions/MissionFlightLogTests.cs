@@ -113,7 +113,7 @@ public class MissionFlightLogTests
     }
 
     [Fact]
-    public async Task UploadFlightLog_ShouldThrowBusinessRuleException_WhenMissionIsInDraftState()
+    public async Task UploadFlightLog_ShouldThrowBusinessRuleException_WhenMissionHasNotStarted()
     {
         // Arrange
         var missionId = Guid.NewGuid();
@@ -124,7 +124,8 @@ public class MissionFlightLogTests
             Title = "Draft Mission",
             RegionId = _regionId,
             Assignments = { new MissionAssignment { UserId = _userId, AssignmentRole = "INSPECTOR" } },
-            Status = MissionStatus.Draft
+            // Nhiệm vụ Draft thành viên chưa thấy (403); guard trạng thái kiểm bằng nhiệm vụ đã giao nhưng chưa bay.
+            Status = MissionStatus.PendingAcceptance
         };
         _db.Missions.Add(mission);
         await _db.SaveChangesAsync();

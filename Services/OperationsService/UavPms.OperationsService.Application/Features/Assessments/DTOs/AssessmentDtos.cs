@@ -61,7 +61,45 @@ public record CreateMissionFromAssessmentRequest(
     /// <summary>BR-31: when Pending Acceptance passes this time the manager is notified. Must be in the future and
     /// not after the planned start; omitted → now + Mission:ConfirmationDeadlineHours (24 h), capped at the planned start.</summary>
     DateTime? ConfirmationDeadline = null,
+    string? ManagerInstructions = null,
+    /// <summary>true: lưu nhiệm vụ ở Draft (chưa khóa lịch, chưa báo ai); gửi xác nhận sau qua POST /missions/{id}/dispatch.</summary>
+    bool SaveAsDraft = false
+);
+
+/// <summary>Sửa nhiệm vụ nháp: cùng trường như lúc tạo từ hồ sơ, trừ hồ sơ (nháp luôn gắn hồ sơ đã chọn).</summary>
+public record UpdateDraftMissionRequest(
+    string Title,
+    string? Description,
+    List<MissionPersonnelAssignmentRequest>? Personnel,
+    List<Guid>? DroneIds,
+    MissionPriority Priority = MissionPriority.Normal,
+    InspectionObjective Objective = InspectionObjective.PeriodicInspection,
+    IReadOnlyList<string>? PriorityDefects = null,
+    string? EmergencyReason = null,
+    bool IsImmediate = false,
+    DateTime? ConfirmationDeadline = null,
     string? ManagerInstructions = null
+);
+
+/// <summary>Gửi xác nhận nhiệm vụ nháp; hạn xác nhận bỏ trống thì dùng hạn đã lưu trong nháp hoặc mặc định.</summary>
+public record DispatchDraftMissionRequest(DateTime? ConfirmationDeadline = null);
+
+/// <summary>Nội dung nhiệm vụ nháp để mở lại màn hình sửa.</summary>
+public record DraftMissionDto(
+    Guid MissionId,
+    string MissionCode,
+    Guid AssessmentId,
+    string Title,
+    string? Description,
+    IReadOnlyList<MissionPersonnelAssignmentRequest> Personnel,
+    IReadOnlyList<Guid> DroneIds,
+    MissionPriority Priority,
+    InspectionObjective Objective,
+    IReadOnlyList<string> PriorityDefects,
+    string? EmergencyReason,
+    bool IsImmediate,
+    DateTime? ConfirmationDeadline,
+    string? ManagerInstructions
 );
 
 public record DroneMetricSubmitDto(

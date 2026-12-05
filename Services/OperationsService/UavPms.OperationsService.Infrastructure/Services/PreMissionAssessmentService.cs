@@ -773,295 +773,411 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
         async Task<Mission> CreateMissionCoreAsync()
         {
-            var assessment = await _db.PreMissionAssessments
-                .Include(a => a.Mission)
-                .Include(x => x.Towers)
-                .Include(x => x.PersonnelCandidates)
-                .Include(x => x.DroneCandidates)
-                .SingleOrDefaultAsync(x => x.Id == request.AssessmentId, ct)
-                ?? throw new NotFoundException("PreMissionAssessment", request.AssessmentId);
-
+            var assessment = await LoadAssessmentForMissionAsync(request.AssessmentId, ct);
             await EnsureManagerHasAssessmentAccessAsync(assessment, ct);
 
-            if (assessment.Status == PreMissionAssessmentStatus.Completed ||
-                await _db.Missions.AnyAsync(x => x.PreMissionAssessmentId == request.AssessmentId, ct))
-            {
+            if (assessment.Status == PreMissionAssessmentStatus.Completed)
                 throw new BusinessRuleException("ASSESSMENT_ALREADY_COMPLETED", "Đánh giá tiền nhiệm vụ đã hoàn thành tạo nhiệm vụ bay.");
-            }
 
-            // Gap #9: Expiry on use
-            if (AssessmentExpiryPolicy.CheckAndApplyExpiry(assessment))
-            {
-                await _db.SaveChangesAsync(ct);
-                throw new BusinessRuleException("ASSESSMENT_EXPIRED");
-            }
+            // Mỗi hồ sơ một nhiệm vụ: hồ sơ còn Ready mà đã có nháp thì mở nháp để sửa, không tạo nhiệm vụ thứ hai.
+            if (await _db.Missions.AnyAsync(x => x.PreMissionAssessmentId == request.AssessmentId && x.Status == MissionStatus.Draft, ct))
+                throw new BusinessRuleException(ConflictErrorCodes.AssessmentDraftExists, "Hồ sơ đã có nhiệm vụ nháp; mở nhiệm vụ nháp để sửa và gửi xác nhận.");
 
-            if (assessment.Status != PreMissionAssessmentStatus.Ready || assessment.ValidUntil <= DateTime.UtcNow)
-                throw new BusinessRuleException("ASSESSMENT_EXPIRED_OR_NOT_READY");
+            if (await _db.Missions.AnyAsync(x => x.PreMissionAssessmentId == request.AssessmentId, ct))
+                throw new BusinessRuleException("ASSESSMENT_ALREADY_COMPLETED", "Đánh giá tiền nhiệm vụ đã hoàn thành tạo nhiệm vụ bay.");
 
-            if (_weather != null && assessment.EvaluationPolicyVersion != WeatherPolicyVersion)
-                throw new BusinessRuleException("ASSESSMENT_WEATHER_REEVALUATION_REQUIRED",
-                    "Cần đánh giá lại dự báo thời tiết cho khung giờ bay.");
+            await EnsureAssessmentUsableAsync(assessment, ct);
 
-            if (request.Personnel == null || request.Personnel.Count == 0)
-                throw new BusinessRuleException("PERSONNEL_ASSIGNMENT_REQUIRED");
+            if (request.SaveAsDraft)
+                return await SaveDraftMissionAsync(assessment, request, ct);
 
-            if (request.DroneIds == null || request.DroneIds.Count == 0)
-                throw new BusinessRuleException("DRONE_ASSIGNMENT_REQUIRED");
-
-            // BR-26/BR-28: each person once, exactly one UAV (a mission flies one UAV and books only it), and at least
-            // one required member so the mission can ever be accepted (BR-30).
-            if (request.Personnel.Any(p => p.UserId == Guid.Empty))
-                throw new BusinessRuleException("PERSONNEL_ASSIGNMENT_REQUIRED", "Every person needs a UserId.");
-            if (request.Personnel.Select(p => p.UserId).Distinct().Count() != request.Personnel.Count)
-                throw new BusinessRuleException("DUPLICATE_PERSONNEL", "A person is listed more than once.");
-            var requiredDrones = AssessmentFindings.ReadDroneCount(assessment.Findings);
-            if (request.DroneIds.Distinct().Count() != request.DroneIds.Count)
-                throw new BusinessRuleException("DUPLICATE_DRONE", "A UAV is listed more than once.");
-            if (request.DroneIds.Count != requiredDrones)
-                throw new BusinessRuleException("DRONE_COUNT_MISMATCH", $"Nhiệm vụ cần đúng {requiredDrones} UAV theo hồ sơ đánh giá; đã chọn {request.DroneIds.Count} UAV.");
-            if (!request.Personnel.Any(p => p.IsRequired))
-                throw new BusinessRuleException("REQUIRED_MEMBER_REQUIRED", "At least one person must be required.");
-
-            // BR-039 / MSG-201: chỉ nhận 3 vai trò hiện trường và phải có người bắt buộc cho đủ cả 3.
-            var invalidRole = request.Personnel.FirstOrDefault(p => !MissionAssignment.IsFieldRole(p.Role));
-            if (invalidRole != null)
-                throw new BusinessRuleException("INVALID_ASSIGNMENT_ROLE", $"Vai trò '{invalidRole.Role}' không hợp lệ; chỉ nhận INSPECTOR, ANALYST, TECHNICIAN.");
-            var missingRole = MissionAssignment.FirstMissingRequiredRole(request.Personnel.Select(p => (p.Role, p.IsRequired)));
-            if (missingRole != null)
-                throw new BusinessRuleException("MISSING_REQUIRED_ROLE", $"Nhiệm vụ cần ít nhất một {missingRole} bắt buộc (đủ Inspector, Analyst và Technician).");
-
-            var headcount = AssessmentFindings.ReadHeadcount(assessment.Findings);
-            var requiredPersonnel = request.Personnel.Where(p => p.IsRequired).ToList();
-            var inspectors = requiredPersonnel.Count(p => string.Equals(p.Role?.Trim(), MissionAssignment.InspectorRole, StringComparison.OrdinalIgnoreCase));
-            var analysts = requiredPersonnel.Count(p => string.Equals(p.Role?.Trim(), MissionAssignment.AnalystRole, StringComparison.OrdinalIgnoreCase));
-            var technicians = requiredPersonnel.Count(p => string.Equals(p.Role?.Trim(), MissionAssignment.TechnicianRole, StringComparison.OrdinalIgnoreCase));
-            if (inspectors < headcount.Inspectors || analysts < headcount.Analysts || technicians < headcount.Technicians)
-                throw new BusinessRuleException("MISSING_REQUIRED_ROLE", $"Nhiệm vụ cần ít nhất {headcount.Inspectors} Inspector, {headcount.Analysts} Analyst và {headcount.Technicians} Technician bắt buộc theo hồ sơ MF01.");
-
-            // Gap #10: Validate candidates
-            foreach (var p in request.Personnel)
-            {
-                var candidate = assessment.PersonnelCandidates.FirstOrDefault(x => x.UserId == p.UserId && x.IsEligible);
-                if (candidate == null)
-                    throw new BusinessRuleException("RESOURCE_NOT_IN_ASSESSMENT", $"Personnel {p.UserId} is not an eligible candidate in assessment.");
-            }
-
-            foreach (var droneId in request.DroneIds)
-            {
-                var candidate = assessment.DroneCandidates.FirstOrDefault(x => x.DroneId == droneId && x.IsEligible);
-                if (candidate == null)
-                    throw new BusinessRuleException("RESOURCE_NOT_IN_ASSESSMENT", $"Drone {droneId} is not an eligible candidate in assessment.");
-            }
-
-            if (request.Priority == MissionPriority.Emergency)
-            {
-                if (string.IsNullOrWhiteSpace(request.EmergencyReason) || request.EmergencyReason.Trim().Length < 10)
-                {
-                    throw new BusinessRuleException("EMERGENCY_REASON_REQUIRED", "EmergencyReason is required (min 10 characters) when Priority is EMERGENCY.");
-                }
-            }
-
-            // Gap #10 / BR-18 – BR-20: the candidate snapshot can be hours old, so every person and the UAV are checked
-            // again now (account, role, scope, health, availability and BR-19 bookings, read without the soft-delete join).
-            var callerIsGlobal = _current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase);
-            foreach (var p in request.Personnel)
-            {
-                var user = await MissionResourceGuard.EnsurePersonEligibleAsync(
-                    _db, p.UserId, assessment.RegionId, assessment.PlannedStart, assessment.PlannedEnd, null, callerIsGlobal, ct);
-                if (!user.UserRoles.Any(r => string.Equals(r.Role?.RoleName, p.Role?.Trim(), StringComparison.OrdinalIgnoreCase)))
-                    throw new BusinessRuleException("INVALID_ASSIGNMENT_ROLE", $"Nhân sự {p.UserId} không có vai trò {p.Role}.");
-            }
-
-            foreach (var dId in request.DroneIds)
-            {
-                await MissionResourceGuard.EnsureDroneEligibleAsync(
-                    _db, dId, assessment.PlannedStart, assessment.PlannedEnd, null, assessment.Id, ct);
-            }
-            var primaryDroneId = request.DroneIds[0];
-            var primaryDrone = await MissionResourceGuard.EnsureDroneEligibleAsync(
-                _db, primaryDroneId, assessment.PlannedStart, assessment.PlannedEnd, null, assessment.Id, ct);
-
-            // BR-31: the confirmation deadline drives the overdue notification; it lies in the future and not after the start.
-            var now = DateTime.UtcNow;
-            DateTime confirmationDeadline;
-            if (request.ConfirmationDeadline.HasValue)
-            {
-                var requested = request.ConfirmationDeadline.Value;
-                confirmationDeadline = requested.Kind switch
-                {
-                    DateTimeKind.Utc => requested,
-                    DateTimeKind.Local => requested.ToUniversalTime(),
-                    _ => DateTime.SpecifyKind(requested, DateTimeKind.Utc)
-                };
-                if (confirmationDeadline <= now)
-                    throw new BusinessRuleException("INVALID_CONFIRMATION_DEADLINE", "The confirmation deadline must be in the future.");
-                if (confirmationDeadline > assessment.PlannedStart)
-                    throw new BusinessRuleException("INVALID_CONFIRMATION_DEADLINE", "The confirmation deadline must not be after the planned start.");
-            }
-            else
-            {
-                var hours = await MissionResourceGuard.GetIntSettingAsync(
-                    _db, SettingKeys.MissionConfirmationDeadlineHours, MissionResourceGuard.DefaultConfirmationDeadlineHours, ct);
-                var byDefault = now.AddHours(hours);
-                var cap = assessment.PlannedStart > now ? assessment.PlannedStart : assessment.PlannedEnd;
-                confirmationDeadline = byDefault < cap ? byDefault : cap;
-            }
-
-            var managerInstructions = string.IsNullOrWhiteSpace(request.ManagerInstructions) ? null : request.ManagerInstructions.Trim();
-            if (managerInstructions?.Length > 2000)
-                throw new BusinessRuleException("MANAGER_INSTRUCTIONS_TOO_LONG", "Manager instructions are limited to 2,000 characters.");
-
-            var primaryInspectorId = request.Personnel
-                .Where(p => string.Equals(p.Role, "INSPECTOR", StringComparison.OrdinalIgnoreCase))
-                .Select(p => p.UserId)
-                .FirstOrDefault(request.Personnel[0].UserId);
-
-            // Gap #11: Mission starts at PendingAcceptance
-            var mission = new Mission
-            {
-                MissionCode = $"MS-{DateTime.UtcNow:yyyyMMddHHmmssfff}-{RandomNumberGenerator.GetInt32(100, 1000)}",
-                Title = request.Title,
-                Description = request.Description ?? string.Empty,
-                ManagerId = _current.UserId,
-                AssignedToUserId = primaryInspectorId,
-                UavId = primaryDrone.Id,
-                DroneCode = primaryDrone.UavCode,
-                RegionId = assessment.RegionId,
-                PlannedStart = assessment.PlannedStart,
-                PlannedEnd = assessment.PlannedEnd,
-                Priority = request.Priority,
-                Objective = request.Objective,
-                TriggerReason = request.EmergencyReason,
-                IsImmediate = request.IsImmediate,
-                Status = MissionStatus.PendingAcceptance,
-                PreMissionAssessmentId = assessment.Id,
-                Boundary = assessment.ProposedBoundary,
-                IdempotencyKey = request.IdempotencyKey,
-                ConfirmationDeadline = confirmationDeadline,
-                ManagerInstructions = managerInstructions
-            };
-
-            // Targets
-            mission.MissionTargets = assessment.Towers
-                .OrderBy(x => x.Sequence)
-                .Select(x => new MissionTarget
-                {
-                    MissionId = mission.Id,
-                    TowerId = x.TowerId,
-                    Sequence = x.Sequence
-                })
-                .ToList();
-
-            // Assignments
-            foreach (var p in request.Personnel)
-            {
-                mission.Assignments.Add(new MissionAssignment
-                {
-                    MissionId = mission.Id,
-                    UserId = p.UserId,
-                    AssignmentRole = p.Role,
-                    Status = MissionAssignmentStatus.Active,
-                    ResponseStatus = MissionAssignmentResponse.Pending,
-                    IsRequired = p.IsRequired,
-                    AssignedById = _current.UserId,
-                    AssignedAt = DateTime.UtcNow
-                });
-            }
-
-            // Resource Bookings
-            foreach (var p in request.Personnel)
-            {
-                _db.ResourceBookings.Add(new ResourceBooking
-                {
-                    MissionId = mission.Id,
-                    UserId = p.UserId,
-                    StartAt = assessment.PlannedStart,
-                    EndAt = assessment.PlannedEnd,
-                    Status = ResourceBookingStatus.Active
-                });
-            }
-            // Book all UAVs assigned to this mission
-            foreach (var dId in request.DroneIds)
-            {
-                _db.ResourceBookings.Add(new ResourceBooking
-                {
-                    MissionId = mission.Id,
-                    DroneId = dId,
-                    StartAt = assessment.PlannedStart,
-                    EndAt = assessment.PlannedEnd,
-                    Status = ResourceBookingStatus.Active
-                });
-            }
-
-            // Complete assessment and link mission
-            assessment.Status = PreMissionAssessmentStatus.Completed;
-            assessment.Version++;
-
+            var plan = await ValidateDispatchAsync(assessment, request, null, ct);
+            var mission = NewMission(assessment, request, MissionStatus.PendingAcceptance);
+            AddAssignments(mission, request.Personnel);
             await MissionRepository.ApplyPriorityDefectsAsync(_db, mission, request.PriorityDefects, ct);
             _db.Missions.Add(mission);
+            return await CommitDispatchAsync(mission, assessment, request, plan, "MISSION_CREATED_FROM_ASSESSMENT", ct);
+        }
+    }
 
-            // Gap #12: Outbox Event
-            _db.OutboxMessages.Add(new OutboxMessage
+    /// <summary>Kết quả kiểm tra đủ điều kiện gửi xác nhận: các giá trị nhiệm vụ cần khi chuyển sang PendingAcceptance.</summary>
+    private sealed record DispatchPlan(Uav PrimaryDrone, Guid PrimaryInspectorId, DateTime ConfirmationDeadline, string? ManagerInstructions);
+
+    private async Task<PreMissionAssessment> LoadAssessmentForMissionAsync(Guid assessmentId, CancellationToken ct) =>
+        await _db.PreMissionAssessments
+            .Include(a => a.Mission)
+            .Include(x => x.Towers)
+            .Include(x => x.PersonnelCandidates)
+            .Include(x => x.DroneCandidates)
+            .SingleOrDefaultAsync(x => x.Id == assessmentId, ct)
+        ?? throw new NotFoundException("PreMissionAssessment", assessmentId);
+
+    /// <summary>Hồ sơ phải còn Ready, còn hạn và theo chính sách thời tiết hiện hành mới dùng để lưu nháp hoặc gửi xác nhận.</summary>
+    private async Task EnsureAssessmentUsableAsync(PreMissionAssessment assessment, CancellationToken ct)
+    {
+        // Gap #9: Expiry on use
+        if (AssessmentExpiryPolicy.CheckAndApplyExpiry(assessment))
+        {
+            await _db.SaveChangesAsync(ct);
+            throw new BusinessRuleException("ASSESSMENT_EXPIRED");
+        }
+
+        if (assessment.Status != PreMissionAssessmentStatus.Ready || assessment.ValidUntil <= DateTime.UtcNow)
+            throw new BusinessRuleException("ASSESSMENT_EXPIRED_OR_NOT_READY");
+
+        if (_weather != null && assessment.EvaluationPolicyVersion != WeatherPolicyVersion)
+            throw new BusinessRuleException("ASSESSMENT_WEATHER_REEVALUATION_REQUIRED",
+                "Cần đánh giá lại dự báo thời tiết cho khung giờ bay.");
+    }
+
+    /// <summary>
+    /// Toàn bộ luật để nhiệm vụ được gửi xác nhận (BR-18 – BR-31). Chạy lúc tạo thẳng và lúc gửi một bản nháp,
+    /// vì lịch, tài khoản và UAV có thể đã đổi từ lúc lưu nháp.
+    /// </summary>
+    private async Task<DispatchPlan> ValidateDispatchAsync(
+        PreMissionAssessment assessment, CreateMissionFromAssessmentRequest request, Guid? excludeMissionId, CancellationToken ct)
+    {
+        if (request.Personnel == null || request.Personnel.Count == 0)
+            throw new BusinessRuleException("PERSONNEL_ASSIGNMENT_REQUIRED");
+
+        if (request.DroneIds == null || request.DroneIds.Count == 0)
+            throw new BusinessRuleException("DRONE_ASSIGNMENT_REQUIRED");
+
+        // BR-26/BR-28: each person once, exactly one UAV (a mission flies one UAV and books only it), and at least
+        // one required member so the mission can ever be accepted (BR-30).
+        ValidateSelectionShape(assessment, request.Personnel, request.DroneIds);
+        var requiredDrones = AssessmentFindings.ReadDroneCount(assessment.Findings);
+        if (request.DroneIds.Count != requiredDrones)
+            throw new BusinessRuleException("DRONE_COUNT_MISMATCH", $"Nhiệm vụ cần đúng {requiredDrones} UAV theo hồ sơ đánh giá; đã chọn {request.DroneIds.Count} UAV.");
+        if (!request.Personnel.Any(p => p.IsRequired))
+            throw new BusinessRuleException("REQUIRED_MEMBER_REQUIRED", "At least one person must be required.");
+
+        // BR-039 / MSG-201: phải có người bắt buộc cho đủ cả 3 vai trò hiện trường.
+        var missingRole = MissionAssignment.FirstMissingRequiredRole(request.Personnel.Select(p => (p.Role, p.IsRequired)));
+        if (missingRole != null)
+            throw new BusinessRuleException("MISSING_REQUIRED_ROLE", $"Nhiệm vụ cần ít nhất một {missingRole} bắt buộc (đủ Inspector, Analyst và Technician).");
+
+        var headcount = AssessmentFindings.ReadHeadcount(assessment.Findings);
+        var requiredPersonnel = request.Personnel.Where(p => p.IsRequired).ToList();
+        var inspectors = requiredPersonnel.Count(p => string.Equals(p.Role?.Trim(), MissionAssignment.InspectorRole, StringComparison.OrdinalIgnoreCase));
+        var analysts = requiredPersonnel.Count(p => string.Equals(p.Role?.Trim(), MissionAssignment.AnalystRole, StringComparison.OrdinalIgnoreCase));
+        var technicians = requiredPersonnel.Count(p => string.Equals(p.Role?.Trim(), MissionAssignment.TechnicianRole, StringComparison.OrdinalIgnoreCase));
+        if (inspectors < headcount.Inspectors || analysts < headcount.Analysts || technicians < headcount.Technicians)
+            throw new BusinessRuleException("MISSING_REQUIRED_ROLE", $"Nhiệm vụ cần ít nhất {headcount.Inspectors} Inspector, {headcount.Analysts} Analyst và {headcount.Technicians} Technician bắt buộc theo hồ sơ MF01.");
+
+        if (request.Priority == MissionPriority.Emergency)
+        {
+            if (string.IsNullOrWhiteSpace(request.EmergencyReason) || request.EmergencyReason.Trim().Length < 10)
             {
-                MessageType = "MissionCreatedFromAssessment",
-                Payload = JsonSerializer.Serialize(new MissionCreatedFromAssessmentEvent
-                {
-                    MissionId = mission.Id,
-                    AssessmentId = assessment.Id,
-                    ManagerId = _current.UserId,
-                    Title = mission.Title,
-                    PlannedStart = mission.PlannedStart ?? assessment.PlannedStart,
-                    PlannedEnd = mission.PlannedEnd ?? assessment.PlannedEnd,
-                    PersonnelCount = request.Personnel.Count,
-                    DroneCount = request.DroneIds.Count
-                }),
-                OccurredAt = DateTime.UtcNow
+                throw new BusinessRuleException("EMERGENCY_REASON_REQUIRED", "EmergencyReason is required (min 10 characters) when Priority is EMERGENCY.");
+            }
+        }
+
+        // Gap #10 / BR-18 – BR-20: the candidate snapshot can be hours old, so every person and the UAV are checked
+        // again now (account, role, scope, health, availability and BR-19 bookings, read without the soft-delete join).
+        var callerIsGlobal = _current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase);
+        foreach (var p in request.Personnel)
+        {
+            var user = await MissionResourceGuard.EnsurePersonEligibleAsync(
+                _db, p.UserId, assessment.RegionId, assessment.PlannedStart, assessment.PlannedEnd, excludeMissionId, callerIsGlobal, ct);
+            if (!user.UserRoles.Any(r => string.Equals(r.Role?.RoleName, p.Role?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                throw new BusinessRuleException("INVALID_ASSIGNMENT_ROLE", $"Nhân sự {p.UserId} không có vai trò {p.Role}.");
+        }
+
+        foreach (var dId in request.DroneIds)
+        {
+            await MissionResourceGuard.EnsureDroneEligibleAsync(
+                _db, dId, assessment.PlannedStart, assessment.PlannedEnd, excludeMissionId, assessment.Id, ct);
+        }
+        var primaryDrone = await MissionResourceGuard.EnsureDroneEligibleAsync(
+            _db, request.DroneIds[0], assessment.PlannedStart, assessment.PlannedEnd, excludeMissionId, assessment.Id, ct);
+
+        // BR-31: the confirmation deadline drives the overdue notification; it lies in the future and not after the start.
+        var now = DateTime.UtcNow;
+        DateTime confirmationDeadline;
+        if (request.ConfirmationDeadline.HasValue)
+        {
+            confirmationDeadline = ToUtc(request.ConfirmationDeadline.Value);
+            if (confirmationDeadline <= now)
+                throw new BusinessRuleException("INVALID_CONFIRMATION_DEADLINE", "The confirmation deadline must be in the future.");
+            if (confirmationDeadline > assessment.PlannedStart)
+                throw new BusinessRuleException("INVALID_CONFIRMATION_DEADLINE", "The confirmation deadline must not be after the planned start.");
+        }
+        else
+        {
+            var hours = await MissionResourceGuard.GetIntSettingAsync(
+                _db, SettingKeys.MissionConfirmationDeadlineHours, MissionResourceGuard.DefaultConfirmationDeadlineHours, ct);
+            var byDefault = now.AddHours(hours);
+            var cap = assessment.PlannedStart > now ? assessment.PlannedStart : assessment.PlannedEnd;
+            confirmationDeadline = byDefault < cap ? byDefault : cap;
+        }
+
+        var managerInstructions = TrimInstructions(request.ManagerInstructions);
+        var primaryInspectorId = request.Personnel
+            .Where(p => string.Equals(p.Role, MissionAssignment.InspectorRole, StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.UserId)
+            .FirstOrDefault(request.Personnel[0].UserId);
+
+        return new DispatchPlan(primaryDrone, primaryInspectorId, confirmationDeadline, managerInstructions);
+    }
+
+    /// <summary>
+    /// Luật chung cho lựa chọn đã nhập (dùng cả khi lưu nháp): mỗi người một lần, đúng vai trò hiện trường, nằm trong
+    /// danh sách ứng viên đạt của hồ sơ; UAV không trùng, thuộc ứng viên đạt và không quá số UAV hồ sơ cho phép.
+    /// </summary>
+    private static void ValidateSelectionShape(
+        PreMissionAssessment assessment, IReadOnlyList<MissionPersonnelAssignmentRequest> personnel, IReadOnlyList<Guid> droneIds)
+    {
+        if (personnel.Any(p => p.UserId == Guid.Empty))
+            throw new BusinessRuleException("PERSONNEL_ASSIGNMENT_REQUIRED", "Every person needs a UserId.");
+        if (personnel.Select(p => p.UserId).Distinct().Count() != personnel.Count)
+            throw new BusinessRuleException("DUPLICATE_PERSONNEL", "A person is listed more than once.");
+        if (droneIds.Distinct().Count() != droneIds.Count)
+            throw new BusinessRuleException("DUPLICATE_DRONE", "A UAV is listed more than once.");
+
+        var requiredDrones = AssessmentFindings.ReadDroneCount(assessment.Findings);
+        if (droneIds.Count > requiredDrones)
+            throw new BusinessRuleException("DRONE_COUNT_MISMATCH", $"Nhiệm vụ cần đúng {requiredDrones} UAV theo hồ sơ đánh giá; đã chọn {droneIds.Count} UAV.");
+
+        // BR-039 / MSG-201: chỉ nhận 3 vai trò hiện trường.
+        var invalidRole = personnel.FirstOrDefault(p => !MissionAssignment.IsFieldRole(p.Role));
+        if (invalidRole != null)
+            throw new BusinessRuleException("INVALID_ASSIGNMENT_ROLE", $"Vai trò '{invalidRole.Role}' không hợp lệ; chỉ nhận INSPECTOR, ANALYST, TECHNICIAN.");
+
+        // Gap #10: Validate candidates
+        foreach (var p in personnel)
+        {
+            if (!assessment.PersonnelCandidates.Any(x => x.UserId == p.UserId && x.IsEligible))
+                throw new BusinessRuleException("RESOURCE_NOT_IN_ASSESSMENT", $"Personnel {p.UserId} is not an eligible candidate in assessment.");
+        }
+
+        foreach (var droneId in droneIds)
+        {
+            if (!assessment.DroneCandidates.Any(x => x.DroneId == droneId && x.IsEligible))
+                throw new BusinessRuleException("RESOURCE_NOT_IN_ASSESSMENT", $"Drone {droneId} is not an eligible candidate in assessment.");
+        }
+    }
+
+    private static string? TrimInstructions(string? instructions)
+    {
+        var trimmed = string.IsNullOrWhiteSpace(instructions) ? null : instructions.Trim();
+        if (trimmed?.Length > MaxManagerInstructionsLength)
+            throw new BusinessRuleException("MANAGER_INSTRUCTIONS_TOO_LONG", "Manager instructions are limited to 2,000 characters.");
+        return trimmed;
+    }
+
+    private const int MaxManagerInstructionsLength = 2000;
+
+    /// <summary>Nhiệm vụ mới gắn hồ sơ: thông tin chung và cột mục tiêu theo thứ tự của hồ sơ.</summary>
+    private Mission NewMission(PreMissionAssessment assessment, CreateMissionFromAssessmentRequest request, MissionStatus status)
+    {
+        var mission = new Mission
+        {
+            MissionCode = $"MS-{DateTime.UtcNow:yyyyMMddHHmmssfff}-{RandomNumberGenerator.GetInt32(100, 1000)}",
+            Title = request.Title,
+            Description = request.Description ?? string.Empty,
+            ManagerId = _current.UserId,
+            RegionId = assessment.RegionId,
+            PlannedStart = assessment.PlannedStart,
+            PlannedEnd = assessment.PlannedEnd,
+            Priority = request.Priority,
+            Objective = request.Objective,
+            TriggerReason = request.EmergencyReason,
+            IsImmediate = request.IsImmediate,
+            Status = status,
+            PreMissionAssessmentId = assessment.Id,
+            Boundary = assessment.ProposedBoundary,
+            IdempotencyKey = request.IdempotencyKey
+        };
+
+        mission.MissionTargets = assessment.Towers
+            .OrderBy(x => x.Sequence)
+            .Select(x => new MissionTarget
+            {
+                MissionId = mission.Id,
+                TowerId = x.TowerId,
+                Sequence = x.Sequence
+            })
+            .ToList();
+        return mission;
+    }
+
+    private void AddAssignments(Mission mission, IEnumerable<MissionPersonnelAssignmentRequest> personnel)
+    {
+        foreach (var p in personnel)
+        {
+            var assignment = new MissionAssignment
+            {
+                MissionId = mission.Id,
+                UserId = p.UserId,
+                AssignmentRole = p.Role,
+                Status = MissionAssignmentStatus.Active,
+                ResponseStatus = MissionAssignmentResponse.Pending,
+                IsRequired = p.IsRequired,
+                AssignedById = _current.UserId,
+                AssignedAt = DateTime.UtcNow
+            };
+            mission.Assignments.Add(assignment);
+            // Khóa Guid đã có sẵn: đăng ký Added rõ ràng, nếu không EF coi là bản ghi cũ khi nhiệm vụ nháp đã được track.
+            _db.MissionAssignments.Add(assignment);
+        }
+    }
+
+    /// <summary>
+    /// Chuyển nhiệm vụ sang PendingAcceptance: khóa lịch người và UAV, đánh dấu hồ sơ đã dùng, ghi outbox/audit và
+    /// báo từng thành viên. Gọi sau khi <see cref="ValidateDispatchAsync"/> đã qua.
+    /// </summary>
+    private async Task<Mission> CommitDispatchAsync(
+        Mission mission, PreMissionAssessment assessment, CreateMissionFromAssessmentRequest request, DispatchPlan plan,
+        string auditAction, CancellationToken ct)
+    {
+        mission.Status = MissionStatus.PendingAcceptance;
+        mission.AssignedToUserId = plan.PrimaryInspectorId;
+        mission.UavId = plan.PrimaryDrone.Id;
+        mission.DroneCode = plan.PrimaryDrone.UavCode;
+        mission.ConfirmationDeadline = plan.ConfirmationDeadline;
+        mission.ManagerInstructions = plan.ManagerInstructions;
+
+        foreach (var p in request.Personnel)
+        {
+            _db.ResourceBookings.Add(new ResourceBooking
+            {
+                MissionId = mission.Id,
+                UserId = p.UserId,
+                StartAt = assessment.PlannedStart,
+                EndAt = assessment.PlannedEnd,
+                Status = ResourceBookingStatus.Active
             });
+        }
+        // Book all UAVs assigned to this mission
+        foreach (var dId in request.DroneIds)
+        {
+            _db.ResourceBookings.Add(new ResourceBooking
+            {
+                MissionId = mission.Id,
+                DroneId = dId,
+                StartAt = assessment.PlannedStart,
+                EndAt = assessment.PlannedEnd,
+                Status = ResourceBookingStatus.Active
+            });
+        }
 
-            // Audit & Notification
-            Audit(mission.Id, "MISSION_CREATED_FROM_ASSESSMENT", "{}", JsonSerializer.Serialize(new
-            {
-                Priority = mission.Priority.ToString(),
-                Objective = mission.Objective.ToString(),
-                PriorityDefects = request.PriorityDefects,
-                EmergencyReason = mission.TriggerReason,
-                IsImmediate = mission.IsImmediate
-            }), "Missions");
-            foreach (var p in request.Personnel)
-            {
-                Notify(p.UserId, mission, "MISSION_DISPATCH", p.Role);
-            }
+        // Complete assessment and link mission
+        assessment.Status = PreMissionAssessmentStatus.Completed;
+        assessment.Version++;
 
-            try
+        // Gap #12: Outbox Event
+        _db.OutboxMessages.Add(new OutboxMessage
+        {
+            MessageType = "MissionCreatedFromAssessment",
+            Payload = JsonSerializer.Serialize(new MissionCreatedFromAssessmentEvent
             {
-                await SaveWithConcurrency(ct);
-            }
-            catch (Exception ex) when (DbConstraintErrors.TranslateSaveFailure(ex) is { } translated)
-            {
-                // A concurrent request won the race on a constraint (BR-28: the whole transaction was rolled back).
-                throw translated;
-            }
+                MissionId = mission.Id,
+                AssessmentId = assessment.Id,
+                ManagerId = _current.UserId,
+                Title = mission.Title,
+                PlannedStart = mission.PlannedStart ?? assessment.PlannedStart,
+                PlannedEnd = mission.PlannedEnd ?? assessment.PlannedEnd,
+                PersonnelCount = request.Personnel.Count,
+                DroneCount = request.DroneIds.Count
+            }),
+            OccurredAt = DateTime.UtcNow
+        });
 
-            if (_notifier != null)
-            {
-                await _notifier.NotifyAssessmentAsync(new AssessmentRealtimeEventDto
-                {
-                    AssessmentId = assessment.Id.ToString(),
-                    RegionId = assessment.RegionId.ToString(),
-                    Type = "AssessmentCompleted",
-                    Status = assessment.Status.ToString(),
-                    ConsumedMissionId = mission.Id.ToString(),
-                    ConsumedMissionCode = mission.MissionCode,
-                    ActorId = _current.UserId.ToString(),
-                    ActorName = _current.Username ?? "Manager",
-                    ActorRole = "MANAGER",
-                    Timestamp = DateTime.UtcNow,
-                    Message = $"Bản thẩm định {assessment.Id} đã hoàn tất và tạo nhiệm vụ {mission.MissionCode ?? mission.Id.ToString()}."
-                }, ct);
-            }
+        // Audit & Notification
+        Audit(mission.Id, auditAction, "{}", JsonSerializer.Serialize(new
+        {
+            Priority = mission.Priority.ToString(),
+            Objective = mission.Objective.ToString(),
+            PriorityDefects = request.PriorityDefects,
+            EmergencyReason = mission.TriggerReason,
+            IsImmediate = mission.IsImmediate
+        }), "Missions");
+        foreach (var p in request.Personnel)
+        {
+            Notify(p.UserId, mission, "MISSION_DISPATCH", p.Role);
+        }
 
-            return mission;
+        await SaveTranslatingConstraintsAsync(ct);
+
+        if (_notifier != null)
+        {
+            await _notifier.NotifyAssessmentAsync(new AssessmentRealtimeEventDto
+            {
+                AssessmentId = assessment.Id.ToString(),
+                RegionId = assessment.RegionId.ToString(),
+                Type = "AssessmentCompleted",
+                Status = assessment.Status.ToString(),
+                ConsumedMissionId = mission.Id.ToString(),
+                ConsumedMissionCode = mission.MissionCode,
+                ActorId = _current.UserId.ToString(),
+                ActorName = _current.Username ?? "Manager",
+                ActorRole = "MANAGER",
+                Timestamp = DateTime.UtcNow,
+                Message = $"Bản thẩm định {assessment.Id} đã hoàn tất và tạo nhiệm vụ {mission.MissionCode ?? mission.Id.ToString()}."
+            }, ct);
+        }
+
+        return mission;
+    }
+
+    private async Task SaveTranslatingConstraintsAsync(CancellationToken ct)
+    {
+        try
+        {
+            await SaveWithConcurrency(ct);
+        }
+        catch (Exception ex) when (DbConstraintErrors.TranslateSaveFailure(ex) is { } translated)
+        {
+            // A concurrent request won the race on a constraint (BR-28: the whole transaction was rolled back).
+            throw translated;
+        }
+    }
+
+    /// <summary>
+    /// Lưu nhiệm vụ ở Draft: chỉ kiểm tra lựa chọn hợp lệ với hồ sơ, cho phép thiếu người/UAV. Không khóa lịch
+    /// (UAV ghi bằng booking Draft), không đánh dấu hồ sơ đã dùng, không báo ai: nháp chỉ Manager/SystemAdmin thấy.
+    /// </summary>
+    private async Task<Mission> SaveDraftMissionAsync(PreMissionAssessment assessment, CreateMissionFromAssessmentRequest request, CancellationToken ct)
+    {
+        var personnel = request.Personnel ?? new List<MissionPersonnelAssignmentRequest>();
+        var droneIds = request.DroneIds ?? new List<Guid>();
+        ValidateSelectionShape(assessment, personnel, droneIds);
+
+        var mission = NewMission(assessment, request, MissionStatus.Draft);
+        ApplyDraftSelection(mission, assessment, personnel, droneIds, request.ConfirmationDeadline, request.ManagerInstructions);
+        await MissionRepository.ApplyPriorityDefectsAsync(_db, mission, request.PriorityDefects, ct);
+        _db.Missions.Add(mission);
+        Audit(mission.Id, "MISSION_DRAFT_SAVED", "{}", "{}", "Missions");
+        await SaveTranslatingConstraintsAsync(ct);
+        return mission;
+    }
+
+    /// <summary>Ghi người và UAV đã chọn vào nháp. UAV đầu danh sách là UAV chính (Mission.UavId), các UAV còn lại ở booking Draft.</summary>
+    private void ApplyDraftSelection(
+        Mission mission, PreMissionAssessment assessment, IReadOnlyList<MissionPersonnelAssignmentRequest> personnel,
+        IReadOnlyList<Guid> droneIds, DateTime? confirmationDeadline, string? managerInstructions)
+    {
+        mission.AssignedToUserId = personnel
+            .Where(p => string.Equals(p.Role, MissionAssignment.InspectorRole, StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.UserId)
+            .FirstOrDefault(personnel.Count > 0 ? personnel[0].UserId : _current.UserId);
+        mission.UavId = droneIds.Count > 0 ? droneIds[0] : null;
+        mission.DroneCode = string.Empty;
+        mission.ConfirmationDeadline = confirmationDeadline.HasValue ? ToUtc(confirmationDeadline.Value) : null;
+        mission.ManagerInstructions = TrimInstructions(managerInstructions);
+        AddAssignments(mission, personnel);
+
+        foreach (var droneId in droneIds)
+        {
+            _db.ResourceBookings.Add(new ResourceBooking
+            {
+                MissionId = mission.Id,
+                DroneId = droneId,
+                StartAt = assessment.PlannedStart,
+                EndAt = assessment.PlannedEnd,
+                Status = ResourceBookingStatus.Draft
+            });
         }
     }
 
@@ -1081,6 +1197,133 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         );
         return await CreateMissionFromAssessmentAsync(request, ct);
     }
+
+    public async Task<DraftMissionDto> GetDraftMissionAsync(Guid missionId, CancellationToken ct)
+    {
+        await RequireManager(ct);
+        var (mission, assessment) = await LoadDraftAsync(missionId, ct);
+        await EnsureManagerHasAssessmentAccessAsync(assessment, ct);
+        return ToDraftDto(mission, assessment.Id);
+    }
+
+    public async Task<DraftMissionDto> UpdateDraftMissionAsync(Guid missionId, UpdateDraftMissionRequest request, CancellationToken ct)
+    {
+        await RequireManager(ct);
+        var (mission, assessment) = await LoadDraftAsync(missionId, ct);
+        await EnsureManagerHasAssessmentAccessAsync(assessment, ct);
+
+        var personnel = request.Personnel ?? new List<MissionPersonnelAssignmentRequest>();
+        var droneIds = request.DroneIds ?? new List<Guid>();
+        ValidateSelectionShape(assessment, personnel, droneIds);
+
+        mission.Title = request.Title;
+        mission.Description = request.Description ?? string.Empty;
+        mission.Priority = request.Priority;
+        mission.Objective = request.Objective;
+        mission.TriggerReason = request.EmergencyReason;
+        mission.IsImmediate = request.IsImmediate;
+
+        // Nháp chưa khóa lịch và chưa báo ai, nên thay hẳn danh sách người và UAV đã chọn.
+        _db.MissionAssignments.RemoveRange(mission.Assignments);
+        mission.Assignments.Clear();
+        _db.ResourceBookings.RemoveRange(DraftDroneBookings(mission));
+        ApplyDraftSelection(mission, assessment, personnel, droneIds, request.ConfirmationDeadline, request.ManagerInstructions);
+        await MissionRepository.ApplyPriorityDefectsAsync(_db, mission, request.PriorityDefects, ct);
+
+        Audit(mission.Id, "MISSION_DRAFT_UPDATED", "{}", "{}", "Missions");
+        await SaveTranslatingConstraintsAsync(ct);
+        return ToDraftDto(mission, assessment.Id);
+    }
+
+    public async Task<Mission> DispatchDraftMissionAsync(Guid missionId, DispatchDraftMissionRequest? request, CancellationToken ct)
+    {
+        await RequireManager(ct);
+        var (mission, assessment) = await LoadDraftAsync(missionId, ct);
+        await EnsureManagerHasAssessmentAccessAsync(assessment, ct);
+
+        if (assessment.Status == PreMissionAssessmentStatus.Completed)
+            throw new BusinessRuleException("ASSESSMENT_ALREADY_COMPLETED", "Đánh giá tiền nhiệm vụ đã hoàn thành tạo nhiệm vụ bay.");
+        await EnsureAssessmentUsableAsync(assessment, ct);
+
+        // Kiểm tra lại toàn bộ như lúc tạo thẳng; trượt thì ném lỗi trước khi ghi gì, nháp giữ nguyên để sửa tiếp.
+        var dispatchRequest = DraftAsRequest(mission, assessment.Id, request?.ConfirmationDeadline);
+        var plan = await ValidateDispatchAsync(assessment, dispatchRequest, mission.Id, ct);
+
+        // Booking Draft chỉ ghi lựa chọn; khi gửi xác nhận thay bằng booking Active khóa lịch thật.
+        _db.ResourceBookings.RemoveRange(DraftDroneBookings(mission));
+        return await CommitDispatchAsync(mission, assessment, dispatchRequest, plan, "MISSION_DISPATCHED_FROM_DRAFT", ct);
+    }
+
+    private async Task<(Mission Mission, PreMissionAssessment Assessment)> LoadDraftAsync(Guid missionId, CancellationToken ct)
+    {
+        var mission = await _db.Missions
+            .Include(m => m.Assignments)
+            .Include(m => m.ResourceBookings)
+            .Include(m => m.PriorityDefects).ThenInclude(p => p.Category)
+            .SingleOrDefaultAsync(m => m.Id == missionId, ct)
+            ?? throw new NotFoundException("Mission", missionId);
+        if (mission.Status != MissionStatus.Draft)
+            throw new BusinessRuleException("INVALID_MISSION_STATE", "Chỉ nhiệm vụ nháp mới được sửa hoặc gửi xác nhận theo cách này.");
+        if (!mission.PreMissionAssessmentId.HasValue)
+            throw new BusinessRuleException("INVALID_MISSION_STATE", "Nhiệm vụ nháp không gắn hồ sơ tiền nhiệm vụ.");
+
+        var assessment = await LoadAssessmentForMissionAsync(mission.PreMissionAssessmentId.Value, ct);
+        return (mission, assessment);
+    }
+
+    private static List<ResourceBooking> DraftDroneBookings(Mission mission) => mission.ResourceBookings
+        .Where(b => b.Status == ResourceBookingStatus.Draft && b.DroneId.HasValue)
+        .ToList();
+
+    /// <summary>UAV đã chọn theo đúng thứ tự: UAV chính trước, sau đó các UAV còn lại trong booking Draft.</summary>
+    private static List<Guid> DraftDroneIds(Mission mission)
+    {
+        var droneIds = DraftDroneBookings(mission).Select(b => b.DroneId!.Value).ToList();
+        if (mission.UavId.HasValue && droneIds.Remove(mission.UavId.Value))
+            droneIds.Insert(0, mission.UavId.Value);
+        return droneIds;
+    }
+
+    private static List<MissionPersonnelAssignmentRequest> DraftPersonnel(Mission mission) => mission.Assignments
+        .Where(a => a.Status == MissionAssignmentStatus.Active && !a.IsDeleted)
+        .Select(a => new MissionPersonnelAssignmentRequest(a.UserId, a.AssignmentRole, a.IsRequired))
+        .ToList();
+
+    private static List<string> DraftPriorityDefects(Mission mission) => mission.PriorityDefects
+        .Where(p => p.Category != null)
+        .Select(p => p.Category!.CategoryCode)
+        .ToList();
+
+    private static CreateMissionFromAssessmentRequest DraftAsRequest(Mission mission, Guid assessmentId, DateTime? confirmationDeadline) => new(
+        assessmentId,
+        mission.Title,
+        mission.Description,
+        DraftPersonnel(mission),
+        DraftDroneIds(mission),
+        mission.IdempotencyKey,
+        mission.Priority,
+        mission.Objective,
+        DraftPriorityDefects(mission),
+        mission.TriggerReason,
+        mission.IsImmediate,
+        confirmationDeadline ?? mission.ConfirmationDeadline,
+        mission.ManagerInstructions);
+
+    private static DraftMissionDto ToDraftDto(Mission mission, Guid assessmentId) => new(
+        mission.Id,
+        mission.MissionCode,
+        assessmentId,
+        mission.Title,
+        mission.Description,
+        DraftPersonnel(mission),
+        DraftDroneIds(mission),
+        mission.Priority,
+        mission.Objective,
+        DraftPriorityDefects(mission),
+        mission.TriggerReason,
+        mission.IsImmediate,
+        mission.ConfirmationDeadline,
+        mission.ManagerInstructions);
 
     public async Task<PreMissionAssessment> MarkCompletedAsync(Guid assessmentId, Guid? missionId, CancellationToken ct)
     {

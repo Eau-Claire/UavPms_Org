@@ -12,6 +12,7 @@ using UavPms.OperationsService.Application.Features.Missions.Queries.GetMyMissio
 using UavPms.OperationsService.Application.Features.Missions.Queries.ListMissions;
 using UavPms.Shared.Contracts.Constants;
 
+using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Features.Assessments.DTOs;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
 using UavPms.OperationsService.Application.Features.Telemetry.DTOs;
@@ -27,13 +28,49 @@ public class MissionController : ControllerBase
 {
     private readonly ISender _mediator;
     private readonly IMissionLifecycleService? _lifecycle;
+    private readonly IPreMissionAssessmentService? _assessments;
 
     public MissionController(
         ISender mediator,
-        IMissionLifecycleService? lifecycle = null)
+        IMissionLifecycleService? lifecycle = null,
+        IPreMissionAssessmentService? assessments = null)
     {
         _mediator = mediator;
         _lifecycle = lifecycle;
+        _assessments = assessments;
+    }
+
+    /// <summary>Nội dung nhiệm vụ nháp (tạo từ hồ sơ tiền nhiệm vụ với saveAsDraft) để mở lại màn hình sửa.</summary>
+    [HttpGet("{id:guid}/draft")]
+    [Authorize(Roles = UserRoles.AdminAndManager)]
+    public async Task<IActionResult> GetDraft(Guid id, CancellationToken ct)
+    {
+        var draft = await _assessments!.GetDraftMissionAsync(id, ct);
+        return Ok(new ApiResponse(true, "Draft mission retrieved", draft));
+    }
+
+    /// <summary>Sửa nhiệm vụ nháp: thông tin, nhân sự theo 3 vai trò, UAV. Nháp không khóa lịch và chưa báo ai.</summary>
+    [HttpPut("{id:guid}/draft")]
+    [Authorize(Roles = UserRoles.AdminAndManager)]
+    public async Task<IActionResult> UpdateDraft(Guid id, [FromBody] UpdateDraftMissionRequest request, CancellationToken ct)
+    {
+        var draft = await _assessments!.UpdateDraftMissionAsync(id, request, ct);
+        return Ok(new ApiResponse(true, "Draft mission saved", draft));
+    }
+
+    /// <summary>Gửi xác nhận nhiệm vụ nháp: kiểm tra đủ điều kiện, khóa lịch, chuyển Draft → PendingAcceptance và báo thành viên.</summary>
+    [HttpPost("{id:guid}/dispatch")]
+    [Authorize(Roles = UserRoles.AdminAndManager)]
+    public async Task<IActionResult> DispatchDraft(Guid id, [FromBody] DispatchDraftMissionRequest? request, CancellationToken ct)
+    {
+        var mission = await _assessments!.DispatchDraftMissionAsync(id, request, ct);
+        return Ok(new ApiResponse(true, "Mission dispatched", new
+        {
+            mission.Id,
+            mission.MissionCode,
+            Status = mission.Status.ToString(),
+            mission.ConfirmationDeadline
+        }));
     }
 
     [HttpPost("{id:guid}/scope/resolve")]
