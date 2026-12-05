@@ -16,7 +16,7 @@ public class UpdateTicketStatusRequest
 {
     public string Status { get; set; } = string.Empty;
 
-    /// <summary>Bắt buộc khi Manager trả phiếu PendingVerification về InProgress để làm lại (FR-014).</summary>
+    /// <summary>Bắt buộc khi Manager trả phiếu PendingVerification về InProgress để làm lại (FR-014) và khi hủy phiếu.</summary>
     public string? Reason { get; set; }
 }
 

@@ -21,6 +21,9 @@ public static class NotificationTypes
     /// <summary>Technician cũ được báo phiếu đã chuyển cho người khác (chỉ trong app, không email).</summary>
     public const string MaintenanceUnassigned = "MAINTENANCE_UNASSIGNED";
 
+    /// <summary>Phiếu bảo trì bị hủy: báo Technician đang giữ phiếu và Manager phụ trách (trừ người vừa hủy), chỉ trong app.</summary>
+    public const string MaintenanceCancelled = "MAINTENANCE_CANCELLED";
+
     /// <summary>Manager của nhiệm vụ được báo phiếu bảo trì vừa tự sinh khi duyệt defect.</summary>
     public const string MaintenanceTicketCreated = "MAINTENANCE_TICKET_CREATED";
 

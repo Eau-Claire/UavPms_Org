@@ -11,6 +11,9 @@ public static class ConflictErrorCodes
     /// <summary>Xóa cột / vùng / Drone khi còn nhiệm vụ chưa kết thúc dùng tới nó.</summary>
     public const string ResourceInActiveMission = "RESOURCE_IN_ACTIVE_MISSION";
 
+    /// <summary>Defect đã có phiếu bảo trì đang mở (chưa đóng / hủy) thì không tạo thêm phiếu thứ hai.</summary>
+    public const string TicketAlreadyOpen = "TICKET_ALREADY_OPEN";
+
     private static readonly HashSet<string> Codes = new(StringComparer.Ordinal)
     {
         "INVALID_MISSION_STATE",
@@ -36,7 +39,8 @@ public static class ConflictErrorCodes
         "DRONE_REGION_MISMATCH",
         "FC_ALREADY_PAIRED",
         "REQUIRED_ACCEPTANCE_PENDING",
-        ResourceInActiveMission
+        ResourceInActiveMission,
+        TicketAlreadyOpen
     };
 
     public static bool IsConflict(string? code)

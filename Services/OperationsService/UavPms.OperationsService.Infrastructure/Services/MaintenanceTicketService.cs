@@ -23,6 +23,8 @@ namespace UavPms.OperationsService.Infrastructure.Services;
 
 public class MaintenanceTicketService : IMaintenanceTicketService
 {
+    private const int MaxCancelReasonLength = 500;
+
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserServices _currentUser;
     private readonly IFileStorageService? _fileStorage;
@@ -83,6 +85,14 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             throw new ForbiddenException("TICKET_REGION_SCOPE_REQUIRED");
         }
         await EnsureTechnicianEligibleAsync(tech, ticketRegionId, ct);
+
+        // Mỗi defect chỉ một phiếu đang mở; phiếu cũ đã đóng hoặc hủy thì được tạo phiếu mới.
+        var hasOpenTicket = await _db.MaintenanceTickets.AnyAsync(t => t.AnomalyId == anomaly.Id && !t.IsDeleted &&
+            t.Status != TicketStatus.Closed && t.Status != TicketStatus.Cancelled, ct);
+        if (hasOpenTicket)
+        {
+            throw new BusinessRuleException(ConflictErrorCodes.TicketAlreadyOpen, "This defect already has an open maintenance ticket.");
+        }
 
         // 7. Generate TicketCode
         var today = DateTime.UtcNow.Date;
@@ -431,11 +441,22 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             {
                 throw new ForbiddenException("TICKET_CANCEL_REQUIRES_MANAGER: Only a Manager or SystemAdmin can cancel a ticket.");
             }
+            // Chỉ hủy khi chưa ai bắt đầu sửa; đã sửa thì đi tiếp tới nghiệm thu để giữ minh chứng và vật tư đã dùng.
             if (ticket.Status is not (TicketStatus.Open or TicketStatus.Assigned))
             {
-                throw new BusinessRuleException($"Only Open or Assigned tickets can be cancelled; current status is '{ticket.Status}'.");
+                throw new BusinessRuleException("TICKET_CANCEL_NOT_ALLOWED",
+                    $"Only Open or Assigned tickets can be cancelled; current status is '{ticket.Status}'.");
             }
-            ticket.Status = TicketStatus.Cancelled;
+            // Lý do bắt buộc để người giữ phiếu và người tra cứu sau này biết vì sao phiếu bị dừng.
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                throw new BusinessRuleException("CANCEL_REASON_REQUIRED", "A reason is required to cancel a maintenance ticket.");
+            }
+            if (reason.Trim().Length > MaxCancelReasonLength)
+            {
+                throw new BusinessRuleException("CANCEL_REASON_TOO_LONG", $"The cancel reason is limited to {MaxCancelReasonLength} characters.");
+            }
+            CancelTicket(ticket, reason.Trim());
         }
         else
         {
@@ -956,6 +977,38 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             Payload = JsonSerializer.Serialize(ticketEvent),
             OccurredAt = now
         });
+    }
+
+    /// <summary>
+    /// Chuyển phiếu sang Cancelled, ghi audit kèm lý do và báo Technician đang giữ phiếu + Manager phụ trách
+    /// (người vừa hủy thì không tự báo). Defect giữ nguyên trạng thái đã duyệt nên Manager tạo được phiếu mới nếu vẫn cần sửa.
+    /// </summary>
+    private void CancelTicket(MaintenanceTicket ticket, string reason)
+    {
+        var previousStatus = ticket.Status.ToString();
+        ticket.Status = TicketStatus.Cancelled;
+        _db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = _currentUser.UserId,
+            TableName = "MaintenanceTickets",
+            RecordId = ticket.Id,
+            ActionType = "TicketCancelled",
+            OldValues = JsonSerializer.Serialize(new { Status = previousStatus }),
+            NewValues = JsonSerializer.Serialize(new { Status = ticket.Status.ToString(), Reason = reason }),
+            IpAddress = _currentUser.IpAddress ?? "",
+            UserAgent = _currentUser.UserAgent ?? "",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        const string title = "Phiếu bảo trì đã bị hủy";
+        NotifyTicketParty(ticket.TechnicianId, ticket, NotificationTypes.MaintenanceCancelled, title,
+            $"Phiếu bảo trì {ticket.TicketCode} đã bị hủy: {reason}. Bạn không cần xử lý phiếu này nữa.");
+        if (ticket.ManagerId != ticket.TechnicianId)
+        {
+            NotifyTicketParty(ticket.ManagerId, ticket, NotificationTypes.MaintenanceCancelled, title,
+                $"Phiếu bảo trì {ticket.TicketCode} đã bị hủy: {reason}. Nếu khuyết tật vẫn cần sửa, hãy tạo phiếu mới.");
+        }
     }
 
     /// <summary>Loại minh chứng hợp lệ: Before / After (không gửi thì After để tương thích client cũ).</summary>
