@@ -64,15 +64,7 @@ public sealed class PreMissionAssessmentV2Controller : ControllerBase
         [FromQuery] string? search = null,
         CancellationToken ct = default)
     {
-        var list = await _service.ListAsync(status, ct);
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLowerInvariant();
-            list = list.Where(a =>
-                (a.Findings != null && a.Findings.ToLowerInvariant().Contains(s)) ||
-                (a.EvaluationPolicyVersion != null && a.EvaluationPolicyVersion.ToLowerInvariant().Contains(s))
-            ).ToList();
-        }
+        var list = await _service.ListAsync(status, search, ct);
 
         var pagedList = list.Skip((Math.Max(1, page) - 1) * pageSize).Take(pageSize).ToList();
         return Ok(pagedList.Select(a => a.ToDto()));

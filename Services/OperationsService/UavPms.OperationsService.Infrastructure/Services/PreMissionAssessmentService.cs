@@ -349,7 +349,12 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         return await ListAsync(null, ct);
     }
 
-    public async Task<IReadOnlyList<PreMissionAssessment>> ListAsync(string? status, CancellationToken ct)
+    public Task<IReadOnlyList<PreMissionAssessment>> ListAsync(string? status, CancellationToken ct)
+    {
+        return ListAsync(status, null, ct);
+    }
+
+    public async Task<IReadOnlyList<PreMissionAssessment>> ListAsync(string? status, string? search, CancellationToken ct)
     {
         await RequireAssessmentReader(ct);
 
@@ -406,6 +411,8 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             }
         }
 
+        query = ApplySearch(query, search);
+
         var list = await query
             .OrderByDescending(x => x.CreatedAt)
             .Take(100)
@@ -433,6 +440,27 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
         return list;
     }
+
+    /// <summary>
+    /// Tìm theo mã hiển thị PMA-XXXXXXXX (8 ký tự đầu của Id), tên vùng, mã / tên nhiệm vụ, mã cột hoặc tên Manager.
+    /// Mã PMA không lưu thành cột nên so theo tiền tố của Id; lọc trong SQL để phiếu cũ ngoài 100 dòng mới nhất vẫn tìm được.
+    /// </summary>
+    private static IQueryable<PreMissionAssessment> ApplySearch(IQueryable<PreMissionAssessment> query, string? search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return query;
+
+        var term = search.Trim().ToLowerInvariant();
+        var idPrefix = term.StartsWith(AssessmentCodePrefix, StringComparison.Ordinal) ? term[AssessmentCodePrefix.Length..] : term;
+        return query.Where(x =>
+            (idPrefix.Length > 0 && x.Id.ToString().StartsWith(idPrefix)) ||
+            (x.Region != null && x.Region.Name.ToLower().Contains(term)) ||
+            (x.Mission != null && (x.Mission.MissionCode.ToLower().Contains(term) || x.Mission.Title.ToLower().Contains(term))) ||
+            (x.Manager != null && x.Manager.FullName.ToLower().Contains(term)) ||
+            x.Towers.Any(t => t.Tower != null && t.Tower.TowerCode.ToLower().Contains(term)));
+    }
+
+    private const string AssessmentCodePrefix = "pma-";
 
     public static PreMissionAssessmentStatus? NormalizeAssessmentStatusFilter(string? status)
     {
