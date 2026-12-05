@@ -3,7 +3,8 @@
 # login -> upload a known bird-nest image -> wait for the AI run -> check the stored anomaly -> clean up.
 #
 # Required env: SMOKE_API_URL, SMOKE_EMAIL, SMOKE_PASSWORD, SMOKE_MISSION_ID
-# Optional env: SMOKE_OTP (needed when login asks for an OTP), SMOKE_TIMEOUT (seconds, default 180),
+# Optional env: SMOKE_DEVICE_TRUST_TOKEN (trusted-device token of the smoke account, so login skips the OTP;
+#               there is no fixed OTP), SMOKE_TIMEOUT (seconds, default 180),
 #               SMOKE_REQUIRE_DETECTION (default true), SMOKE_FIXTURE, DB_CONTAINER/DB_USER/DB_NAME
 set -u
 
@@ -40,7 +41,8 @@ trap cleanup EXIT
 [ -f "$FIXTURE" ] || die "fixture not found: $FIXTURE"
 echo "== AI smoke test against $API (mission $SMOKE_MISSION_ID)"
 
-# 1. Login (with OTP when the account requires it).
+# 1. Login. OTPs are random and emailed, so a CI run cannot answer one: the smoke account logs in as a
+#    trusted device instead (each login extends the trust, so a regular deploy keeps the token alive).
 # Services may still be warming up right after a deploy: retry only while the API is unreachable
 # or answers 5xx. A real answer (success or rejected credentials) stops immediately, so a wrong
 # password never hammers the account.
@@ -48,6 +50,7 @@ login=""
 for attempt in 1 2 3 4 5 6; do
   code="$(curl -sS -o "$work/login.json" -w '%{http_code}' -X POST "$API/api/v1/auth/login" \
     -H 'Content-Type: application/json' \
+    -H "X-Device-Trust-Token: ${SMOKE_DEVICE_TRUST_TOKEN:-}" \
     -d "{\"email\":\"$SMOKE_EMAIL\",\"password\":\"$SMOKE_PASSWORD\"}" 2>/dev/null || echo 000)"
   login="$(cat "$work/login.json" 2>/dev/null)"
   case "$code" in 000|5??) ;; *) break ;; esac
@@ -58,10 +61,7 @@ grep -q '"success"[[:space:]]*:[[:space:]]*true' <<<"$login" \
   || die "login rejected (HTTP $code): $(head -c 200 <<<"$login") - check the SMOKE_EMAIL/SMOKE_PASSWORD secrets"
 token="$(json_field accessToken <<<"$login")"
 if [ -z "$token" ] && grep -q 'OTP required' <<<"$login"; then
-  [ -n "${SMOKE_OTP:-}" ] || die "login requires an OTP but SMOKE_OTP is not set"
-  verify="$(curl -sS -X POST "$API/api/v1/auth/otp/verify" -H 'Content-Type: application/json' \
-    -d "{\"email\":\"$SMOKE_EMAIL\",\"otp\":\"$SMOKE_OTP\",\"purpose\":\"Login\"}")" || die "OTP request failed"
-  token="$(json_field accessToken <<<"$verify")"
+  die "login asked for an OTP: SMOKE_DEVICE_TRUST_TOKEN is missing or expired - renew it with one real OTP login"
 fi
 [ -n "$token" ] || die "no access token (login response: $(head -c 300 <<<"$login"))"
 echo "OK    logged in"

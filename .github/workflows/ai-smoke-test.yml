@@ -28,7 +28,7 @@ jobs:
           SMOKE_API_URL: ${{ secrets.SMOKE_API_URL || 'https://uavpms.ddns.net' }}
           SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
-          SMOKE_OTP: ${{ secrets.SMOKE_OTP }}
+          SMOKE_DEVICE_TRUST_TOKEN: ${{ secrets.SMOKE_DEVICE_TRUST_TOKEN }}
           SMOKE_MISSION_ID: ${{ secrets.SMOKE_MISSION_ID }}
         with:
           host: ${{ secrets.SERVER_HOST }}
@@ -37,7 +37,7 @@ jobs:
           port: ${{ secrets.SERVER_PORT }}
           timeout: 30s
           command_timeout: 10m
-          envs: DEPLOY_PATH,SMOKE_API_URL,SMOKE_EMAIL,SMOKE_PASSWORD,SMOKE_OTP,SMOKE_MISSION_ID
+          envs: DEPLOY_PATH,SMOKE_API_URL,SMOKE_EMAIL,SMOKE_PASSWORD,SMOKE_DEVICE_TRUST_TOKEN,SMOKE_MISSION_ID
           script_stop: true
           script: |
             set -e
