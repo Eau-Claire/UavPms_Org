@@ -181,11 +181,13 @@ namespace UavPms.OperationsService.Infrastructure.Repositories
 
             var items = await query
                 .OrderByDescending(a => a.CreatedAt)
+                .ThenBy(a => a.Id)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .Select(a => new RecentDefectModel
                 {
-                    InspectionId = a.MediaId,
+                    InspectionId = a.Id,
+                    MediaId = a.MediaId,
                     MissionId = a.Media!.MissionId,
                     MissionTitle = !string.IsNullOrEmpty(a.Media.Mission!.Description) 
                     ? a.Media.Mission.Description : a.Media.Mission.MissionCode,

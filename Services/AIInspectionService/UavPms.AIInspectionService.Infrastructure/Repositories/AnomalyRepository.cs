@@ -28,6 +28,8 @@ public class AnomalyRepository : GenericRepository<DetectedAnomaly>, IAnomalyRep
     {
         return await WithDetails(visibility)
             .Where(a => a.SupersededById == null)
+            .OrderByDescending(a => a.CreatedAt)
+            .ThenBy(a => a.Id)
             .ToListAsync();
     }
 
@@ -36,6 +38,9 @@ public class AnomalyRepository : GenericRepository<DetectedAnomaly>, IAnomalyRep
         return await WithDetails(visibility)
             .Where(a => a.SupersededById == null &&
                         (a.ValidationStatus == DetectedAnomaly.StatusInReview || a.ValidationStatus == DetectedAnomaly.StatusPending))
+            // Mới nhất trước: controller phân trang trên danh sách này, thiếu ORDER BY thì trang 1 lấy ngẫu nhiên theo DB.
+            .OrderByDescending(a => a.CreatedAt)
+            .ThenBy(a => a.Id)
             .ToListAsync();
     }
 

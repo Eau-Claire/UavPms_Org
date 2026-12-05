@@ -27,7 +27,9 @@ public class GetRecentDefectsQueryHandler : IRequestHandler<GetRecentDefectsQuer
             x.MissionTitle,
             x.ImageUrl,
             x.DefectType,
-            x.DetectedAt
+            x.DetectedAt,
+            x.InspectionId,
+            x.MediaId
             )).ToList();
 
         var totalPages = request.PageSize > 0 ? 
