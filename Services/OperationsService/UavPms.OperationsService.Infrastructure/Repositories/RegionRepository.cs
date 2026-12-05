@@ -37,4 +37,12 @@ public class RegionRepository : GenericRepository<Region>, IRegionRepository
 
         return (items, totalCount);
     }
+
+    public Task<bool> CodeExistsAsync(string code, Guid? excludeId)
+    {
+        // Index unique trên Code tính mọi dòng, nên kiểm tra phải bỏ cả bộ lọc xóa mềm lẫn phạm vi vùng của người gọi.
+        return _context.Regions
+            .IgnoreQueryFilters()
+            .AnyAsync(r => r.Code == code && (excludeId == null || r.Id != excludeId.Value));
+    }
 }

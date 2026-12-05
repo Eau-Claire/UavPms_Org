@@ -9,4 +9,7 @@ public interface IRegionRepository : IGenericRepository<Region>
         int pageSize,
         string? searchTerm
     );
+
+    /// <summary>Mã đã được khu vực khác dùng (tính cả khu vực đã xóa mềm và ngoài phạm vi người gọi).</summary>
+    Task<bool> CodeExistsAsync(string code, Guid? excludeId);
 }

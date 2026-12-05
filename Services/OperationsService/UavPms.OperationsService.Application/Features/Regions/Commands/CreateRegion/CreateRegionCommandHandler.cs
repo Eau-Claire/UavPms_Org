@@ -2,6 +2,7 @@ using MediatR;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Features.Regions.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
@@ -21,16 +22,21 @@ public class CreateRegionCommandHandler : IRequestHandler<CreateRegionCommand, R
 
     public async Task<RegionDto> Handle(CreateRegionCommand request, CancellationToken cancellationToken)
     {
+        var code = RegionFieldRules.NormalizeCode(request.Code);
+        if (await _regionRepository.CodeExistsAsync(code, excludeId: null))
+            throw new BusinessRuleException(RegionFieldRules.DuplicateCodeError, $"Mã khu vực '{code}' đã tồn tại.");
+
         var region = new Region
         {
             Id = Guid.NewGuid(),
-            Name = request.RegionName,
+            Code = code,
+            Name = request.Name.Trim(),
             CreatedAt = DateTime.UtcNow
         };
 
         await _regionRepository.AddAsync(region);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return new RegionDto(region.Id, region.Name, null);
+        return RegionDto.From(region);
     }
 }

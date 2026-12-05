@@ -5,6 +5,9 @@ namespace UavPms.OperationsService.Domain.Entities;
 
 public class Region : BaseEntity
 {
+    public const int CodeMaxLength = 50;
+    public const int NameMaxLength = 150;
+
     public string Name { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;

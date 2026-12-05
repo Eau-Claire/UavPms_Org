@@ -35,7 +35,7 @@ public class RegionCommandHandlerTests
     {
         // Arrange
         var handler = new CreateRegionCommandHandler(_regionRepositoryMock.Object, _unitOfWorkMock.Object);
-        var command = new CreateRegionCommand("Northern Substation Region");
+        var command = new CreateRegionCommand(" hcm-north ", "Northern Substation Region");
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -43,7 +43,9 @@ public class RegionCommandHandlerTests
         // Assert
         result.Should().NotBeNull();
         result.RegionName.Should().Be("Northern Substation Region");
-        _regionRepositoryMock.Verify(r => r.AddAsync(It.Is<Region>(x => x.Name == "Northern Substation Region")), Times.Once);
+        result.Code.Should().Be("HCM-NORTH");
+        result.IsActive.Should().BeTrue();
+        _regionRepositoryMock.Verify(r => r.AddAsync(It.Is<Region>(x => x.Name == "Northern Substation Region" && x.Code == "HCM-NORTH")), Times.Once);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -60,7 +62,7 @@ public class RegionCommandHandlerTests
         _regionRepositoryMock.Setup(r => r.GetByIdAsync(regionId, true)).ReturnsAsync(existingRegion);
 
         var handler = new UpdateRegionCommandHandler(_regionRepositoryMock.Object, _unitOfWorkMock.Object);
-        var command = new UpdateRegionCommand(regionId, "Updated Region Name");
+        var command = new UpdateRegionCommand(regionId, "HCM-UPD", "Updated Region Name");
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -80,7 +82,7 @@ public class RegionCommandHandlerTests
         _regionRepositoryMock.Setup(r => r.GetByIdAsync(regionId, true)).ReturnsAsync((Region?)null);
 
         var handler = new UpdateRegionCommandHandler(_regionRepositoryMock.Object, _unitOfWorkMock.Object);
-        var command = new UpdateRegionCommand(regionId, "New Name");
+        var command = new UpdateRegionCommand(regionId, "HCM-NEW", "New Name");
 
         // Act
         Func<Task> act = async () => await handler.Handle(command, CancellationToken.None);
@@ -200,4 +202,50 @@ public class RegionCommandHandlerTests
     }
 
     #endregion
+
+    [Fact]
+    public async Task CreateRegion_DuplicateCode_ThrowsConflictAndDoesNotSave()
+    {
+        _regionRepositoryMock.Setup(r => r.CodeExistsAsync("HCM-Q1-BN", null)).ReturnsAsync(true);
+        var handler = new CreateRegionCommandHandler(_regionRepositoryMock.Object, _unitOfWorkMock.Object);
+
+        var act = () => handler.Handle(new CreateRegionCommand("hcm-q1-bn", "Bến Nghé"), CancellationToken.None);
+
+        (await act.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("DUPLICATE_RESOURCE");
+        _regionRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Region>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateRegion_CodeTakenByAnotherRegion_ThrowsConflict_ButOwnCodeIsAllowed()
+    {
+        var regionId = Guid.NewGuid();
+        _regionRepositoryMock.Setup(r => r.GetByIdAsync(regionId, true))
+            .ReturnsAsync(() => new Region { Id = regionId, Code = "HCM-Q1-BN", Name = "Bến Nghé" });
+        _regionRepositoryMock.Setup(r => r.CodeExistsAsync("HCM-Q1-BT", regionId)).ReturnsAsync(true);
+        var handler = new UpdateRegionCommandHandler(_regionRepositoryMock.Object, _unitOfWorkMock.Object);
+
+        var taken = () => handler.Handle(new UpdateRegionCommand(regionId, "HCM-Q1-BT", "Bến Nghé"), CancellationToken.None);
+        (await taken.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("DUPLICATE_RESOURCE");
+
+        var own = await handler.Handle(new UpdateRegionCommand(regionId, "HCM-Q1-BN", "Bến Nghé Mới"), CancellationToken.None);
+        own.Name.Should().Be("Bến Nghé Mới");
+    }
+
+    [Theory]
+    [InlineData("", "Tên", false)]
+    [InlineData("HCM-Q1", "", false)]
+    [InlineData("HCM-Q1", "Tên", true)]
+    public void CreateRegionValidator_RequiresCodeAndName(string code, string name, bool valid)
+    {
+        new CreateRegionCommandValidator().Validate(new CreateRegionCommand(code, name)).IsValid.Should().Be(valid);
+    }
+
+    [Fact]
+    public void CreateRegionValidator_RejectsTooLongFields()
+    {
+        var validator = new CreateRegionCommandValidator();
+        validator.Validate(new CreateRegionCommand(new string('A', 51), "Tên")).IsValid.Should().BeFalse();
+        validator.Validate(new CreateRegionCommand("HCM", new string('a', 151))).IsValid.Should().BeFalse();
+        validator.Validate(new CreateRegionCommand(new string('A', 50), new string('a', 150))).IsValid.Should().BeTrue();
+    }
 }

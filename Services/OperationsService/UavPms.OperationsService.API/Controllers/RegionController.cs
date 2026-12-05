@@ -45,7 +45,7 @@ public class RegionController : ControllerBase
     [Authorize(Roles = UserRoles.SystemAdmin)]
     public async Task<IActionResult> Create([FromBody] CreateRegionRequest request)
     {
-        var command = new CreateRegionCommand(request.RegionName);
+        var command = new CreateRegionCommand(request.Code ?? string.Empty, request.ResolvedName);
         var result = await _mediator.Send(command);
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse(true, "Tạo vùng miền thành công.", result));
     }
@@ -54,7 +54,7 @@ public class RegionController : ControllerBase
     [Authorize(Roles = UserRoles.AdminAndManager)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateRegionRequest request)
     {
-        var command = new UpdateRegionCommand(id, request.RegionName);
+        var command = new UpdateRegionCommand(id, request.Code ?? string.Empty, request.ResolvedName);
         var result = await _mediator.Send(command);
         return Ok(new ApiResponse(true, "Cập nhật vùng miền thành công.", result));
     }
@@ -74,5 +74,13 @@ public class RegionController : ControllerBase
 // CÁC REQUEST DTO KHAI BÁO Ở CUỐI FILE CONTROLLER
 // ==========================================
 
-public record CreateRegionRequest(string RegionName);
-public record UpdateRegionRequest(string RegionName);
+// FE gửi cả `name` lẫn `regionName`; client cũ chỉ gửi `regionName`.
+public record CreateRegionRequest(string? Code, string? Name, string? RegionName)
+{
+    public string ResolvedName => Name ?? RegionName ?? string.Empty;
+}
+
+public record UpdateRegionRequest(string? Code, string? Name, string? RegionName)
+{
+    public string ResolvedName => Name ?? RegionName ?? string.Empty;
+}

@@ -2,9 +2,9 @@ using MediatR;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Features.Regions.DTOs;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
-using UavPms.OperationsService.Application.Common.Exceptions;
 
 namespace UavPms.OperationsService.Application.Features.Regions.Commands.UpdateRegion;
 
@@ -27,12 +27,17 @@ public class UpdateRegionCommandHandler : IRequestHandler<UpdateRegionCommand, R
             throw new NotFoundException("Region", request.Id);
         }
 
-        region.Name = request.RegionName;
+        var code = RegionFieldRules.NormalizeCode(request.Code);
+        if (await _regionRepository.CodeExistsAsync(code, excludeId: region.Id))
+            throw new BusinessRuleException(RegionFieldRules.DuplicateCodeError, $"Mã khu vực '{code}' đã tồn tại.");
+
+        region.Code = code;
+        region.Name = request.Name.Trim();
         region.UpdatedAt = DateTime.UtcNow;
 
         await _regionRepository.UpdateAsync(region);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return new RegionDto(region.Id, region.Name, region.Geom?.AsText());
+        return RegionDto.From(region);
     }
 }

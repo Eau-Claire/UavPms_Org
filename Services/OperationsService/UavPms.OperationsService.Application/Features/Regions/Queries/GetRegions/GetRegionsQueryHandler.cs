@@ -26,11 +26,7 @@ public class GetRegionsQueryHandler : IRequestHandler<GetRegionsQuery, Paginated
             request.SearchTerm
         );
 
-        var dtos = regions.Select(r => new RegionDto(
-            r.Id,
-            r.Name,
-            r.Geom?.AsText()
-        )).ToList();
+        var dtos = regions.Select(RegionDto.From).ToList();
 
         var totalPages = (int)Math.Ceiling((double)totalCount / request.PageSize);
         var pagination = new PaginationMetaData(request.Page, request.PageSize, totalCount, totalPages);
