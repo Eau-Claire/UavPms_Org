@@ -110,9 +110,83 @@ public class AnomalyTowerTests
         var result = await new AssignAnomalyTowerCommandHandler(new AnomalyRepository(db), new GenericRepository<Tower>(db), new UnitOfWork(db), AccessPolicyStub.AllowAll())
             .Handle(new AssignAnomalyTowerCommand(anomaly.Id, tower.Id), CancellationToken.None);
 
-        result.Should().Be(new AnomalyTowerAssignmentDto(anomaly.Id, tower.Id, "T-1", "Pending"));
+        result.Should().Be(new AnomalyTowerAssignmentDto(anomaly.Id, tower.Id, "T-1", "Pending", Lat, Lng));
         db.ChangeTracker.Clear();
         (await db.DetectedAnomalies.SingleAsync(a => a.Id == anomaly.Id)).TowerId.Should().Be(tower.Id);
+    }
+
+    private static Task<AnomalyTowerAssignmentDto> AssignAsync(ApplicationDbContext db, Guid anomalyId, Guid towerId) =>
+        new AssignAnomalyTowerCommandHandler(new AnomalyRepository(db), new GenericRepository<Tower>(db), new UnitOfWork(db), AccessPolicyStub.AllowAll())
+            .Handle(new AssignAnomalyTowerCommand(anomalyId, towerId), CancellationToken.None);
+
+    private static async Task<Point?> StoredLocationAsync(ApplicationDbContext db, Guid anomalyId)
+    {
+        db.ChangeTracker.Clear();
+        return (await db.DetectedAnomalies.SingleAsync(a => a.Id == anomalyId)).Location;
+    }
+
+    [Fact]
+    public async Task Assign_AnomalyWithoutGps_TakesTowerLocation()
+    {
+        await using var db = CreateContext();
+        var tower = NewTower("T-1", Lat, Lng);
+        db.Towers.Add(tower);
+        var (anomaly, _) = await SeedAnomalyAsync(db, null, null);
+
+        await AssignAsync(db, anomaly.Id, tower.Id);
+
+        var stored = await StoredLocationAsync(db, anomaly.Id);
+        stored.Should().NotBeNull();
+        stored!.Y.Should().Be(Lat);
+        stored.X.Should().Be(Lng);
+        stored.SRID.Should().Be(4326);
+    }
+
+    [Fact]
+    public async Task Assign_AnomalyWithOwnGps_KeepsItsLocation()
+    {
+        await using var db = CreateContext();
+        var tower = NewTower("T-1", Lat, Lng);
+        db.Towers.Add(tower);
+        var (anomaly, _) = await SeedAnomalyAsync(db, P(Lat + 0.001, Lng + 0.001), null);
+
+        var result = await AssignAsync(db, anomaly.Id, tower.Id);
+
+        result.Latitude.Should().Be(Lat + 0.001);
+        result.Longitude.Should().Be(Lng + 0.001);
+        (await StoredLocationAsync(db, anomaly.Id))!.Y.Should().Be(Lat + 0.001);
+    }
+
+    [Fact]
+    public async Task Reassign_LocationCopiedFromOldTower_FollowsNewTower()
+    {
+        await using var db = CreateContext();
+        var first = NewTower("T-1", Lat, Lng);
+        var second = NewTower("T-2", Lat + 0.002, Lng + 0.002);
+        db.Towers.AddRange(first, second);
+        var (anomaly, _) = await SeedAnomalyAsync(db, null, null);
+
+        await AssignAsync(db, anomaly.Id, first.Id);
+        var result = await AssignAsync(db, anomaly.Id, second.Id);
+
+        result.Latitude.Should().Be(Lat + 0.002);
+        var stored = await StoredLocationAsync(db, anomaly.Id);
+        stored!.Y.Should().Be(Lat + 0.002);
+        stored.X.Should().Be(Lng + 0.002);
+    }
+
+    [Fact]
+    public async Task Assign_TowerWithoutGeom_LeavesLocationEmpty()
+    {
+        await using var db = CreateContext();
+        var tower = new Tower { Id = Guid.NewGuid(), RegionId = Guid.NewGuid(), TowerCode = "T-0" };
+        db.Towers.Add(tower);
+        var (anomaly, _) = await SeedAnomalyAsync(db, null, null);
+
+        var result = await AssignAsync(db, anomaly.Id, tower.Id);
+
+        result.Latitude.Should().BeNull();
+        (await StoredLocationAsync(db, anomaly.Id)).Should().BeNull();
     }
 
     [Theory]
