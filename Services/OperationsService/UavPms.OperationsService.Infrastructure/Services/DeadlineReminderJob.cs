@@ -26,6 +26,7 @@ public sealed class DeadlineReminderJob : BackgroundService
     public const int DefaultMaintenanceDueHours = 24;
     public const int DefaultMaintenanceEmergencyDueHours = 2;
     public const int DefaultMissionOverdueMinutes = 30;
+    public const int DefaultMaintenanceVerificationDays = 2;
 
     // Nhiệm vụ còn mở (chưa Completed / Cancelled) mà đã có lịch: quá giờ kết thúc là bị bỏ quên.
     private static readonly MissionStatus[] OpenMissionStatuses =
@@ -88,6 +89,7 @@ public sealed class DeadlineReminderJob : BackgroundService
                    + await NotifyCheckInOverdueAsync(db, now, ct)
                    + await NotifyEmergencyReviewOverdueAsync(db, now, ct)
                    + await NotifyMaintenanceDeadlinesAsync(db, now, ct)
+                   + await NotifyPendingVerificationAsync(db, now, ct)
                    + await NotifyMissionOverdueAsync(db, now, ct);
         if (sent > 0)
             await db.SaveChangesAsync(ct);
@@ -309,6 +311,42 @@ public sealed class DeadlineReminderJob : BackgroundService
             sent += NotifyTicketParties(db, ticket, NotificationTypes.WithUrgency(NotificationTypes.MaintenanceDueSoon, isEmergency),
                 $"[SẮP ĐẾN HẠN] Phiếu bảo trì {ticket.TicketCode}",
                 $"Phiếu bảo trì {ticket.TicketCode} sẽ đến hạn lúc {due:yyyy-MM-dd HH:mm} UTC.", now);
+        }
+        return sent;
+    }
+
+    /// <summary>
+    /// Phiếu nằm ở chờ nghiệm thu quá ngưỡng ngày mà không có thay đổi → nhắc Manager của phiếu nghiệm thu.
+    /// Mốc tính từ lần thay đổi cuối (UpdatedAt, gồm cả lúc gửi nghiệm thu); chống trùng bằng thông báo đã gửi sau mốc đó,
+    /// nên trả làm lại rồi gửi nghiệm thu lần nữa thì được nhắc lại một lần.
+    /// </summary>
+    private static async Task<int> NotifyPendingVerificationAsync(ApplicationDbContext db, DateTime now, CancellationToken ct)
+    {
+        var days = await MissionResourceGuard.GetPositiveIntSettingAsync(
+            db, SettingKeys.ReminderMaintenanceVerificationDays, DefaultMaintenanceVerificationDays, ct);
+        var idleSince = now.AddDays(-days);
+
+        var tickets = await db.MaintenanceTickets
+            .Where(t => !t.IsDeleted
+                        && t.Status == TicketStatus.PendingVerification
+                        && (t.UpdatedAt ?? t.CreatedAt) <= idleSince)
+            .ToListAsync(ct);
+
+        var sent = 0;
+        foreach (var ticket in tickets)
+        {
+            var pendingSince = ticket.UpdatedAt ?? ticket.CreatedAt;
+            var alreadyReminded = await db.Notifications.AnyAsync(n =>
+                n.ReferenceId == ticket.Id && n.Type == NotificationTypes.MaintenanceVerificationPending && n.SentAt >= pendingSince, ct);
+            if (alreadyReminded || ticket.ManagerId == Guid.Empty)
+                continue;
+
+            var waitingDays = (int)Math.Floor((now - pendingSince).TotalDays);
+            AddReminder(db, ticket.ManagerId, NotificationTypes.MaintenanceVerificationPending,
+                $"[CHỜ NGHIỆM THU] Phiếu bảo trì {ticket.TicketCode}",
+                $"Phiếu bảo trì {ticket.TicketCode} đã chờ nghiệm thu {waitingDays} ngày. Hãy kiểm tra minh chứng để đóng phiếu hoặc trả làm lại.",
+                NotificationTypes.MaintenanceTicketReference, ticket.Id, now);
+            sent++;
         }
         return sent;
     }

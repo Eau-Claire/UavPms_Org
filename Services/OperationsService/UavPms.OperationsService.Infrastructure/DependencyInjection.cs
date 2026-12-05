@@ -133,6 +133,7 @@ public static class DependencyInjection
         services.AddHostedService<DroneTelemetryMaintenanceJob>();
 
         services.AddHostedService<PreMissionAssessmentExpiryJob>();
+        services.AddHostedService<SystemSettingDefaultsSeeder>();
         services.AddHostedService<DeadlineReminderJob>();
 
         // Đăng ký HttpContextAccessor và CurrentUserServices

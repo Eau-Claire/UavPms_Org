@@ -80,4 +80,6 @@ public static class SettingKeys
     public const string ReminderMaintenanceDueHours = "Reminder:MaintenanceDueHours";
     /// <summary>Hours before the due date to remind about an emergency maintenance ticket (default 2).</summary>
     public const string ReminderMaintenanceEmergencyDueHours = "Reminder:MaintenanceEmergencyDueHours";
+    /// <summary>Số ngày phiếu nằm ở chờ nghiệm thu không có thay đổi thì nhắc Manager nghiệm thu (mặc định 2).</summary>
+    public const string ReminderMaintenanceVerificationDays = "Reminder:MaintenanceVerificationDays";
 }

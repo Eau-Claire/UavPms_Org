@@ -43,6 +43,9 @@ public static class NotificationTypes
     /// <summary>Phiếu bảo trì đã quá hạn (Technician được gán + Manager).</summary>
     public const string MaintenanceOverdue = "MAINTENANCE_OVERDUE";
 
+    /// <summary>Phiếu chờ nghiệm thu quá lâu: nhắc Manager, chỉ trong app (không nằm trong danh sách gửi email).</summary>
+    public const string MaintenanceVerificationPending = "MAINTENANCE_VERIFICATION_PENDING";
+
     /// <summary>Nhiệm vụ quá giờ kết thúc mà chưa hoàn thành / hủy: chỉ cảnh báo Manager tạo nhiệm vụ, không tự đóng.</summary>
     public const string MissionOverdue = "MISSION_OVERDUE";
 
