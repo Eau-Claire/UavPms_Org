@@ -6,7 +6,6 @@ public static class SettingKeys
     public const string OtpExpiryMinutes = "Otp:ExpiryMinutes";
     public const string OtpCooldownSeconds = "Otp:CooldownSeconds";
     public const string OtpMaxAttempts = "Otp:MaxAttempts";
-    public const string OtpBypassCode = "Otp:BypassCode";
 
     // Authentication & Tokens
     public const string AuthAccessTokenExpiryMinutes = "Auth:AccessTokenExpiryMinutes";

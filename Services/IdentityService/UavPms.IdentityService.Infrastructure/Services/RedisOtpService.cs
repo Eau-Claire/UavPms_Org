@@ -53,10 +53,8 @@ public class RedisOtpService : IOtpService
             }
         }
 
-        // Sinh mã OTP: ưu tiên mã bypass nếu được cấu hình (ví dụ '123456' cho dev/test), ngược lại sinh ngẫu nhiên 6 chữ số bảo mật
-        var code = !string.IsNullOrEmpty(otpSettings.BypassCode)
-            ? otpSettings.BypassCode
-            : RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        // Luôn sinh ngẫu nhiên 6 chữ số: không còn mã bypass cố định ở bất kỳ môi trường nào
+        var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
         var hashedCode = TokenHasher.Hash(code);
         var expiryTime = DateTime.UtcNow.AddMinutes(otpSettings.ExpiryMinutes);
 
@@ -86,23 +84,6 @@ public class RedisOtpService : IOtpService
     public async Task<(bool IsValid, string Message)> VerifyOtpAsync(string email, string code, OtpPurpose purpose)
     {
         var otpSettings = await _systemSettingService.GetOtpSettingsAsync();
-
-        // 1. Kiểm tra mã bypass cấu hình từ database (nếu có)
-        if (!string.IsNullOrEmpty(otpSettings.BypassCode) && code == otpSettings.BypassCode)
-        {
-            var dbTest = GetDb();
-            var testOtpKey = RedisKeyBuilder.OtpKey(purpose, email);
-            var testAttemptsKey = RedisKeyBuilder.AttemptsKey(purpose, email);
-            try
-            {
-                await dbTest.KeyDeleteAsync(new RedisKey[] { testOtpKey, testAttemptsKey });
-            }
-            catch
-            {
-                // Bỏ qua nếu Redis gặp vấn đề tạm thời
-            }
-            return (true, "OTP verified successfully.");
-        }
 
         var db = GetDb();
         var otpKey = RedisKeyBuilder.OtpKey(purpose, email);

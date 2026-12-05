@@ -5,8 +5,7 @@ namespace UavPms.Shared.Contracts.Settings;
 public record OtpSettingsDto(
     int ExpiryMinutes = 15,
     int CooldownSeconds = 30,
-    int MaxAttempts = 5,
-    string? BypassCode = "123456"
+    int MaxAttempts = 5
 );
 
 public record TokenSettingsDto(
