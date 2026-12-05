@@ -21,6 +21,12 @@ public static class NotificationTypes
     /// <summary>Manager của nhiệm vụ được báo phiếu bảo trì vừa tự sinh khi duyệt defect.</summary>
     public const string MaintenanceTicketCreated = "MAINTENANCE_TICKET_CREATED";
 
+    /// <summary>
+    /// Sắp tới giờ bắt đầu mà Inspector chưa check-in. Nhắc thường lệ nên chỉ đi SignalR + DB, không gửi email
+    /// (không nằm trong danh sách email bên dưới); quá hạn thật mới gửi email qua <see cref="MissionCheckInOverdue"/>.
+    /// </summary>
+    public const string MissionCheckInUpcoming = "MISSION_CHECKIN_UPCOMING";
+
     // Mốc quá hạn tự động (spec §5.6). Ba loại này gửi kèm email; nhắc trước hạn chỉ gửi email khi phiếu Emergency.
     /// <summary>Quá giờ bắt đầu + ngưỡng mà Inspector chưa check-in (Inspector chưa check-in + Manager).</summary>
     public const string MissionCheckInOverdue = "MISSION_CHECKIN_OVERDUE";

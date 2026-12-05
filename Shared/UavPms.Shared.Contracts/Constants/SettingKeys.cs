@@ -68,6 +68,8 @@ public static class SettingKeys
     public const string MaintenanceStandardSlaDays = "Maintenance:StandardSlaDays";
 
     // Nhắc hạn & quá hạn tự động (spec §5.6)
+    /// <summary>Số phút trước giờ bắt đầu thì nhắc Inspector chưa check-in (mặc định 30). Thiếu dòng setting thì dùng mặc định.</summary>
+    public const string ReminderCheckInUpcomingMinutes = "Reminder:CheckInUpcomingMinutes";
     /// <summary>Minutes after the planned start before an assigned inspector without check-in is reported overdue (default 15).</summary>
     public const string ReminderCheckInOverdueMinutes = "Reminder:CheckInOverdueMinutes";
     /// <summary>Số phút sau giờ kết thúc dự kiến mà nhiệm vụ chưa đóng thì cảnh báo Manager (mặc định 30).</summary>

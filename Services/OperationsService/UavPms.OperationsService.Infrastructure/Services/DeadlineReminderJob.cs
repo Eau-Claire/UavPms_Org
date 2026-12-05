@@ -12,7 +12,7 @@ using UavPms.Shared.Contracts.Events;
 namespace UavPms.OperationsService.Infrastructure.Services;
 
 /// <summary>
-/// Nhắc hạn &amp; quá hạn tự động theo spec §5.6: quá hạn check-in, nhắc duyệt defect khẩn, nhắc hạn / quá hạn phiếu bảo trì,
+/// Nhắc hạn &amp; quá hạn tự động theo spec §5.6: sắp đến giờ check-in (chỉ trong app), quá hạn check-in, nhắc duyệt defect khẩn, nhắc hạn / quá hạn phiếu bảo trì,
 /// và nhiệm vụ quá giờ kết thúc mà chưa đóng (chỉ cảnh báo, không tự đóng).
 /// Ngưỡng đọc từ SystemSettings; mỗi mốc có cờ <c>*NotifiedAt</c> nên mỗi đối tượng chỉ được nhắc một lần dù job chạy mỗi phút.
 /// Mỗi người nhận có một thông báo DB kèm <see cref="NotificationPushEvent"/> trong outbox để NotificationService đẩy SignalR
@@ -20,6 +20,7 @@ namespace UavPms.OperationsService.Infrastructure.Services;
 /// </summary>
 public sealed class DeadlineReminderJob : BackgroundService
 {
+    public const int DefaultCheckInUpcomingMinutes = 30;
     public const int DefaultCheckInOverdueMinutes = 15;
     public const int DefaultEmergencyReviewMinutes = 30;
     public const int DefaultMaintenanceDueHours = 24;
@@ -80,15 +81,69 @@ public sealed class DeadlineReminderJob : BackgroundService
         }
     }
 
-    /// <summary>Quét cả ba mốc tại thời điểm <paramref name="now"/>, lưu một lần; trả về số thông báo đã tạo.</summary>
+    /// <summary>Quét mọi mốc nhắc tại thời điểm <paramref name="now"/>, lưu một lần; trả về số thông báo đã tạo.</summary>
     public static async Task<int> SweepAsync(ApplicationDbContext db, DateTime now, CancellationToken ct)
     {
-        var sent = await NotifyCheckInOverdueAsync(db, now, ct)
+        var sent = await NotifyCheckInUpcomingAsync(db, now, ct)
+                   + await NotifyCheckInOverdueAsync(db, now, ct)
                    + await NotifyEmergencyReviewOverdueAsync(db, now, ct)
                    + await NotifyMaintenanceDeadlinesAsync(db, now, ct)
                    + await NotifyMissionOverdueAsync(db, now, ct);
         if (sent > 0)
             await db.SaveChangesAsync(ct);
+        return sent;
+    }
+
+    /// <summary>
+    /// Nhiệm vụ đã Confirmed, còn trong khoảng ngưỡng trước giờ bắt đầu mà Inspector chưa check-in → nhắc Inspector đó.
+    /// Chống trùng bằng chính thông báo đã gửi trong khung nhắc hiện tại (không cần thêm cột): dời lịch sang giờ khác thì
+    /// thông báo cũ nằm ngoài khung mới nên vẫn được nhắc lại đúng một lần.
+    /// </summary>
+    private static async Task<int> NotifyCheckInUpcomingAsync(ApplicationDbContext db, DateTime now, CancellationToken ct)
+    {
+        var minutes = await MissionResourceGuard.GetPositiveIntSettingAsync(
+            db, SettingKeys.ReminderCheckInUpcomingMinutes, DefaultCheckInUpcomingMinutes, ct);
+        var startsBefore = now.AddMinutes(minutes);
+
+        var missions = await db.Missions
+            .Include(m => m.Assignments)
+            .Include(m => m.CheckIns)
+            .Where(m => !m.IsDeleted
+                        && m.Status == MissionStatus.Confirmed
+                        && m.PlannedStart != null
+                        && m.PlannedStart > now
+                        && m.PlannedStart <= startsBefore
+                        && !m.MissionCode.StartsWith(MissionCodes.StandalonePrefix))
+            .ToListAsync(ct);
+
+        var sent = 0;
+        foreach (var mission in missions)
+        {
+            var windowStart = mission.PlannedStart!.Value.AddMinutes(-minutes);
+            var alreadyReminded = await db.Notifications.AnyAsync(n =>
+                n.ReferenceId == mission.Id && n.Type == NotificationTypes.MissionCheckInUpcoming && n.SentAt >= windowStart, ct);
+            if (alreadyReminded)
+                continue;
+
+            var checkedIn = mission.CheckIns.Where(c => !c.IsDeleted).Select(c => c.UserId).ToHashSet();
+            var pendingInspectors = mission.ActiveAssignments()
+                .Where(a => a.HasRole(MissionAssignment.InspectorRole) && !checkedIn.Contains(a.UserId))
+                .Select(a => a.UserId)
+                .Where(id => id != Guid.Empty)
+                .Distinct();
+
+            var title = $"[SẮP ĐẾN GIỜ CHECK-IN] Nhiệm vụ {mission.MissionCode}";
+            // Ghi số phút còn lại thay vì giờ cụ thể: BE lưu UTC, ghi giờ vào chuỗi sẽ lệch múi giờ người đọc.
+            var minutesLeft = (int)Math.Ceiling((mission.PlannedStart.Value - now).TotalMinutes);
+            var body = $"Còn khoảng {minutesLeft} phút nữa là đến giờ bắt đầu nhiệm vụ \"{mission.Title}\". " +
+                       "Hãy có mặt và check-in tại cột đầu tiên.";
+            foreach (var userId in pendingInspectors)
+            {
+                AddReminder(db, userId, NotificationTypes.MissionCheckInUpcoming, title, body,
+                    NotificationTypes.MissionReference, mission.Id, now);
+                sent++;
+            }
+        }
         return sent;
     }
 
