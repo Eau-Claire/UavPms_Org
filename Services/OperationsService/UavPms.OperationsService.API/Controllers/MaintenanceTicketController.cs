@@ -140,9 +140,10 @@ public class MaintenanceTicketController : ControllerBase
         [FromQuery] int pageSize = 10,
         [FromQuery] string? status = null,
         [FromQuery] string? priority = null,
+        [FromQuery] string? search = null,
         CancellationToken ct = default)
     {
-        var result = await _ticketService.GetTicketsAsync(pageIndex, pageSize, status, priority, ct);
+        var result = await _ticketService.GetTicketsAsync(pageIndex, pageSize, status, priority, search, ct);
         return Ok(new ApiResponse(true, "Maintenance tickets retrieved successfully.", result));
     }
 

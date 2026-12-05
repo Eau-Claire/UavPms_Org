@@ -18,6 +18,6 @@ public interface IMaintenanceTicketService
     Task<MaterialLogDto> LogMaterialAsync(Guid ticketId, LogMaterialRequest request, CancellationToken ct = default);
     Task<MaintenanceTicketDto> CloseTicketAsync(Guid ticketId, CancellationToken ct = default);
     Task<IReadOnlyList<MaintenanceTicketDto>> GetMyTicketsAsync(CancellationToken ct = default);
-    Task<PagedTicketsDto> GetTicketsAsync(int pageIndex, int pageSize, string? status, string? priority, CancellationToken ct = default);
+    Task<PagedTicketsDto> GetTicketsAsync(int pageIndex, int pageSize, string? status, string? priority, string? search = null, CancellationToken ct = default);
     Task<MaintenanceTicketDto> GetTicketByIdAsync(Guid ticketId, CancellationToken ct = default);
 }

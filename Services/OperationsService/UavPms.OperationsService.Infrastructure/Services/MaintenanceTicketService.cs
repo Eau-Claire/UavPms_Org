@@ -689,7 +689,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         return tickets.Select(MapToDto).ToList();
     }
 
-    public async Task<PagedTicketsDto> GetTicketsAsync(int pageIndex, int pageSize, string? status, string? priority, CancellationToken ct = default)
+    public async Task<PagedTicketsDto> GetTicketsAsync(int pageIndex, int pageSize, string? status, string? priority, string? search = null, CancellationToken ct = default)
     {
         var query = _db.MaintenanceTickets
             .Include(t => t.Anomaly!)
@@ -733,6 +733,16 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             {
                 query = query.Where(t => t.Priority == p);
             }
+        }
+
+        // Tìm trong SQL sau khi đã lọc phạm vi xem, để tổng số và phân trang khớp kết quả tìm.
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(t => t.TicketCode.ToLower().Contains(term) ||
+                t.Description.ToLower().Contains(term) ||
+                (t.Anomaly!.Tower != null && t.Anomaly.Tower.TowerCode.ToLower().Contains(term)) ||
+                (t.Technician != null && t.Technician.FullName.ToLower().Contains(term)));
         }
 
         var total = await query.CountAsync(ct);

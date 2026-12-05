@@ -149,6 +149,40 @@ public class MaintenanceAssignmentTests
         }
     }
 
+    [Fact]
+    public async Task ListTickets_Search_MatchesTicketTowerOrTechnician_InSql()
+    {
+        if (!_pg.Available) return;
+
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        Guid managerId, technicianId, ticketId;
+        await using (var db = _pg.CreateContext())
+        {
+            managerId = await InsertUserAsync(db, $"m-{tag}@it.test", "Manager");
+            technicianId = await InsertUserAsync(db, $"t-{tag}@it.test", "Technician");
+            ticketId = await SeedUnassignedTicketAsync(db, tag, managerId, technicianId);
+            var ticket = await db.MaintenanceTickets.SingleAsync(t => t.Id == ticketId);
+            ticket.TechnicianId = technicianId;
+            ticket.Status = TicketStatus.Assigned;
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = _pg.CreateContext(Current(managerId, UserRoles.Manager)))
+        {
+            var manager = new MaintenanceTicketService(db, Current(managerId, UserRoles.Manager));
+
+            foreach (var term in new[] { $"tk-{tag}", $"T-{tag.ToUpperInvariant()}", "it USER" })
+            {
+                var page = await manager.GetTicketsAsync(0, 50, null, null, term);
+                page.Items.Select(t => t.Id).Should().Contain(ticketId, $"search '{term}'");
+            }
+
+            var noMatch = await manager.GetTicketsAsync(0, 50, null, null, $"no-such-{tag}");
+            noMatch.Items.Should().BeEmpty();
+            noMatch.TotalCount.Should().Be(0);
+        }
+    }
+
     private static ICurrentUserServices Current(Guid userId, string role)
     {
         var current = new Mock<ICurrentUserServices>();
