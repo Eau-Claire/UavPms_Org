@@ -110,7 +110,8 @@ public class AnomaliesController : ControllerBase
             supersededById = a.SupersededById,
             createdAt = a.CreatedAt.ToString("o"),
             severity = a.Category?.SeverityWeight ?? 0,
-            isEmergency = a.Category?.IsEmergencyClass == true
+            isEmergency = a.Category?.IsEmergencyClass == true,
+            priority = DefectPriority(a)
         }));
     }
 
@@ -195,7 +196,8 @@ public class AnomaliesController : ControllerBase
                 supersededById = a.SupersededById,
                 createdAt = a.CreatedAt.ToString("o"),
                 severity = a.Category?.SeverityWeight ?? 0,
-                isEmergency = a.Category?.IsEmergencyClass == true
+                isEmergency = a.Category?.IsEmergencyClass == true,
+                priority = DefectPriority(a)
             })
             .ToList();
 
@@ -270,7 +272,8 @@ public class AnomaliesController : ControllerBase
                 supersededById = a.SupersededById,
                 createdAt = a.CreatedAt.ToString("o"),
                 severity = a.Category?.SeverityWeight ?? 0,
-                isEmergency = a.Category?.IsEmergencyClass == true
+                isEmergency = a.Category?.IsEmergencyClass == true,
+                priority = DefectPriority(a)
             })
             .ToList();
 
@@ -315,6 +318,10 @@ public class AnomaliesController : ControllerBase
             return NotFound(new ApiResponse(false, $"Anomaly with ID {id} was not found.", ErrorCode: "NOT_FOUND"));
         }
     }
+
+    // Mức ưu tiên hiển thị của sự cố, cùng luật với phiếu bảo trì tự sinh khi xác nhận (khẩn → Emergency, còn lại → High).
+    private static string DefectPriority(DetectedAnomaly anomaly) =>
+        anomaly.IsEmergencySeverity() ? MaintenanceTicket.PriorityEmergency : MaintenanceTicket.PriorityHigh;
 }
 
 public record AssignAnomalyTowerRequest(Guid TowerId);

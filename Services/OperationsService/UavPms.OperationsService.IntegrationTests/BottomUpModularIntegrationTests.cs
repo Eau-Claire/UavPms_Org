@@ -826,7 +826,7 @@ public class BottomUpModularIntegrationTests
         await using var scope = new TestDatabaseScope(_pg);
         var tag = Mf01Seed.Tag();
 
-        Guid regionId, towerId, missionId, activeConfirmedAnomalyId, supersededAnomalyId, rejectedAnomalyId, openAlertId;
+        Guid regionId, towerId, missionId, activeConfirmedAnomalyId, supersededAnomalyId, rejectedAnomalyId;
         await using (var db = scope.CreateContext())
         {
             var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
@@ -933,26 +933,16 @@ public class BottomUpModularIntegrationTests
                 SupersededById = null,
                 Location = new Point(105.851, 21.031) { SRID = 4326 }
             };
-            var openAlert = new EmergencyAlert
-            {
-                Id = Guid.NewGuid(),
-                AnomalyId = activeAnomaly.Id,
-                Priority = "Critical",
-                Status = "Open"
-            };
-
             db.DetectedAnomalies.AddRange(activeAnomaly, supersededAnomaly, rejectedAnomaly);
-            db.EmergencyAlerts.Add(openAlert);
             await db.SaveChangesAsync();
 
             missionId = mission.Id;
             activeConfirmedAnomalyId = activeAnomaly.Id;
             supersededAnomalyId = supersededAnomaly.Id;
             rejectedAnomalyId = rejectedAnomaly.Id;
-            openAlertId = openAlert.Id;
         }
 
-        // 1. GisRepository.GetInfrastructureAsync filters out superseded anomalies and includes active Open alert
+        // 1. GisRepository.GetInfrastructureAsync filters out superseded anomalies and derives alerts from open emergency anomalies
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
             var managerCtx = UserContext(managerId, UserRoles.Manager);
@@ -962,7 +952,10 @@ public class BottomUpModularIntegrationTests
             gisData.Towers.Should().Contain(t => t.Id == towerId);
             gisData.Anomalies.Select(a => a.Id).Should().Contain(activeConfirmedAnomalyId);
             gisData.Anomalies.Select(a => a.Id).Should().NotContain(supersededAnomalyId);
-            gisData.Alerts.Select(a => a.Id).Should().Contain(openAlertId);
+            // Cảnh báo khẩn suy ra từ sự cố loại khẩn còn mở; sự cố bị từ chối không còn cảnh báo.
+            gisData.Alerts.Select(a => a.AnomalyId).Should().Contain(activeConfirmedAnomalyId);
+            gisData.Alerts.Select(a => a.AnomalyId).Should().NotContain(rejectedAnomalyId);
+            gisData.Alerts.Select(a => a.AnomalyId).Should().NotContain(supersededAnomalyId);
         }
 
         // 2. Report Workflow: Analyst creates Draft report -> Submits for approval (Pending) -> Manager approves (Approved + frozen Snapshot)
