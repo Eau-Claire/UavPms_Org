@@ -141,6 +141,8 @@ public class MissionDraftTests
             .Should().Be(PreMissionAssessmentStatus.Completed);
         (await s.World.Read(db => db.Notifications.CountAsync(n => n.ReferenceId == draft.Id && n.Type == "MISSION_DISPATCH")))
             .Should().Be(s.Roster.Count);
+        // Chuông nhảy ngay khi gửi xác nhận, không phải F5.
+        (await s.World.NotificationsWithoutPushAsync(draft.Id)).Should().BeEmpty();
         (await s.World.Read(db => MissionScope.Visible(db, MissionWorld.Current(s.InspectorId, UserRoles.Inspector))
             .AnyAsync(m => m.Id == draft.Id))).Should().BeTrue();
 

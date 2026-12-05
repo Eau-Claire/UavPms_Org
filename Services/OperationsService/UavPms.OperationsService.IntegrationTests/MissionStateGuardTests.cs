@@ -238,6 +238,8 @@ public class MissionStateGuardTests
         types.Count(t => t == "MISSION_SUSPENDED").Should().Be(1);
         types.Count(t => t == "MISSION_RESUMED").Should().Be(1);
         (await w.Read(db => db.Notifications.AnyAsync(n => n.ReferenceId == mission.Id && n.UserId == Guid.Empty))).Should().BeFalse();
+        // Điều phối, nhận nhiệm vụ, sẵn sàng bay, tạm dừng, tiếp tục: mọi thông báo đều đẩy chuông realtime.
+        (await w.NotificationsWithoutPushAsync(mission.Id)).Should().BeEmpty();
     }
 
     [Fact]

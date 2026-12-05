@@ -1527,7 +1527,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             ? $" Lời dặn: \"{m.ManagerInstructions}\""
             : string.Empty;
 
-        _db.Notifications.Add(new Notification
+        var notification = new Notification
         {
             UserId = userId,
             Type = type == "MISSION_DISPATCHED" ? "MISSION_DISPATCH" : type,
@@ -1536,7 +1536,10 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             Title = $"[MF02 ĐIỀU PHỐI] Yêu cầu xác nhận nhiệm vụ: {m.MissionCode}",
             Body = $"Bạn được phân công tham gia {roleText} trong nhiệm vụ \"{m.Title}\".{deadlineText}{instructionsText}",
             SentAt = DateTime.UtcNow
-        });
+        };
+        _db.Notifications.Add(notification);
+        // Cùng transaction với bản ghi: NotificationService nhận sự kiện và đẩy chuông SignalR, không phải F5.
+        _db.OutboxMessages.Add(MaintenanceTicketNotifications.PushEventFor(notification));
     }
 
     private async Task SaveWithConcurrency(CancellationToken ct)

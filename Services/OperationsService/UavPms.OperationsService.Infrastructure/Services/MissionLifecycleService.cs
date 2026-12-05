@@ -642,7 +642,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         if (m.ManagerId == Guid.Empty)
             return;
 
-        _db.Notifications.Add(new Notification
+        var notification = new Notification
         {
             UserId = m.ManagerId,
             Type = "MISSION_TARGET_SKIPPED",
@@ -651,7 +651,10 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             Title = $"[BỎ QUA CỘT] Cột {towerCode} bị bỏ qua: {m.MissionCode}",
             Body = $"Inspector đã bỏ qua cột {towerCode} trong nhiệm vụ \"{m.Title}\" ({m.MissionCode}). Lý do: {reason}",
             SentAt = DateTime.UtcNow
-        });
+        };
+        _db.Notifications.Add(notification);
+        // Cùng transaction với bản ghi: NotificationService nhận sự kiện và đẩy chuông SignalR, không phải F5.
+        _db.OutboxMessages.Add(MaintenanceTicketNotifications.PushEventFor(notification));
     }
 
     public async Task CompleteAsync(Guid missionId, CancellationToken ct)
@@ -1312,7 +1315,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             : mission.ManagerId;
         if (recipientId != Guid.Empty)
         {
-            _db.Notifications.Add(new Notification
+            var notification = new Notification
             {
                 UserId = recipientId,
                 Type = "MISSION_COMMUNICATION",
@@ -1320,7 +1323,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                 ReferenceId = mission.Id,
                 Title = $"[MF02] Tin nhắn mới trong nhiệm vụ {mission.MissionCode}",
                 Body = $"{actorName}: {message}"
-            });
+            };
+            _db.Notifications.Add(notification);
+            _db.OutboxMessages.Add(MaintenanceTicketNotifications.PushEventFor(notification));
         }
 
         await SaveConcurrency(ct);
@@ -2402,7 +2407,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     {
         var (title, body) = GetNotificationContent(type, m, role);
 
-        _db.Notifications.Add(new Notification
+        var notification = new Notification
         {
             UserId = userId,
             Type = type == "MISSION_DISPATCHED" ? "MISSION_DISPATCH" : type,
@@ -2411,7 +2416,10 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             Title = title,
             Body = body,
             SentAt = DateTime.UtcNow
-        });
+        };
+        _db.Notifications.Add(notification);
+        // Cùng transaction với bản ghi: NotificationService nhận sự kiện và đẩy chuông SignalR, không phải F5.
+        _db.OutboxMessages.Add(MaintenanceTicketNotifications.PushEventFor(notification));
     }
     public async Task<Mission> UpdatePriorityAsync(Guid missionId, UpdateMissionPriorityRequest request, CancellationToken ct)
     {

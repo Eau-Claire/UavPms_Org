@@ -68,6 +68,7 @@ public class MissionConfirmationOverdueJob
                 .ToListAsync();
 
             var eventsToBroadcast = new System.Collections.Generic.List<MissionLifecycleEventDto>();
+            var notificationsToPush = new System.Collections.Generic.List<Notification>();
 
             foreach (var mission in overdueMissions)
             {
@@ -90,7 +91,7 @@ public class MissionConfirmationOverdueJob
 
                 if (mission.ManagerId != Guid.Empty)
                 {
-                    db.Notifications.Add(new Notification
+                    var notification = new Notification
                     {
                         Id = Guid.NewGuid(),
                         UserId = mission.ManagerId,
@@ -100,12 +101,14 @@ public class MissionConfirmationOverdueJob
                         Title = $"[MF02] Nhiệm vụ {mission.MissionCode} quá hạn tiếp nhận",
                         Body = $"Còn thành viên chưa xác nhận tiếp nhận nhiệm vụ '{mission.Title}' trước thời hạn ({mission.ConfirmationDeadline:yyyy-MM-dd HH:mm} UTC).",
                         SentAt = now
-                    });
+                    };
+                    db.Notifications.Add(notification);
+                    notificationsToPush.Add(notification);
                 }
 
                 foreach (var memberId in pendingMemberIds)
                 {
-                    db.Notifications.Add(new Notification
+                    var notification = new Notification
                     {
                         Id = Guid.NewGuid(),
                         UserId = memberId,
@@ -115,7 +118,9 @@ public class MissionConfirmationOverdueJob
                         Title = $"[MF02] Bạn chưa xác nhận nhiệm vụ {mission.MissionCode}",
                         Body = $"Nhiệm vụ '{mission.Title}' đã quá hạn xác nhận ({mission.ConfirmationDeadline:yyyy-MM-dd HH:mm} UTC). Vui lòng nhận hoặc xin hoãn.",
                         SentAt = now
-                    });
+                    };
+                    db.Notifications.Add(notification);
+                    notificationsToPush.Add(notification);
                 }
 
                 var commLog = new MissionCommunicationLog
@@ -160,6 +165,12 @@ public class MissionConfirmationOverdueJob
             foreach (var eventDto in eventsToBroadcast)
             {
                 await realtime.SendMissionEventAsync(eventDto);
+            }
+
+            // Chuông thông báo chỉ nghe NotificationReceived, sự kiện OVERDUE ở trên không làm chuông nhảy nên đẩy riêng từng thông báo.
+            foreach (var notification in notificationsToPush)
+            {
+                await realtime.SendToUserAsync(notification.UserId, notification);
             }
             _logger.LogInformation("Successfully processed {Count} overdue missions.", overdueMissions.Count);
         }

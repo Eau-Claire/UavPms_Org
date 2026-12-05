@@ -415,8 +415,13 @@ public class RealtimeMissionNotificationTests
                 && ((MissionLifecycleEventDto)args[0]).InspectorId == inspectorId.ToString()
                 && ((MissionLifecycleEventDto)args[0]).Log!.SenderName == "Hệ Thống"),
             It.IsAny<CancellationToken>()), Times.Once);
-        // Spec Luồng 5 mục 4: không phát thêm "MissionConfirmationOverdue" hay sự kiện nào khác cho cùng lần quá hạn.
+        // Chuông chỉ nghe NotificationReceived: mỗi người nhận (Manager + Inspector chưa nhận) có đúng 1 lần đẩy, không cần F5.
+        _clientsMock.Verify(c => c.Group(NotificationHub.UserGroupName(managerId)), Times.Once);
+        _clientsMock.Verify(c => c.Group(NotificationHub.UserGroupName(inspectorId)), Times.Once);
         _clientProxyMock.Verify(p => p.SendCoreAsync(
-            It.IsAny<string>(), It.IsAny<object[]>(), It.IsAny<CancellationToken>()), Times.Once);
+            "NotificationReceived", It.IsAny<object[]>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        // Spec Luồng 5 mục 4: không phát thêm tên sự kiện riêng như "MissionConfirmationOverdue" cho cùng lần quá hạn.
+        _clientProxyMock.Verify(p => p.SendCoreAsync(
+            It.IsAny<string>(), It.IsAny<object[]>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
     }
 }

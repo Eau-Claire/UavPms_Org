@@ -8,6 +8,7 @@ using UavPms.OperationsService.Domain.Interfaces.Services;
 using UavPms.OperationsService.Infrastructure.Persistence;
 using UavPms.OperationsService.Infrastructure.Services;
 using UavPms.Shared.Contracts.Constants;
+using UavPms.Shared.Contracts.Events;
 
 namespace UavPms.OperationsService.IntegrationTests;
 
@@ -196,6 +197,22 @@ internal sealed class MissionWorld
 
     public Task<List<ResourceBooking>> BookingsAsync(Guid missionId) => Read(db => db.ResourceBookings.AsNoTracking()
         .Where(b => b.MissionId == missionId).ToListAsync());
+
+    /// <summary>
+    /// Thông báo của nhiệm vụ chưa có sự kiện NotificationPushEvent trong outbox: những thông báo này chỉ hiện ở chuông
+    /// sau khi F5, nên mọi luồng nhiệm vụ phải trả về danh sách rỗng.
+    /// </summary>
+    public async Task<List<Guid>> NotificationsWithoutPushAsync(Guid missionId)
+    {
+        var notificationIds = await Read(db => db.Notifications.AsNoTracking()
+            .Where(n => n.ReferenceId == missionId).Select(n => n.Id).ToListAsync());
+        var payloads = await Read(db => db.OutboxMessages.AsNoTracking()
+            .Where(o => o.MessageType == nameof(NotificationPushEvent)).Select(o => o.Payload).ToListAsync());
+        var pushedIds = payloads
+            .Select(payload => System.Text.Json.JsonSerializer.Deserialize<NotificationPushEvent>(payload)!.NotificationId)
+            .ToHashSet();
+        return notificationIds.Where(id => !pushedIds.Contains(id)).ToList();
+    }
 
     public Task<Uav> DroneAsync(Guid droneId) => Read(db => db.Uavs.AsNoTracking().SingleAsync(u => u.Id == droneId));
 
