@@ -190,8 +190,16 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             CreatedAt = now
         });
 
-        MaintenanceTicketNotifications.NotifyTechnicianAssigned(_db, ticket, tech.Id, ticket.Anomaly?.TowerId, now);
-        await AddTicketEventAsync(ticket, MaintenanceTicketRealtimeEvent.Assigned, ct);
+        // Mỗi phiếu chỉ một Technician: người cũ mất quyền ngay (TechnicianId đổi) nên báo cho họ biết phiếu đã chuyển.
+        // Giao lại đúng người đang giữ phiếu (thường để đổi hạn) thì không báo "phiếu mới" lần nữa.
+        var previousTechnicianId = old.TechnicianId != tech.Id ? old.TechnicianId : null;
+        if (old.TechnicianId != tech.Id)
+        {
+            MaintenanceTicketNotifications.NotifyTechnicianAssigned(_db, ticket, tech.Id, ticket.Anomaly?.TowerId, now);
+        }
+        NotifyTicketParty(previousTechnicianId, ticket, NotificationTypes.MaintenanceUnassigned, "Phiếu bảo trì đã chuyển người",
+            $"Phiếu bảo trì {ticket.TicketCode} đã được giao cho kỹ thuật viên khác; bạn không còn xử lý phiếu này.");
+        await AddTicketEventAsync(ticket, MaintenanceTicketRealtimeEvent.Assigned, ct, previousTechnicianId);
 
         await _db.SaveChangesAsync(ct);
         return MapToDto(ticket);
@@ -922,7 +930,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
     /// Sự kiện realtime của phiếu (một sự kiện mỗi thao tác) ghi vào outbox cùng transaction với thay đổi, để màn chi tiết
     /// phiếu của Manager / Technician và nhóm nhiệm vụ tự cập nhật. Chỉ mang trạng thái, FE gọi lại API theo quyền.
     /// </summary>
-    private async Task AddTicketEventAsync(MaintenanceTicket ticket, string type, CancellationToken ct)
+    private async Task AddTicketEventAsync(MaintenanceTicket ticket, string type, CancellationToken ct, Guid? previousTechnicianId = null)
     {
         var missionId = await _db.DetectedAnomalies
             .Where(a => a.Id == ticket.AnomalyId && a.Media != null)
@@ -938,6 +946,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             MissionId = missionId,
             ManagerId = ticket.ManagerId,
             TechnicianId = ticket.TechnicianId,
+            PreviousTechnicianId = previousTechnicianId,
             Timestamp = now
         };
         _db.OutboxMessages.Add(new OutboxMessage

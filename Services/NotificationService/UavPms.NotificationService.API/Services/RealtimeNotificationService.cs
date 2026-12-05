@@ -207,6 +207,10 @@ public class RealtimeNotificationService : IRealtimeNotificationService
             {
                 targetGroups.Add(NotificationHub.UserGroupName(technicianId));
             }
+            if (evt.PreviousTechnicianId is Guid previousTechnicianId && previousTechnicianId != Guid.Empty)
+            {
+                targetGroups.Add(NotificationHub.UserGroupName(previousTechnicianId));
+            }
             if (evt.MissionId is Guid missionId && missionId != Guid.Empty)
             {
                 targetGroups.Add(NotificationHub.MissionGroupName(missionId.ToString()));

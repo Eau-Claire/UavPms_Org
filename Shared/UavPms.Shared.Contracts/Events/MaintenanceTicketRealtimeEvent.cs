@@ -21,5 +21,7 @@ public class MaintenanceTicketRealtimeEvent
     public Guid? MissionId { get; set; }
     public Guid ManagerId { get; set; }
     public Guid? TechnicianId { get; set; }
+    /// <summary>Technician bị thay khi giao lại phiếu; nhận sự kiện để màn của họ tải lại và mất quyền vào phiếu.</summary>
+    public Guid? PreviousTechnicianId { get; set; }
     public DateTime Timestamp { get; set; }
 }
