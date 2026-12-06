@@ -3,7 +3,7 @@
 Repo BE `D:/UavPms_BEE`, .NET 9 microservices + Ocelot Gateway. FE ở `D:/UavPms_FEE`. Chạy mọi lệnh từ gốc repo.
 Bất biến `C-01..C-07`: `.specify/memory/constitution.md` (đọc trước mọi việc). Mâu thuẫn → constitution > spec > contracts > code.
 
-**Antigravity / agent không có hook:** BẮT BUỘC theo `.agent/rules/10-phase-gate.md` — in khối STATUS đầu mỗi yêu cầu, mỗi conversation 1 pha, hết pha dừng và in khối "⏸ HẾT PHA".
+**Antigravity / agent không có hook:** BẮT BUỘC theo `.agent/rules/10-phase-gate.md` — Fast Lane: 1 REQ = 1 phiên BUILD (PLAN → dừng duyệt → TEST khóa → CODE → VERIFY) + 1 phiên JUDGE độc lập; in STATUS mỗi bước.
 
 ## 1. Fast Verification Commands
 
