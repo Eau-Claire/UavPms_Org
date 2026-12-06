@@ -7,8 +7,8 @@
 
 | Mục | Hiện trạng |
 |---|---|
-| Spec | `MASTER_SYSTEM_SPEC.md` **v2.2** + `constitution.md` v2.2 **đã áp 2026-12-06** (§4 theo BE-REQ-005); C-04: telemetry **MQTT**, SignalR chỉ `/hubs/notifications` |
-| Branch BE | `feat/pr1-drone-bist-premission` (BE-REQ-101 judge-approved, BE-REQ-005 in-progress) — chưa merge `main` |
+| Spec | `MASTER_SYSTEM_SPEC.md` **v2.2 + Dự thảo V3** (`BE-REQ-201..206`, rà soát `2026-12-06`, chờ Human Owner duyệt — xem `docs/v3/V3_CONFLICT_REPORT.md` & `CONSTITUTION_V3_PROPOSAL.md`); `constitution.md` v2.2 chưa đổi |
+| Branch BE | `spec/v3-scope` (rà soát V3 `docs/`, chưa có code/spec `BE-REQ-20x`); code nền tại `feat/pr1-drone-bist-premission` — chưa merge `main` |
 | OpenAPI | `openapi.json` xuất lại **2026-12-06** từ code `1dfd0e3` qua Gateway (131 path / 166 op) — khớp code |
 | Contract index | `api-index.md` sinh bởi `node scripts/sync/generate-api-index.mjs` — 12 cảnh báo route trùng/legacy (W-01..W-12) |
 | File đồng bộ sang FE | `.specify/memory/constitution.md`, `docs/MASTER_SYSTEM_SPEC.md`, `docs/contracts/{openapi.json,api-index.md,rbac-matrix.md,realtime-events.md,HANDOFF.md}` |
@@ -28,6 +28,12 @@
 | D-08 | BE | FR-006 khóa mission sau dispatch; FR-012 AI upload chưa đọc EXIF; HC-04 bằng chứng NFR telemetry ≤10 s / offline >30 s | Theo `specs/RTM.md` |
 | D-09 | BE | DB còn `EmergencyAlerts`, `AlertEscalations`, `IncidentReports`, `InspectionSchedules`, `DroneTelemetry` (không ghi) | Migration drop qua GitHub Actions khi được duyệt (`ERD_v2_2_TARGET_SCHEMA.md`) |
 | D-10 | BE | Trước deploy: gán vùng cho user chưa có vùng; kiểm `Mission:CheckInGeofenceRadiusMeters` = 50 trên production | Checklist deploy |
+| D-13 | BE+FE | V3 (`BE-REQ-201`): Thêm `TransmissionLine`/`Span`, đổi `PoleType→TowerType`, mở `GET /lines` & `GET /spans` (5 role theo vùng, lịch sử bỏ lọc `IsActive`), `409` khi đổi topology đụng mission mở | Chờ duyệt spec; BE migration + xuất OpenAPI, FE cập nhật model/map |
+| D-14 | BE+FE | V3 (`BE-REQ-202`): Thêm nhóm `/projects` (chỉ Admin/Manager), thêm `projectId`/`projectCode`/`projectName` vào MF01 & Mission, kiểm giữ/nhả cột khi `Dispatch`, snapshot Span | Chờ duyệt spec; BE triển khai trước, FE nối sau khi có OpenAPI |
+| D-15 | BE+FE | V3 (`BE-REQ-203`): `DetectedAnomaly` thêm `targetAssetType` (`Tower\|Span`), `spanId`, `sourceTicketId`, mã `OTHER` (bỏ qua gRPC); thêm báo lỗi hiện trường cho `Inspector`/`Technician` (không GPS/AI) | Chờ chốt phạm vi & SLA `OTHER`; BE xuất OpenAPI, FE thêm luồng báo lỗi |
+| D-16 | BE+FE | V3 (`BE-REQ-204`): Ẩn luồng nhập vật tư mới (`POST /maintenance/tickets/{id}/materials` deprecated, giữ đọc `MaterialLogs`); thêm `RootCause`/`CorrectiveAction`/`ExecutionMethod`/`ActualCompletedAt`/`VerificationNotes` & lịch sử rework | Chờ duyệt sửa `C-02`; BE cập nhật API, FE gỡ tab vật tư & cập nhật form nghiệm thu |
+| D-17 | BE+FE | V3 (`BE-REQ-205`): Tách `aiProcessingStatus` vs `reviewStatus` trên `InspectionMedia`; mở đọc toàn bộ media Mission, Mark Clean, cắt frame `<canvas>` (`Skipped`), tạo lỗi Manual `Approved`; cập nhật điều kiện `POST /missions/{id}/complete` | Chờ chốt điều kiện đóng Mission; BE xuất OpenAPI, FE nối UI `Analyst` |
+| D-18 | BE+FE | V3 (`BE-REQ-206`): Báo cáo V3 chỉ `Manager` (trong vùng) + `SystemAdmin` (chặn `Analyst`/`Technician`); 2 PDF bất biến (Mission Audit Snapshot có version & Biên bản Nghiệm thu Ticket `Closed`); hoãn Excel/Tổng hợp | Chờ duyệt RBAC; BE triển khai snapshot, FE giới hạn menu & bỏ nút Excel |
 
 D-01 đóng 2026-12-06 (export lại). Quyết định Human Owner 2026-12-06: D-02, D-05, D-07, SEC-01. Đồng bộ FE: branch riêng, đúng pha SDD, trộn có chọn lọc (không ghi đè cả bộ).
 
