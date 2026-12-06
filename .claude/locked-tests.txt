@@ -126,3 +126,6 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be201TowerS
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Towers/Be201TopologyUnitTests.cs
 # BE-REQ-201 FIX 1 (2026-12-06, JUDGE B-01/NB-01): RED 3/3 fail (legacy RegionCode header bỏ qua V3 + region scope và tạo Tower.TransmissionLineId=null; placeholder SequenceOrder=0 gây 409 giả khi chèn cột giữa tuyến có cột đầu trong mission mở)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be201ImportScopeRegressionTests.cs
+# BE-REQ-202 RED (2026-12-06): Unit 18/18 FAIL (NotImplementedException ở ProjectRules stub, thiếu InspectionProject/InspectionProjectTower/MissionSpan/InspectionProjectController/ConflictErrorCodes/GeographicAccessFilter.ApplyToProjects/Ocelot routes); Gate 5 Integration 11/11 FAIL (endpoint /api/v1/projects* trả 404, thiếu ProjectId trên MF01/Mission)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be202InspectionProjectGate5Tests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Projects/Be202ProjectRulesUnitTests.cs
