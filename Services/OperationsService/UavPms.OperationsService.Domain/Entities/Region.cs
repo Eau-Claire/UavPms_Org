@@ -16,5 +16,6 @@ public class Region : BaseEntity
 
     public virtual Region? Parent { get; set; }
     public virtual ICollection<Region> Children { get; set; } = new List<Region>();
+    public virtual ICollection<TransmissionLine> TransmissionLines { get; set; } = new List<TransmissionLine>();
     public virtual ICollection<Tower> Towers { get; set; } = new List<Tower>();
 }

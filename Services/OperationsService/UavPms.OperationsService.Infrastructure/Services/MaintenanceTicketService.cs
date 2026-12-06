@@ -784,7 +784,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         var dto = MapToDto(ticket);
         if (ticket.Anomaly?.Tower != null)
         {
-            dto.Tower = new { ticket.Anomaly.Tower.Id, ticket.Anomaly.Tower.TowerCode, ticket.Anomaly.Tower.PoleType, ticket.Anomaly.Tower.RegionId };
+            dto.Tower = new { ticket.Anomaly.Tower.Id, ticket.Anomaly.Tower.TowerCode, ticket.Anomaly.Tower.TowerType, ticket.Anomaly.Tower.RegionId };
         }
         if (ticket.Anomaly != null)
         {
@@ -904,7 +904,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             ResolvedAt = t.ResolvedAt,
             CreatedAt = t.CreatedAt,
             // Set when the query loaded them (lists and detail), so list rows can show tower and technician.
-            Tower = t.Anomaly?.Tower == null ? null : new { t.Anomaly.Tower.Id, t.Anomaly.Tower.TowerCode, t.Anomaly.Tower.PoleType, t.Anomaly.Tower.RegionId },
+            Tower = t.Anomaly?.Tower == null ? null : new { t.Anomaly.Tower.Id, t.Anomaly.Tower.TowerCode, t.Anomaly.Tower.TowerType, t.Anomaly.Tower.RegionId },
             Technician = t.Technician == null ? null : new { t.Technician.Id, t.Technician.Email, t.Technician.FullName, Username = t.Technician.Email },
             MaintenanceProofs = t.MaintenanceProofs?.Where(p => !p.IsDeleted).Select(p => new MaintenanceProofDto
             {

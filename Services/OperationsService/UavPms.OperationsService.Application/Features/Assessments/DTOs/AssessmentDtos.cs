@@ -150,7 +150,7 @@ public record PreMissionAssessmentTowerDto(
     Guid TowerId,
     int Sequence,
     string? TowerCode,
-    string? PoleType
+    string? TowerType
 );
 
 public record PreMissionAssessmentPersonnelDto(

@@ -31,7 +31,8 @@ public class TowerImportTests
         var tag = Guid.NewGuid().ToString("N")[..8];
         var regionCode = await SeedRegionAsync(tag);
 
-        var csv = new StringBuilder("RegionCode,TowerCode,Latitude,Longitude,PoleType,Address\n");
+        // Q2b (BE-REQ-201): đổi PoleType -> TowerType
+        var csv = new StringBuilder("RegionCode,TowerCode,Latitude,Longitude,TowerType,Address\n");
         for (var i = 1; i <= 5; i++)
             csv.AppendLine($"{regionCode},T-{tag}-{i},21.0{i},105.8{i},Steel,Addr {i}");
 
@@ -88,15 +89,17 @@ public class TowerImportTests
             await db.SaveChangesAsync();
         }
 
+        // Q2b (BE-REQ-201): unique theo (TransmissionLineId, TowerCode); mã trùng ở vùng/tuyến khác vẫn import được, trùng trong cùng tuyến bị skip.
         var csv = $"""
             RegionCode,TowerCode,Latitude,Longitude
+            {ownRegion},T-{tag}-taken,21.01,105.81
             {ownRegion},T-{tag}-taken,21.01,105.81
             {ownRegion},T-{tag}-new,21.02,105.82
             """;
 
         var result = await ImportAsync(csv, User(managerId, UserRoles.Manager));
 
-        result.ImportedCount.Should().Be(1);
+        result.ImportedCount.Should().Be(2);
         result.SkippedCount.Should().Be(1);
     }
 

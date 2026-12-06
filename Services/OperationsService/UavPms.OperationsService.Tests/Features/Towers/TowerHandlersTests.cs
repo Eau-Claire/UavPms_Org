@@ -34,8 +34,18 @@ public class TowerHandlersTests
         return new ApplicationDbContext(options, user);
     }
 
-    private static CreateTowerCommandHandler CreateHandler(ApplicationDbContext db, ICurrentUserServices user) =>
-        new(new RegionRepository(db), new TowerRepository(db, new GeographicAccessFilter(db, user)), new UnitOfWork(db));
+    private static CreateTowerCommandHandler CreateHandler(ApplicationDbContext db, ICurrentUserServices user)
+    {
+        var access = new GeographicAccessFilter(db, user);
+        return new(
+            new RegionRepository(db),
+            new TransmissionLineRepository(db, access),
+            new TowerRepository(db, access),
+            new SpanRepository(db, access),
+            new MissionRepository(db),
+            new RegionScopeAuthorizer(db, user),
+            new UnitOfWork(db));
+    }
 
     [Fact]
     public async Task CreateTower_ValidRequest_PersistsTowerInRegionWithPointGeometry()
@@ -43,20 +53,26 @@ public class TowerHandlersTests
         var user = CreateUserMock(Guid.NewGuid());
         await using var db = CreateContext(user.Object);
         var region = new Region { Id = Guid.NewGuid(), Code = "REG-01", Name = "Region 1" };
+        var line = new TransmissionLine { Id = Guid.NewGuid(), RegionId = region.Id, LineCode = "LN-01", Name = "Line 1" };
         db.Regions.Add(region);
+        db.TransmissionLines.Add(line);
         await db.SaveChangesAsync();
 
         var result = await CreateHandler(db, user.Object).Handle(
-            new CreateTowerCommand(region.Id, "  T-001 ", "Néo", "Xã A", 10.82, 106.63), CancellationToken.None);
+            new CreateTowerCommand(region.Id, line.Id, "  T-001 ", "Néo", "Xã A", 10.82, 106.63), CancellationToken.None);
 
         result.TowerCode.Should().Be("T-001");
         result.RegionId.Should().Be(region.Id);
+        result.TransmissionLineId.Should().Be(line.Id);
+        result.TowerType.Should().Be("Néo");
         result.Latitude.Should().Be(10.82);
         result.Longitude.Should().Be(106.63);
 
         var saved = await db.Towers.SingleAsync();
         saved.RegionId.Should().Be(region.Id);
+        saved.TransmissionLineId.Should().Be(line.Id);
         saved.TowerCode.Should().Be("T-001");
+        saved.TowerType.Should().Be("Néo");
         saved.Geom.Should().NotBeNull();
         saved.Geom!.SRID.Should().Be(4326);
         saved.Geom.Coordinate.X.Should().Be(106.63);
@@ -70,7 +86,7 @@ public class TowerHandlersTests
         await using var db = CreateContext(user.Object);
 
         var act = () => CreateHandler(db, user.Object).Handle(
-            new CreateTowerCommand(Guid.NewGuid(), "T-404", null, null, 10, 106), CancellationToken.None);
+            new CreateTowerCommand(Guid.NewGuid(), Guid.NewGuid(), "T-404", null, null, 10, 106), CancellationToken.None);
 
         await act.Should().ThrowAsync<NotFoundException>();
         (await db.Towers.CountAsync()).Should().Be(0);
@@ -82,12 +98,14 @@ public class TowerHandlersTests
         var user = CreateUserMock(Guid.NewGuid());
         await using var db = CreateContext(user.Object);
         var region = new Region { Id = Guid.NewGuid(), Code = "REG-01" };
+        var line = new TransmissionLine { Id = Guid.NewGuid(), RegionId = region.Id, LineCode = "LN-DUP", Name = "Line Dup" };
         db.Regions.Add(region);
-        db.Towers.Add(new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-DUP" });
+        db.TransmissionLines.Add(line);
+        db.Towers.Add(new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TransmissionLineId = line.Id, TowerCode = "T-DUP" });
         await db.SaveChangesAsync();
 
         var act = () => CreateHandler(db, user.Object).Handle(
-            new CreateTowerCommand(region.Id, "T-DUP", null, null, 10, 106), CancellationToken.None);
+            new CreateTowerCommand(region.Id, line.Id, "T-DUP", null, null, 10, 106), CancellationToken.None);
 
         await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*T-DUP*");
         (await db.Towers.CountAsync()).Should().Be(1);
@@ -98,10 +116,11 @@ public class TowerHandlersTests
     {
         var validator = new CreateTowerCommandValidator();
 
-        validator.Validate(new CreateTowerCommand(Guid.Empty, "T-1", null, null, 10, 106)).IsValid.Should().BeFalse();
-        validator.Validate(new CreateTowerCommand(Guid.NewGuid(), "T-1", null, null, 10, 106)).IsValid.Should().BeTrue();
-        validator.Validate(new CreateTowerCommand(Guid.NewGuid(), "", null, null, 10, 106)).IsValid.Should().BeFalse();
-        validator.Validate(new CreateTowerCommand(Guid.NewGuid(), "T-1", null, null, 95, 106)).IsValid.Should().BeFalse();
+        validator.Validate(new CreateTowerCommand(Guid.Empty, Guid.NewGuid(), "T-1", null, null, 10, 106)).IsValid.Should().BeFalse();
+        validator.Validate(new CreateTowerCommand(Guid.NewGuid(), Guid.Empty, "T-1", null, null, 10, 106)).IsValid.Should().BeFalse();
+        validator.Validate(new CreateTowerCommand(Guid.NewGuid(), Guid.NewGuid(), "T-1", null, null, 10, 106)).IsValid.Should().BeTrue();
+        validator.Validate(new CreateTowerCommand(Guid.NewGuid(), Guid.NewGuid(), "", null, null, 10, 106)).IsValid.Should().BeFalse();
+        validator.Validate(new CreateTowerCommand(Guid.NewGuid(), Guid.NewGuid(), "T-1", null, null, 95, 106)).IsValid.Should().BeFalse();
     }
 
     [Fact]

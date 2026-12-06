@@ -74,7 +74,7 @@ public class TowerConfiguration : IEntityTypeConfiguration<Tower>
         builder.ToTable("Towers");
         builder.HasKey(e => e.Id);
         builder.Property(e => e.TowerCode).HasMaxLength(50);
-        builder.Property(e => e.PoleType).HasMaxLength(100);
+        builder.Property(e => e.TowerType).HasMaxLength(100);
         builder.Property(e => e.Address).HasMaxLength(500);
         builder.Property(e => e.Geom).HasColumnType("geometry");
         builder.HasIndex(e => e.Geom).HasMethod("gist");

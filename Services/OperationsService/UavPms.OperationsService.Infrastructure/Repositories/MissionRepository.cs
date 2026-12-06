@@ -173,6 +173,28 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
             && t.Mission != null && !t.Mission.IsDeleted
             && t.Mission.Status != MissionStatus.Completed && t.Mission.Status != MissionStatus.Cancelled, cancellationToken);
 
+    public Task<bool> HasUnfinishedMissionForAnyTowerAsync(IReadOnlyCollection<Guid> towerIds, CancellationToken cancellationToken = default)
+    {
+        if (towerIds.Count == 0)
+        {
+            return Task.FromResult(false);
+        }
+
+        return _context.MissionTargets.AnyAsync(t => towerIds.Contains(t.TowerId) && !t.IsDeleted
+            && t.Mission != null && !t.Mission.IsDeleted
+            && t.Mission.Status != MissionStatus.Completed && t.Mission.Status != MissionStatus.Cancelled, cancellationToken);
+    }
+
+    public async Task<bool> HasUnfinishedMissionForLineAsync(Guid transmissionLineId, CancellationToken cancellationToken = default)
+    {
+        var towerIds = await _context.Towers
+            .Where(t => t.TransmissionLineId == transmissionLineId && !t.IsDeleted)
+            .Select(t => t.Id)
+            .ToListAsync(cancellationToken);
+
+        return await HasUnfinishedMissionForAnyTowerAsync(towerIds, cancellationToken);
+    }
+
     public Task<bool> HasUnfinishedMissionInRegionAsync(Guid regionId, CancellationToken cancellationToken = default) =>
         _context.Missions.AnyAsync(m => m.RegionId == regionId && !m.IsDeleted
             && m.Status != MissionStatus.Completed && m.Status != MissionStatus.Cancelled, cancellationToken);

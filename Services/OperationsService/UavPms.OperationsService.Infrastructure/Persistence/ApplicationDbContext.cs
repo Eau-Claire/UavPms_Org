@@ -21,7 +21,9 @@ public class ApplicationDbContext : DbContext
     public DbSet<UserGeographicScope> UserGeographicScopes => Set<UserGeographicScope>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Region> Regions => Set<Region>();
+    public DbSet<TransmissionLine> TransmissionLines => Set<TransmissionLine>();
     public DbSet<Tower> Towers => Set<Tower>();
+    public DbSet<Span> Spans => Set<Span>();
     public DbSet<Uav> Uavs => Set<Uav>();
     public DbSet<Mission> Missions => Set<Mission>();
     public DbSet<MissionCommunicationLog> MissionCommunicationLogs => Set<MissionCommunicationLog>();

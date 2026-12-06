@@ -11,7 +11,7 @@ using UavPms.Shared.Contracts.Constants;
 namespace UavPms.OperationsService.API.Controllers;
 
 /// <summary>
-/// Cột điện: đơn vị hạ tầng nhỏ nhất, thuộc trực tiếp một khu vực (ERD v2.2: regions → towers).
+/// Cột điện: gắn khu vực và tuyến dây 110kV (Region → TransmissionLine → Tower &amp; Span).
 /// </summary>
 [ApiController]
 [Route("api/v{version:apiVersion}/towers")]
@@ -27,17 +27,32 @@ public class TowerController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPaged(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
         [FromQuery] Guid? regionId = null,
-        [FromQuery] string? search = null)
+        [FromQuery] string? search = null,
+        [FromQuery] Guid? transmissionLineId = null,
+        [FromQuery] bool? isActive = null,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] string? sortOrder = null)
     {
-        var result = await _mediator.Send(new GetTowersQuery(page, pageSize, regionId, search));
+        var result = await _mediator.Send(new GetTowersQuery(
+            page, pageSize, regionId, search, transmissionLineId, isActive, sortBy, sortOrder));
         return Ok(new ApiResponse(true, "Lấy danh sách cột điện thành công.", result));
     }
 
     [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id)
     {
         var result = await _mediator.Send(new GetTowerByIdQuery(id));
@@ -49,6 +64,11 @@ public class TowerController : ControllerBase
     /// lọc theo validationStatus (bất thường) và khoảng thời gian tạo, kèm thống kê của cột.
     /// </summary>
     [HttpGet("{id:guid}/history")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetHistory(
         Guid id,
         [FromQuery] int page = 1,
@@ -62,6 +82,11 @@ public class TowerController : ControllerBase
     }
 
     [HttpPost("spatial-query")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> SpatialQuery([FromBody] SpatialQueryRequest request)
     {
         if (!TryCreatePolygon(request.Geometry, out var polygon, out var error))
@@ -69,30 +94,68 @@ public class TowerController : ControllerBase
             return BadRequest(new ApiResponse(false, error));
         }
 
-        var result = await _mediator.Send(new SpatialTowerQuery(polygon!, request.Filters?.RegionId));
+        var result = await _mediator.Send(new SpatialTowerQuery(
+            polygon!,
+            request.Filters?.RegionId,
+            request.Filters?.TransmissionLineId));
         return Ok(new ApiResponse(true, "Spatial towers retrieved successfully.", result));
     }
 
     [HttpPost]
     [Authorize(Roles = UserRoles.AdminAndManager)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateTowerRequest request)
     {
         var result = await _mediator.Send(new CreateTowerCommand(
-            request.RegionId, request.TowerCode, request.PoleType, request.Address, request.Latitude, request.Longitude));
+            request.RegionId,
+            request.TransmissionLineId,
+            request.TowerCode,
+            request.TowerType,
+            request.Address,
+            request.Latitude,
+            request.Longitude,
+            request.SequenceOrder,
+            request.IsActive));
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse(true, "Tạo cột điện thành công.", result));
     }
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateTowerRequest request)
     {
         var result = await _mediator.Send(new UpdateTowerCommand(
-            id, request.RegionId, request.TowerCode, request.PoleType, request.Address, request.Latitude, request.Longitude));
+            id,
+            request.RegionId,
+            request.TransmissionLineId,
+            request.TowerCode,
+            request.TowerType,
+            request.Address,
+            request.Latitude,
+            request.Longitude,
+            request.SequenceOrder,
+            request.IsActive));
         return Ok(new ApiResponse(true, "Cập nhật cột điện thành công.", result));
     }
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(Guid id)
     {
         await _mediator.Send(new DeleteTowerCommand(id));
@@ -100,10 +163,15 @@ public class TowerController : ControllerBase
     }
 
     /// <summary>
-    /// Nhập cột điện từ Excel hoặc CSV. Cột: mã khu vực (hoặc RegionId), mã cột, vĩ độ, kinh độ, loại cột, địa chỉ.
+    /// Nhập cột điện từ Excel hoặc CSV 7 cột: TransmissionLineCode, TowerCode, Latitude, Longitude, TowerType, Address, SequenceOrder.
     /// </summary>
     [HttpPost("import")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Import(IFormFile file)
     {
         if (file == null || file.Length == 0)
@@ -167,8 +235,11 @@ public record CreateTowerRequest(
     string TowerCode,
     double Latitude,
     double Longitude,
-    string? PoleType = null,
-    string? Address = null
+    Guid TransmissionLineId = default,
+    string? TowerType = null,
+    string? Address = null,
+    int SequenceOrder = 1,
+    bool IsActive = true
 );
 
 public record UpdateTowerRequest(
@@ -176,10 +247,13 @@ public record UpdateTowerRequest(
     string TowerCode,
     double Latitude,
     double Longitude,
-    string? PoleType = null,
-    string? Address = null
+    Guid TransmissionLineId = default,
+    string? TowerType = null,
+    string? Address = null,
+    int SequenceOrder = 1,
+    bool IsActive = true
 );
 
 public record SpatialQueryRequest(GeoJsonGeometry? Geometry, SpatialQueryFilters? Filters = null);
-public record SpatialQueryFilters(Guid? RegionId);
+public record SpatialQueryFilters(Guid? RegionId, Guid? TransmissionLineId = null);
 public record GeoJsonGeometry(string Type, double[][][] Coordinates);

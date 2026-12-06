@@ -66,6 +66,26 @@ public sealed class GeographicAccessFilter
         return towers.Where(tower => regionIds.Contains(tower.RegionId) || assignedTowerIds.Contains(tower.Id));
     }
 
+    public IQueryable<TransmissionLine> ApplyToTransmissionLines(IQueryable<TransmissionLine> lines)
+    {
+        if (IsSystemAdmin) return lines;
+        if (IsAnonymous) return lines.Where(_ => false);
+        var regionIds = ScopedRegionIds(_currentUser!.UserId);
+        return lines.Where(line => regionIds.Contains(line.RegionId));
+    }
+
+    public IQueryable<Span> ApplyToSpans(IQueryable<Span> spans)
+    {
+        if (IsSystemAdmin) return spans;
+        if (IsAnonymous) return spans.Where(_ => false);
+        var regionIds = ScopedRegionIds(_currentUser!.UserId);
+        // Lọc theo FK tuyến để vừa đẩy xuống SQL UserGeographicScopes vừa chạy nhất quán trên EF InMemory.
+        var scopedLineIds = _context.TransmissionLines.AsNoTracking()
+            .Where(l => regionIds.Contains(l.RegionId))
+            .Select(l => l.Id);
+        return spans.Where(span => scopedLineIds.Contains(span.TransmissionLineId));
+    }
+
     public IQueryable<Region> ApplyToRegions(IQueryable<Region> regions)
     {
         if (IsSystemAdmin) return regions;

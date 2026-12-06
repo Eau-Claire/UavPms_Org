@@ -84,13 +84,14 @@ public static class DependencyInjection
         // Đăng ký Unit of Work và Generic Repository
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<GeographicAccessFilter>();
+        services.AddScoped<IRegionScopeAuthorizer, RegionScopeAuthorizer>();
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
         services.AddScoped<IUserRepository, UserRepository>();
         
         // Đăng ký các Repositories quản lý phân cấp lưới điện & tài sản
         services.AddScoped<IRegionRepository, RegionRepository>();
-
-
+        services.AddScoped<ITransmissionLineRepository, TransmissionLineRepository>();
+        services.AddScoped<ISpanRepository, SpanRepository>();
         
         // Đăng ký các Repositories đặc thù 
         services.AddScoped<ITowerRepository, TowerRepository>();

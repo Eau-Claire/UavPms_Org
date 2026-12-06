@@ -87,6 +87,36 @@ public class RegionConfiguration : IEntityTypeConfiguration<Region>
     }
 }
 
+public class TransmissionLineConfiguration : IEntityTypeConfiguration<TransmissionLine>
+{
+    public void Configure(EntityTypeBuilder<TransmissionLine> builder)
+    {
+        builder.ToTable("TransmissionLines", t =>
+        {
+            t.HasCheckConstraint("CK_TransmissionLines_VoltageKv", "\"VoltageKv\" = 110");
+        });
+        builder.HasKey(e => e.Id);
+
+        builder.Property(e => e.LineCode).HasMaxLength(TransmissionLine.LineCodeMaxLength).IsRequired();
+        builder.Property(e => e.Name).HasMaxLength(TransmissionLine.NameMaxLength).IsRequired();
+        builder.Property(e => e.VoltageKv).HasDefaultValue(TransmissionLine.SupportedVoltageKv);
+        builder.Property(e => e.Description).HasMaxLength(TransmissionLine.DescriptionMaxLength);
+        builder.Property(e => e.IsActive).HasDefaultValue(true);
+
+        builder.HasIndex(e => e.LineCode)
+            .HasDatabaseName("UX_TransmissionLines_LineCode")
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
+        builder.HasIndex(e => e.RegionId)
+            .HasDatabaseName("IX_TransmissionLines_RegionId");
+
+        builder.HasOne(e => e.Region)
+            .WithMany(r => r.TransmissionLines)
+            .HasForeignKey(e => e.RegionId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 public class TowerConfiguration : IEntityTypeConfiguration<Tower>
 {
     public void Configure(EntityTypeBuilder<Tower> builder)
@@ -95,16 +125,76 @@ public class TowerConfiguration : IEntityTypeConfiguration<Tower>
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Geom).HasColumnType("geometry");
         builder.HasIndex(e => e.Geom).HasMethod("gist");
-        builder.HasIndex(e => e.TowerCode).IsUnique();
 
-        builder.Property(e => e.PoleType).HasMaxLength(100);
+        builder.Property(e => e.TowerType).HasMaxLength(100);
         builder.Property(e => e.Address).HasMaxLength(500);
+        builder.Property(e => e.SequenceOrder).HasDefaultValue(1);
+        builder.Property(e => e.IsActive).HasDefaultValue(true);
 
         builder.HasIndex(e => e.RegionId);
+        // Q1=C: chỉ cưỡng chế unique (TransmissionLineId, TowerCode) cho cột đã gắn tuyến và chưa xóa mềm.
+        builder.HasIndex(e => new { e.TransmissionLineId, e.TowerCode })
+            .HasDatabaseName("UX_Towers_TransmissionLineId_TowerCode")
+            .IsUnique()
+            .HasFilter("\"TransmissionLineId\" IS NOT NULL AND NOT \"IsDeleted\"");
+        builder.HasIndex(e => new { e.TransmissionLineId, e.SequenceOrder })
+            .HasDatabaseName("IX_Towers_TransmissionLineId_SequenceOrder");
 
         builder.HasOne(e => e.Region)
             .WithMany(r => r.Towers)
             .HasForeignKey(e => e.RegionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.TransmissionLine)
+            .WithMany(l => l.Towers)
+            .HasForeignKey(e => e.TransmissionLineId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class SpanConfiguration : IEntityTypeConfiguration<Span>
+{
+    public void Configure(EntityTypeBuilder<Span> builder)
+    {
+        builder.ToTable("Spans", t =>
+        {
+            t.HasCheckConstraint("CK_Spans_DistinctTowers", "\"FromTowerId\" <> \"ToTowerId\"");
+            t.HasCheckConstraint("CK_Spans_LengthMeters", "\"LengthMeters\" >= 0");
+        });
+        builder.HasKey(e => e.Id);
+
+        builder.Property(e => e.SpanCode).HasMaxLength(Span.SpanCodeMaxLength).IsRequired();
+        builder.Property(e => e.Geom).HasColumnType("geometry(LineString,4326)").IsRequired();
+        builder.Property(e => e.IsActive).HasDefaultValue(true);
+
+        builder.HasIndex(e => e.Geom)
+            .HasDatabaseName("IX_Spans_Geom")
+            .HasMethod("gist");
+        builder.HasIndex(e => new { e.TransmissionLineId, e.SequenceOrder })
+            .HasDatabaseName("IX_Spans_TransmissionLineId_SequenceOrder");
+        builder.HasIndex(e => e.FromTowerId)
+            .HasDatabaseName("IX_Spans_FromTowerId");
+        builder.HasIndex(e => e.ToTowerId)
+            .HasDatabaseName("IX_Spans_ToTowerId");
+        builder.HasIndex(e => new { e.TransmissionLineId, e.FromTowerId, e.ToTowerId })
+            .HasDatabaseName("UX_Spans_ActivePair")
+            .IsUnique()
+            .HasFilter("\"IsActive\" = true AND NOT \"IsDeleted\"");
+
+        builder.HasOne(e => e.TransmissionLine)
+            .WithMany(l => l.Spans)
+            .HasForeignKey(e => e.TransmissionLineId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.FromTower)
+            .WithMany(t => t.OutgoingSpans)
+            .HasForeignKey(e => e.FromTowerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.ToTower)
+            .WithMany(t => t.IncomingSpans)
+            .HasForeignKey(e => e.ToTowerId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

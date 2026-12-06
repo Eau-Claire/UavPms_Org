@@ -15,7 +15,11 @@ public record GetTowersQuery(
     int Page = 1,
     int PageSize = 10,
     Guid? RegionId = null,
-    string? Search = null) : IRequest<PaginatedTowersResponse>;
+    string? Search = null,
+    Guid? TransmissionLineId = null,
+    bool? IsActive = null,
+    string? SortBy = null,
+    string? SortOrder = null) : IRequest<PaginatedTowersResponse>;
 
 public record GetTowerByIdQuery(Guid Id) : IRequest<TowerDto>;
 
@@ -31,7 +35,7 @@ public record GetTowerHistoryQuery(
     DateTime? From = null,
     DateTime? To = null) : IRequest<TowerHistoryDto>;
 
-public record SpatialTowerQuery(Polygon Polygon, Guid? RegionId) : IRequest<SpatialTowerQueryResponse>;
+public record SpatialTowerQuery(Polygon Polygon, Guid? RegionId, Guid? TransmissionLineId = null) : IRequest<SpatialTowerQueryResponse>;
 
 public sealed class GetTowersQueryValidator : AbstractValidator<GetTowersQuery>
 {
@@ -66,7 +70,14 @@ public class GetTowersQueryHandler : IRequestHandler<GetTowersQuery, PaginatedTo
     public async Task<PaginatedTowersResponse> Handle(GetTowersQuery request, CancellationToken cancellationToken)
     {
         var (towers, totalCount) = await _towerRepository.GetTowersPagedAsync(
-            request.Page, request.PageSize, request.RegionId, request.Search);
+            request.Page,
+            request.PageSize,
+            request.RegionId,
+            request.Search,
+            request.TransmissionLineId,
+            request.IsActive,
+            request.SortBy,
+            request.SortOrder);
 
         var totalPages = (int)Math.Ceiling((double)totalCount / request.PageSize);
         return new PaginatedTowersResponse(
@@ -195,10 +206,19 @@ public class SpatialTowerQueryHandler : IRequestHandler<SpatialTowerQuery, Spati
 
     public async Task<SpatialTowerQueryResponse> Handle(SpatialTowerQuery request, CancellationToken cancellationToken)
     {
-        var towers = await _towerRepository.GetTowersIntersectingAsync(request.Polygon, request.RegionId, cancellationToken);
+        var towers = await _towerRepository.GetTowersIntersectingAsync(request.Polygon, request.RegionId, request.TransmissionLineId, cancellationToken);
         var dtos = towers
             .Where(t => t.Geom != null)
-            .Select(t => new SpatialTowerDto(t.Id, t.TowerCode, t.RegionId, t.Geom!.Coordinate.Y, t.Geom.Coordinate.X))
+            .Select(t => new SpatialTowerDto(
+                t.Id,
+                t.TowerCode,
+                t.RegionId,
+                t.Geom!.Coordinate.Y,
+                t.Geom.Coordinate.X,
+                t.TransmissionLineId,
+                t.TransmissionLine?.LineCode,
+                t.SequenceOrder,
+                t.IsActive))
             .ToList();
         return new SpatialTowerQueryResponse(dtos.Count, dtos);
     }

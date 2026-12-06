@@ -34,7 +34,8 @@
 | Phiếu bảo trì | Admin tất cả; `Manager` phiếu trong vùng (assign, due-date, trả làm lại, đóng, hủy); `Technician` phiếu được giao **hoặc** phiếu `Open` của mission mình. Start/proof/materials/gửi nghiệm thu: **chỉ Technician được giao** (Admin/Manager → `403`). Phiếu tự sinh luôn `Open` (BRL-09). Người được giao: Technician Active có vùng của phiếu | `MaintenanceTicketService` |
 | Báo cáo | Theo vùng được gán (không vùng: chỉ Admin); `Inspector` không xem | `ReportRepository` |
 | Gán vùng cho user | `SystemAdmin` tùy ý; `Manager` chỉ vùng của chính mình | `SetUserGeographicScopesCommandHandler` |
-| Cột điện / bản đồ | Vùng được gán, hoặc cột của nhiệm vụ/phiếu đang được giao | `GeographicAccessFilter` |
+| Tuyến dây & khoảng cột (`/lines*`, `/spans*`) | Đọc: 5 role theo vùng trực tiếp (ngoài vùng `404`). Ghi/reorder: `SystemAdmin`, `Manager` theo vùng trực tiếp (`403 REGION_OUTSIDE_MANAGER_SCOPE`; 3 role thực thi `403`) | `GeographicAccessFilter`, `RegionScopeAuthorizer`, `TransmissionLineController`, `SpanController` |
+| Cột điện / bản đồ | Vùng được gán, hoặc cột của nhiệm vụ/phiếu đang được giao (ngoài vùng khi GET `{id}` → `404`). Ghi/import: `SystemAdmin`, `Manager` trong vùng (`403 REGION_OUTSIDE_MANAGER_SCOPE`) | `GeographicAccessFilter`, `RegionScopeAuthorizer`, `TowerController` |
 | Telemetry (REST + realtime) | R5; mất vùng/assignment/tài khoản không Active → ngắt trong ≤ 30 s. Kênh WSS trực tiếp: token broker ngắn hạn + ACL theo topic | `DroneTelemetryService`, `TelemetryAccessRevalidator`; broker ACL |
 | SignalR `/hubs/notifications` | `mission_{id}`: Admin, Manager phụ trách, mọi thành viên được giao Active. `assessment_{id}` / `assessments_region_{regionId}`: Admin hoặc Manager/Inspector có vùng. `maintenance_{id}`: bên liên quan phiếu + Admin; `maintenance`: chỉ Admin | `NotificationHub`, `RealtimeNotificationService` |
 
@@ -47,7 +48,7 @@
 | Nhân sự nhiệm vụ | `MISSING_REQUIRED_ROLE`, `INVALID_ASSIGNMENT_ROLE`, `DRONE_COUNT_MISMATCH`, `MF01_DRONE_IDS_NOT_ALLOWED` |
 | AI / defect | `MISSION_REQUIRED`, `MISSION_NOT_EXECUTING_OR_COMPLETED`, `MISSION_CANCELLED`, `REJECT_REASON_REQUIRED`, `ANOMALY_REVIEW_FINALIZED`, `AI_RUN_ACTIVE`, `AI_RETRY_ONLY_FAILED`, `MEDIA_REVIEW_NOT_REQUIRED`, `AI_TIMEOUT` |
 | Bảo trì | `TICKET_WORK_REQUIRES_TECHNICIAN`, `TECHNICIAN_INACTIVE`, `TECHNICIAN_OUTSIDE_TICKET_REGION`, `REPAIR_PROOF_BEFORE_AFTER_REQUIRED`, `INVALID_PROOF_TYPE`, `REWORK_REASON_REQUIRED` |
-| Dữ liệu gốc | `RESOURCE_IN_ACTIVE_MISSION` (409), `FC_ALREADY_PAIRED` (409), `METRICS_REQUIRED` |
+| Dữ liệu gốc | `RESOURCE_IN_ACTIVE_MISSION` (409), `DUPLICATE_LINE_CODE` (409), `DUPLICATE_TOWER_CODE` (409), `LINE_HAS_TOWERS` (409), `INVALID_VOLTAGE_LEVEL` (400), `TOWER_LINE_REGION_MISMATCH` (400), `INVALID_TOWER_REORDER_LIST` (400), `FC_ALREADY_PAIRED` (409), `METRICS_REQUIRED` |
 
 **Đã gỡ — cấm tạo lại:** `/alerts*` (cảnh báo khẩn legacy), `/inspection-schedules*`, `GET /missions/{id}/telemetry`, `POST /missions/{id}/flight-logs` (dùng `/flight-log`), mọi route `DroneHandover`.
 
@@ -135,6 +136,12 @@
 | GET | `/inspections/mission/{missionId}` | ✓ | ✓ | ✓ | ✓ |  |
 | GET | `/inspections/report/{id}` | ✓ | ✓ | ✓ | ✓ |  |
 | POST | `/inspections/upload` | ✓ |  | ✓ | ✓ |  |
+| GET | `/lines` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| POST | `/lines` | ✓ | ✓ |  |  |  |
+| DELETE | `/lines/{id}` | ✓ | ✓ |  |  |  |
+| GET | `/lines/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| PUT | `/lines/{id}` | ✓ | ✓ |  |  |  |
+| PUT | `/lines/{id}/towers/reorder` | ✓ | ✓ |  |  |  |
 | GET | `/maintenance/tickets` | ✓ | ✓ |  |  | ✓ |
 | POST | `/maintenance/tickets` | ✓ | ✓ |  |  |  |
 | GET | `/maintenance/tickets/{id}` | ✓ | ✓ |  |  | ✓ |
@@ -224,6 +231,8 @@
 | PUT | `/reports/{id}/reject` | ✓ | ✓ |  |  |  |
 | PUT | `/reports/{id}/submit` | ✓ | ✓ |  | ✓ |  |
 | GET | `/reports/statistics` | ✓ | ✓ |  | ✓ |  |
+| GET | `/spans` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| GET | `/spans/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/system-settings` | ✓ |  |  |  |  |
 | GET | `/system-settings/{key}` | ✓ |  |  |  |  |
 | PUT | `/system-settings/{key}` | ✓ |  |  |  |  |

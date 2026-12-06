@@ -59,6 +59,7 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Miss
 # Bỏ standalone: upload AI bắt buộc missionId (2026-11-30; RED 2/2 fail trên code cũ)
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/UploadRequiresMissionTests.cs
 # P0-1 import cột với DbContext bật retry, đếm dòng bỏ qua, mã trùng ngoài vùng Manager (2026-12-01; RED 3/3 fail trên code cũ: execution strategy từ chối transaction thủ công + vi phạm unique TowerCode)
+# Q2b (BE-REQ-201, 2026-12-06): Human Owner duyệt cập nhật có kiểm soát TowerImportTests.cs (PoleType->TowerType, unique theo (TransmissionLineId, TowerCode))
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/TowerImportTests.cs
 # P1-5 / FR-012: /missions/{id}/media không tự điền cột đầu tiên và giờ hiện tại, để handler đọc EXIF + gắn cột gần nhất (2026-12-01; RED: capturedAt bắt buộc, controller tự chọn cột)
 # P0-2 / BRL-09: phiếu tự sinh luôn Open, chưa có Technician, Manager giao thủ công (Human Owner chốt 2026-12-01; RED 1/1 fail: phiếu Assigned cho Technician của nhiệm vụ)
@@ -113,8 +114,13 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/T
 # 2026-12-03 Human Owner: danh sách chọn Technician lọc theo vùng (Manager: vùng mình; ?ticketId: vùng phiếu) (RED: trả mọi Technician)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/TechnicianPickerScopeTests.cs
 # 2026-12-03 Rà P1: chặn xóa mềm Cột/Vùng/Drone khi còn nhiệm vụ chưa kết thúc, mã RESOURCE_IN_ACTIVE_MISSION (409) (RED: stub NotImplemented, Drone xóa được)
+# Q2b (BE-REQ-201, 2026-12-06): Human Owner duyệt phạm vi cập nhật có kiểm soát DeleteInUseGuardTests.cs (giữ nguyên toàn bộ assertion 409 RESOURCE_IN_ACTIVE_MISSION)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/MasterData/DeleteInUseGuardTests.cs
 # 2026-12-03 Human Owner: chặn upload media trước khi bay (Confirmed/Ready/Postponed), vẫn cho InProgress/Suspended/Completed (RED: 3 ca trước bay lọt)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Inspections/UploadMissionStateTests.cs
 # 2026-12-03 Human Owner: video không có phụ đề GPS (DJI Osmo in tọa độ lên hình) → OCR ảnh frame của lỗi để lấy vị trí + gắn cột gần nhất (RED: parser NotImplemented, handler chưa OCR)
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/VideoOverlayGpsOcrTests.cs
+# BE-REQ-201 RED (2026-12-06): Integration 20/20 FAIL (endpoint /api/v1/lines* & /spans* trả 404, TowerDto thiếu transmissionLineId); Unit 10/10 FAIL (NotImplementedException ở LinearSpanTopology stub, thiếu TowerType/ConflictErrorCodes/GeographicAccessFilter/TransmissionLine/Span/Ocelot routes)
+# 2026-12-06 Human Owner duyệt sửa hẹp HC01 trong Be201TowerSpanGate5Tests.cs: loại thư mục/project *Tests* khỏi phạm vi quét static C-01 (giữ nguyên danh sách domain bản đồ cấm và mọi assertion; file vẫn khóa)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be201TowerSpanGate5Tests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Towers/Be201TopologyUnitTests.cs

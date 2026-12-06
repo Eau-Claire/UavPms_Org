@@ -20,7 +20,7 @@ public static class AssessmentMappingExtensions
                 a.TowerId,
                 a.Sequence,
                 a.Tower?.TowerCode,
-                a.Tower?.PoleType
+                a.Tower?.TowerType
             ))
             .ToList();
 

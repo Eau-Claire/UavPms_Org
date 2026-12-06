@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using UavPms.OperationsService.Application.Common.Exceptions;
+using UavPms.Shared.Contracts.Constants;
 
 namespace UavPms.OperationsService.Infrastructure.Persistence;
 
@@ -84,6 +85,12 @@ public static class DbConstraintErrors
             return new BusinessRuleException("DUPLICATE_RESOURCE", "Mã báo cáo (code) đã tồn tại.", exception);
         if (constraint.Equals("PK_ReportMissions", StringComparison.OrdinalIgnoreCase))
             return new BusinessRuleException("DUPLICATE_RESOURCE", "Nhiệm vụ (missionId) đã có trong báo cáo.", exception);
+        if (constraint.Contains("UX_TransmissionLines_LineCode", StringComparison.OrdinalIgnoreCase))
+            return new BusinessRuleException(ConflictErrorCodes.DuplicateLineCode, "LineCode already exists.", exception);
+        if (constraint.Contains("UX_Towers_TransmissionLineId_TowerCode", StringComparison.OrdinalIgnoreCase))
+            return new BusinessRuleException(ConflictErrorCodes.DuplicateTowerCode, "TowerCode already exists in this transmission line.", exception);
+        if (constraint.Contains("UX_Spans_ActivePair", StringComparison.OrdinalIgnoreCase))
+            return new BusinessRuleException("CONCURRENCY_CONFLICT", "Active span pair conflict; please retry.", exception);
 
         return new BusinessRuleException("DUPLICATE_RESOURCE", "The record already exists.", exception);
     }

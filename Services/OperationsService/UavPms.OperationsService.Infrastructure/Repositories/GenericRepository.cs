@@ -27,6 +27,8 @@ public class GenericRepository<T> : IGenericRepository<T> where T : class
         {
             var access = new GeographicAccessFilter(_context, _context.CurrentUser);
             object query = typeof(T) == typeof(Tower) ? access.ApplyToTowers(_context.Towers)
+                : typeof(T) == typeof(TransmissionLine) ? access.ApplyToTransmissionLines(_context.TransmissionLines)
+                : typeof(T) == typeof(Span) ? access.ApplyToSpans(_context.Spans)
                 : typeof(T) == typeof(Region) ? access.ApplyToRegions(_context.Regions)
                 : _context.Set<T>();
             return (IQueryable<T>)query;

@@ -17,6 +17,15 @@ public static class ConflictErrorCodes
     /// <summary>Hồ sơ tiền nhiệm vụ đã có nhiệm vụ nháp: mở nháp để sửa và gửi xác nhận, không tạo nhiệm vụ thứ hai.</summary>
     public const string AssessmentDraftExists = "ASSESSMENT_DRAFT_EXISTS";
 
+    /// <summary>Mã tuyến 110kV đã tồn tại trên bản ghi chưa xóa mềm.</summary>
+    public const string DuplicateLineCode = "DUPLICATE_LINE_CODE";
+
+    /// <summary>Mã cột đã tồn tại trong cùng tuyến truyền tải.</summary>
+    public const string DuplicateTowerCode = "DUPLICATE_TOWER_CODE";
+
+    /// <summary>Tuyến vẫn còn cột điện chưa xóa nên không thể xóa hoặc đổi vùng.</summary>
+    public const string LineHasTowers = "LINE_HAS_TOWERS";
+
     private static readonly HashSet<string> Codes = new(StringComparer.Ordinal)
     {
         "INVALID_MISSION_STATE",
@@ -44,7 +53,10 @@ public static class ConflictErrorCodes
         "REQUIRED_ACCEPTANCE_PENDING",
         ResourceInActiveMission,
         TicketAlreadyOpen,
-        AssessmentDraftExists
+        AssessmentDraftExists,
+        DuplicateLineCode,
+        DuplicateTowerCode,
+        LineHasTowers
     };
 
     public static bool IsConflict(string? code)

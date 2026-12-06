@@ -2268,6 +2268,88 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.ToTable("Roles", (string)null);
                 });
 
+            modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.Span", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FromTowerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<LineString>("Geom")
+                        .IsRequired()
+                        .HasColumnType("geometry(LineString,4326)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("LengthMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("SequenceOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SpanCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("ToTowerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TransmissionLineId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromTowerId")
+                        .HasDatabaseName("IX_Spans_FromTowerId");
+
+                    b.HasIndex("Geom")
+                        .HasDatabaseName("IX_Spans_Geom");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Geom"), "gist");
+
+                    b.HasIndex("ToTowerId")
+                        .HasDatabaseName("IX_Spans_ToTowerId");
+
+                    b.HasIndex("TransmissionLineId", "SequenceOrder")
+                        .HasDatabaseName("IX_Spans_TransmissionLineId_SequenceOrder");
+
+                    b.HasIndex("TransmissionLineId", "FromTowerId", "ToTowerId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Spans_ActivePair")
+                        .HasFilter("\"IsActive\" = true AND NOT \"IsDeleted\"");
+
+                    b.ToTable("Spans", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Spans_DistinctTowers", "\"FromTowerId\" <> \"ToTowerId\"");
+
+                            t.HasCheckConstraint("CK_Spans_LengthMeters", "\"LengthMeters\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.SystemSetting", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2346,19 +2428,32 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Property<Geometry>("Geom")
                         .HasColumnType("geometry");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
-
-                    b.Property<string>("PoleType")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
 
                     b.Property<Guid>("RegionId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("SequenceOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("TowerCode")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("TowerType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("TransmissionLineId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -2374,10 +2469,82 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
 
                     b.HasIndex("RegionId");
 
-                    b.HasIndex("TowerCode")
-                        .IsUnique();
+                    b.HasIndex("TransmissionLineId", "SequenceOrder")
+                        .HasDatabaseName("IX_Towers_TransmissionLineId_SequenceOrder");
+
+                    b.HasIndex("TransmissionLineId", "TowerCode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Towers_TransmissionLineId_TowerCode")
+                        .HasFilter("\"TransmissionLineId\" IS NOT NULL AND NOT \"IsDeleted\"");
 
                     b.ToTable("Towers", (string)null);
+                });
+
+            modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.TransmissionLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LineCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<Guid>("RegionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("VoltageKv")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(110);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LineCode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TransmissionLines_LineCode")
+                        .HasFilter("NOT \"IsDeleted\"");
+
+                    b.HasIndex("RegionId")
+                        .HasDatabaseName("IX_TransmissionLines_RegionId");
+
+                    b.ToTable("TransmissionLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TransmissionLines_VoltageKv", "\"VoltageKv\" = 110");
+                        });
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.TrustedDevice", b =>
@@ -3341,10 +3508,55 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.Span", b =>
+                {
+                    b.HasOne("UavPms.OperationsService.Domain.Entities.Tower", "FromTower")
+                        .WithMany("OutgoingSpans")
+                        .HasForeignKey("FromTowerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UavPms.OperationsService.Domain.Entities.Tower", "ToTower")
+                        .WithMany("IncomingSpans")
+                        .HasForeignKey("ToTowerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UavPms.OperationsService.Domain.Entities.TransmissionLine", "TransmissionLine")
+                        .WithMany("Spans")
+                        .HasForeignKey("TransmissionLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FromTower");
+
+                    b.Navigation("ToTower");
+
+                    b.Navigation("TransmissionLine");
+                });
+
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.Tower", b =>
                 {
                     b.HasOne("UavPms.OperationsService.Domain.Entities.Region", "Region")
                         .WithMany("Towers")
+                        .HasForeignKey("RegionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UavPms.OperationsService.Domain.Entities.TransmissionLine", "TransmissionLine")
+                        .WithMany("Towers")
+                        .HasForeignKey("TransmissionLineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Region");
+
+                    b.Navigation("TransmissionLine");
+                });
+
+            modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.TransmissionLine", b =>
+                {
+                    b.HasOne("UavPms.OperationsService.Domain.Entities.Region", "Region")
+                        .WithMany("TransmissionLines")
                         .HasForeignKey("RegionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -3496,6 +3708,8 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Navigation("Children");
 
                     b.Navigation("Towers");
+
+                    b.Navigation("TransmissionLines");
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.Report", b =>
@@ -3514,9 +3728,20 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
 
                     b.Navigation("IncidentReports");
 
+                    b.Navigation("IncomingSpans");
+
                     b.Navigation("InspectionMedia");
 
                     b.Navigation("MissionTargets");
+
+                    b.Navigation("OutgoingSpans");
+                });
+
+            modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.TransmissionLine", b =>
+                {
+                    b.Navigation("Spans");
+
+                    b.Navigation("Towers");
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.Uav", b =>

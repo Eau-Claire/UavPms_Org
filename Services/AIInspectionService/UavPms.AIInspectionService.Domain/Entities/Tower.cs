@@ -7,7 +7,7 @@ public class Tower : BaseEntity
 {
     public Guid RegionId { get; set; }
     public string TowerCode { get; set; } = string.Empty;
-    public string? PoleType { get; set; }
+    public string? TowerType { get; set; }
     public string? Address { get; set; }
     public Geometry? Geom { get; set; }
 }
