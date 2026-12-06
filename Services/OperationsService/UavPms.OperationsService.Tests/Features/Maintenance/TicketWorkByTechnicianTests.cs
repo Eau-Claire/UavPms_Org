@@ -51,7 +51,14 @@ public class TicketWorkByTechnicianTests
         var service = s.As(s.TechnicianId, UserRoles.Technician);
 
         (await service.UpdateTicketStatusAsync(s.TicketId, "InProgress")).Status.Should().Be("InProgress");
-        (await service.UpdateTicketStatusAsync(s.TicketId, "PendingVerification")).Status.Should().Be("PendingVerification");
+        (await service.UpdateTicketStatusAsync(s.TicketId, new UpdateTicketStatusRequest
+        {
+            Status = "PendingVerification",
+            RootCause = "Sứ cách điện bị nứt rạn do phóng điện bề mặt lâu ngày",
+            CorrectiveAction = "Thay thế chuỗi sứ cách điện mới đạt chuẩn kỹ thuật",
+            ExecutionMethod = "PowerCut",
+            ActualCompletedAt = DateTime.UtcNow
+        })).Status.Should().Be("PendingVerification");
     }
 
     [Fact]
@@ -88,7 +95,7 @@ public class TicketWorkByTechnicianTests
         var proof = () => admin.UploadProofAsync(s.TicketId, null!, null);
         var material = () => admin.LogMaterialAsync(s.TicketId, new LogMaterialRequest { ComponentName = "Dây", Unit = "m", QuantityUsed = 1 });
         await proof.Should().ThrowAsync<ForbiddenException>();
-        await material.Should().ThrowAsync<ForbiddenException>();
+        await material.Should().ThrowAsync<BusinessRuleException>().WithMessage("*ENDPOINT_GONE*");
     }
 
     [Fact]
@@ -98,8 +105,19 @@ public class TicketWorkByTechnicianTests
         var manager = s.As(s.ManagerId, UserRoles.Manager);
 
         (await manager.UpdateTicketStatusAsync(s.TicketId, "InProgress", "Ảnh sau sửa bị mờ")).Status.Should().Be("InProgress");
-        (await s.As(s.TechnicianId, UserRoles.Technician).UpdateTicketStatusAsync(s.TicketId, "PendingVerification")).Status.Should().Be("PendingVerification");
-        (await manager.UpdateTicketStatusAsync(s.TicketId, "Closed")).Status.Should().Be("Closed");
+        (await s.As(s.TechnicianId, UserRoles.Technician).UpdateTicketStatusAsync(s.TicketId, new UpdateTicketStatusRequest
+        {
+            Status = "PendingVerification",
+            RootCause = "Sứ cách điện bị nứt rạn do phóng điện bề mặt lâu ngày",
+            CorrectiveAction = "Thay thế chuỗi sứ cách điện mới và chụp lại ảnh rõ nét",
+            ExecutionMethod = "Hotline",
+            ActualCompletedAt = DateTime.UtcNow
+        })).Status.Should().Be("PendingVerification");
+        (await manager.UpdateTicketStatusAsync(s.TicketId, new UpdateTicketStatusRequest
+        {
+            Status = "Closed",
+            VerificationNotes = "Đã nghiệm thu đạt yêu cầu kỹ thuật"
+        })).Status.Should().Be("Closed");
     }
 
     private sealed record Seeded(ApplicationDbContext Db, Guid TicketId, Guid ManagerId, Guid TechnicianId)

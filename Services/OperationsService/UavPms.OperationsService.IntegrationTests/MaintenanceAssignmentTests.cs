@@ -118,7 +118,14 @@ public class MaintenanceAssignmentTests
         await using (var db = _pg.CreateContext(Current(technicianId, UserRoles.Technician)))
         {
             var technician = new MaintenanceTicketService(db, Current(technicianId, UserRoles.Technician));
-            (await technician.UpdateTicketStatusAsync(ticketId, "PendingVerification")).Status.Should().Be("PendingVerification");
+            (await technician.UpdateTicketStatusAsync(ticketId, new UpdateTicketStatusRequest
+            {
+                Status = "PendingVerification",
+                RootCause = "Sứ cách điện bị nứt rạn do phóng điện bề mặt lâu ngày",
+                CorrectiveAction = "Thay thế chuỗi sứ cách điện mới đạt chuẩn kỹ thuật",
+                ExecutionMethod = "PowerCut",
+                ActualCompletedAt = DateTime.UtcNow
+            })).Status.Should().Be("PendingVerification");
 
             var selfClose = () => technician.UpdateTicketStatusAsync(ticketId, "Closed");
             await selfClose.Should().ThrowAsync<ForbiddenException>().WithMessage("TICKET_CLOSE_REQUIRES_MANAGER*");
@@ -127,14 +134,18 @@ public class MaintenanceAssignmentTests
         await using (var db = _pg.CreateContext(Current(managerId, UserRoles.Manager)))
         {
             var manager = new MaintenanceTicketService(db, Current(managerId, UserRoles.Manager));
-            (await manager.UpdateTicketStatusAsync(ticketId, "Closed")).Status.Should().Be("Closed");
+            (await manager.UpdateTicketStatusAsync(ticketId, new UpdateTicketStatusRequest
+            {
+                Status = "Closed",
+                VerificationNotes = "Đã nghiệm thu đạt yêu cầu kỹ thuật"
+            })).Status.Should().Be("Closed");
 
-            // Vật tư do Technician được giao ghi (spec §4); phiếu đã đóng thì bị khóa.
+            // Khai báo vật tư đã ngừng nhận mới ở V3 (410 ENDPOINT_GONE, supersede FR-014).
             var technician = new MaintenanceTicketService(db, Current(technicianId, UserRoles.Technician));
             var lateMaterial = () => technician.LogMaterialAsync(ticketId, new LogMaterialRequest { ComponentName = "Insulator", Unit = "pcs", QuantityUsed = 1 });
-            await lateMaterial.Should().ThrowAsync<BusinessRuleException>().WithMessage("TICKET_CLOSED*");
+            await lateMaterial.Should().ThrowAsync<BusinessRuleException>().WithMessage("*ENDPOINT_GONE*");
             var managerMaterial = () => manager.LogMaterialAsync(ticketId, new LogMaterialRequest { ComponentName = "Insulator", Unit = "pcs", QuantityUsed = 1 });
-            await managerMaterial.Should().ThrowAsync<ForbiddenException>();
+            await managerMaterial.Should().ThrowAsync<BusinessRuleException>().WithMessage("*ENDPOINT_GONE*");
 
             var list = await manager.GetTicketsAsync(0, 50, "Closed", null);
             var row = list.Items.Single(t => t.Id == ticketId);

@@ -140,5 +140,11 @@ Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/FieldRepo
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be203SpanTicketScopeRegressionTests.cs
 Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be203JudgeFixRegressionTests.cs
 # BE-REQ-204 RED (2026-12-07): Unit 5/5 FAIL (NotImplementedException ở MaintenanceTicketV3Rules stub và StartProgress ghi đè StartedAt); Gate 5 Integration 5/5 FAIL (POST /materials trả 200 thay vì 410 Gone, thiếu cột/bảng MaintenanceTicketReworks, chưa kiểm Confirmed và chưa kiểm trường kỹ thuật/VerificationNotes)
+# 2026-12-07 (a): Cập nhật Be204MaintenanceV3Gate5Tests.cs L419/L450/L470 dùng DateTime.UtcNow thay cho AddSeconds(-1) do test chạy trong <1s nên AddSeconds(-1) rơi trước StartedAt; giữ 100% assertion
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be204MaintenanceV3Gate5Tests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/Be204MaintenanceV3UnitTests.cs
+# 2026-12-07 (b): DefectImageAsBeforeProofTests.cs: superseded by BE-REQ-204 FR-014 (bỏ fallback ảnh defect làm ảnh Before; bổ sung V3 technical fields trong setup)
+# 2026-12-07 (b): TicketWorkByTechnicianTests.cs: superseded by BE-REQ-204 FR-014 (LogMaterialAsync trả ENDPOINT_GONE; bổ sung V3 technical fields & VerificationNotes trong setup)
+# 2026-12-07 (a): Be005WorkflowRulesTests.cs: superseded by BE-REQ-204 FR-014 (bổ sung V3 technical fields khi gửi PendingVerification, giữ 100% assertion Before/After & ReworkReason)
+# 2026-12-07 (a): MaintenanceNotificationRecipientsTests.cs: superseded by BE-REQ-204 FR-014 (bổ sung V3 technical fields & VerificationNotes trong setup, giữ 100% assertion thông báo)
+# 2026-12-07 (b): TicketRealtimeProgressTests.cs: superseded by BE-REQ-204 FR-014 (TechnicianLogsMaterial assert ENDPOINT_GONE không phát realtime event; bổ sung Before proof, V3 technical fields & VerificationNotes trong setup)

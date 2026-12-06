@@ -49,7 +49,8 @@ Physical names are PascalCase (EF default). "Audit" = `CreatedAt, CreatedBy, Upd
 | `AnomalyMedia` (V3 `BE-REQ-203`) | Bảng liên kết nhiều ảnh/video cho báo lỗi hiện trường: `Id, AnomalyId (FK DetectedAnomalies CASCADE), MediaId (FK InspectionMedia CASCADE)` + audit. Partial unique `UX_AnomalyMedia_AnomalyId_MediaId (AnomalyId, MediaId) WHERE NOT IsDeleted` |
 | `EmergencyAlerts` | Drop `AssetId`, `TowerId`, `MissionId`, `DeliveryLatencySeconds`. Rename `ReviewedByUserId` → `ReviewedById`. Partial unique `UX_EmergencyAlerts_ActivePerAnomaly (AnomalyId) WHERE Status = 'Active' AND NOT IsDeleted` |
 | `AlertEscalations` | CHECK `CK_AlertEscalations_DifferentUsers` (`EscalatedBy <> EscalatedTo`, NOT VALID if legacy rows violate it) |
-| `MaintenanceTickets` | Drop `AssetId`, `TowerId` (tower = `Anomaly.TowerId`). `TechnicianId` **NULL** = not assigned yet (migration `MakeMaintenanceTicketTechnicianNullable`) |
+| `MaintenanceTickets` | Drop `AssetId`, `TowerId` (tower = `Anomaly.TowerId`). `TechnicianId` **NULL** = not assigned yet (migration `MakeMaintenanceTicketTechnicianNullable`). **V3 (`BE-REQ-204`, supersede `FR-014`)**: thêm `MissionId uuid NULL` (FK `Missions` RESTRICT), `ProjectId uuid NULL` (FK `InspectionProjects` RESTRICT), `RootCause text NULL`, `CorrectiveAction text NULL`, `ExecutionMethod varchar(20) NULL` (`PowerCut`\|`Hotline`, CHECK `CK_MaintenanceTickets_ExecutionMethod`), `ActualCompletedAt timestamptz NULL`, `VerificationNotes text NULL`; giữ `StartedAt` (`ActualStartedAt`) chỉ ghi lần đầu; giữ `MaterialLogs` read-only |
+| `MaintenanceTicketReworks` (V3 `BE-REQ-204`) | Lịch sử trả làm lại phiếu bảo trì: `Id, TicketId (FK MaintenanceTickets CASCADE), ReworkNumber int (CHECK >= 1), Reason text, RequestedById (FK Users RESTRICT), RequestedAt timestamptz, ResubmittedAt timestamptz NULL` + audit. Partial unique `UX_MaintenanceTicketReworks_TicketId_ReworkNumber (TicketId, ReworkNumber) WHERE NOT IsDeleted` |
 | `MaintenanceProofs` | Drop `AfterRepairImageUrl` (one row per file, `ProofType` Before/After/Document) |
 | `Notifications` | Drop `IsRead`, `IsPushed` (use `ReadAt`, `PushedAt`) |
 | `Reports` | Drop `PdfFileUrl`, `PdfFileSize`, `ExcelFileUrl`, `ExcelFileSize`, `DefectCount`, `SubstationId`, `TransmissionLineId`. Add `RegionId uuid NULL` FK `Regions`, `Snapshot jsonb NULL` (frozen metadata + missions + anomalies upon approval) |
@@ -66,7 +67,7 @@ Column lengths: the 48 server-controlled columns listed in `Persistence/Configur
 | Assets & Pre-Mission | 10 (+1) | Regions, Towers, UAVs, DroneFlightControllers, DroneTechnicalInspections, DroneTechnicalMetrics, PreMissionAssessments, PreMissionAssessmentTowers, PreMissionAssessmentPersonnel, PreMissionAssessmentDrones, (+ `DroneTelemetry` **RAM-only: never written**) |
 | Missions | 8 | Missions, MissionAssignments, MissionTargets, MissionPriorityDefects, MissionCheckIns, MissionFlightLogs, MissionCommunicationLogs, ResourceBookings |
 | AI Inspection & Review | 5 | InspectionMedia, AIAnalysisRuns, DefectCategories, DetectedAnomalies, AnomalyMedia |
-| Maintenance, Reports & System | 8 | MaintenanceTickets, MaintenanceProofs, MaterialLogs, Reports, ReportMissions, Notifications, SystemSettings, OutboxMessages |
+| Maintenance, Reports & System | 9 | MaintenanceTickets, MaintenanceTicketReworks, MaintenanceProofs, MaterialLogs, Reports, ReportMissions, Notifications, SystemSettings, OutboxMessages |
 
 System tables (not counted): `__EFMigrationsHistory`, `spatial_ref_sys`, Hangfire schema.
 

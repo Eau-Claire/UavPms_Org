@@ -22,6 +22,7 @@ public class Mission : BaseEntity
     public string Title { get; set; } = string.Empty;
     public Guid ManagerId { get; set; }
     public Guid? RegionId { get; set; }
+    public Guid? ProjectId { get; set; }
     public Guid? UavId { get; set; }
     public string Status { get; set; } = string.Empty;
     public string MissionType { get; set; } = AdHocType;

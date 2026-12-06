@@ -324,6 +324,8 @@ public class ReviewMissionAiDetectionCommandHandler
             Id = Guid.NewGuid(),
             TicketCode = $"TKT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
             AnomalyId = anomaly.Id,
+            MissionId = mission?.Id,
+            ProjectId = mission?.ProjectId,
             ManagerId = managerId,
             TechnicianId = null,
             Status = MaintenanceTicket.StatusOpen,

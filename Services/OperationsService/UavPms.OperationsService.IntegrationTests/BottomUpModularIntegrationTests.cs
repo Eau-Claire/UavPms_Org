@@ -738,14 +738,24 @@ public class BottomUpModularIntegrationTests
             });
             await db.SaveChangesAsync();
 
-            (await ticketService.UpdateTicketStatusAsync(ticketId, "PendingVerification")).Status.Should().Be("PendingVerification");
+            (await ticketService.UpdateTicketStatusAsync(ticketId, new UpdateTicketStatusRequest
+            {
+                Status = "PendingVerification",
+                RootCause = "Broken insulator due to flashover stress",
+                CorrectiveAction = "Replaced 110kV suspension insulator string cleanly",
+                ExecutionMethod = "PowerCut",
+                ActualCompletedAt = DateTime.UtcNow
+            })).Status.Should().Be("PendingVerification");
         }
 
         // 4. Manager verifies & closes ticket (PendingVerification -> Closed) -> Anomaly automatically transitions Confirmed -> Resolved
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
             var ticketService = new MaintenanceTicketService(db, UserContext(managerId, UserRoles.Manager));
-            var closedDto = await ticketService.CloseTicketAsync(ticketId);
+            var closedDto = await ticketService.CloseTicketAsync(ticketId, new CloseMaintenanceTicketRequest
+            {
+                VerificationNotes = "Verified before and after repair photos"
+            });
             closedDto.Status.Should().Be("Closed");
         }
 

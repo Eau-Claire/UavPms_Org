@@ -416,7 +416,7 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
             rootCause = "Sứ cách điện bị nứt rạn do lão hóa nhiệt và bụi bẩn",
             correctiveAction = "Thay thế chuỗi sứ cách điện 110kV mới và siết bulông",
             executionMethod = "Hotline",
-            actualCompletedAt = DateTime.UtcNow.AddSeconds(-1)
+            actualCompletedAt = DateTime.UtcNow
         });
         submit1Resp.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -447,7 +447,7 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
             rootCause = "Sứ cách điện bị nứt rạn do lão hóa nhiệt và bụi bẩn",
             correctiveAction = "Đã thay chuỗi sứ 110kV mới và chụp lại ảnh rõ nét góc cận",
             executionMethod = "PowerCut",
-            actualCompletedAt = DateTime.UtcNow.AddSeconds(-1)
+            actualCompletedAt = DateTime.UtcNow
         });
         submit2Resp.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -467,7 +467,7 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
             rootCause = "Sứ cách điện bị nứt rạn do lão hóa nhiệt và bụi bẩn",
             correctiveAction = "Đã thay chuỗi sứ 110kV mới và siết bulông đủ mô-men chuẩn",
             executionMethod = "PowerCut",
-            actualCompletedAt = DateTime.UtcNow.AddSeconds(-1)
+            actualCompletedAt = DateTime.UtcNow
         });
         submit3Resp.StatusCode.Should().Be(HttpStatusCode.OK);
 

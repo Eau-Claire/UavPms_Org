@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **145 path / 186 operation.** Thiếu response schema 200: **142/186**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **155/186**.
+> **145 path / 186 operation.** Thiếu response schema 200: **132/186**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **149/186**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -19,7 +19,7 @@
 | W-09 | Cùng request schema `identity_RefreshTokenRequest` trên nhiều route | `POST /auth/refresh-token`<br>`POST /auth/validate-session` | Kiểm tra có phải 2 tên cho 1 hành động; nếu đúng, giữ 1 route. |
 | W-10 | Cùng request schema `operations_PostponeAssignmentRequest` trên nhiều route | `POST /missions/{id}/assignments/postpone`<br>`POST /missions/{id}/postpone` | Kiểm tra có phải 2 tên cho 1 hành động; nếu đúng, giữ 1 route. |
 | W-11 | Schema `operations_DroneTelemetryDto` dùng snake_case (16 field: drone_id, flight_mode, alt_relative_m, alt_msl_m…) | `GET /drones/{droneCode}/telemetry/latest` | Vi phạm `C-05` camelCase. Không thêm field snake_case mới; đổi tên cần mục HANDOFF + FE cùng đợt. |
-| W-12 | Phân trang lệch chuẩn: `pageIndex` (3 route) vs `page` (16 route) | `GET /anomalies`<br>`GET /anomalies/pending`<br>`GET /maintenance/tickets` | Chuẩn `page`/`pageSize` 1-based (`C-05`). Route mới cấm dùng `pageIndex`. |
+| W-12 | Phân trang lệch chuẩn: `pageIndex` (3 route) vs `page` (17 route) | `GET /anomalies`<br>`GET /anomalies/pending`<br>`GET /maintenance/tickets` | Chuẩn `page`/`pageSize` 1-based (`C-05`). Route mới cấm dùng `pageIndex`. |
 
 ## Bảng tra cứu
 
@@ -82,17 +82,17 @@
 | POST | `/projects/{id}/complete` | InspectionProject | operations_CompleteInspectionProjectRequest | operations_ApiResponse |  |
 | GET | `/projects/{id}/makeup-towers` | InspectionProject | — | operations_ApiResponse | q: page,pageSize |
 | PUT | `/projects/{id}/towers` | InspectionProject | operations_UpdateProjectTowersRequest | operations_ApiResponse |  |
-| GET | `/maintenance/tickets` | MaintenanceTicket | — | — | W-12; q: pageIndex,pageSize,status,priority,search |
-| POST | `/maintenance/tickets` | MaintenanceTicket | operations_CreateMaintenanceTicketRequest | — |  |
-| GET | `/maintenance/tickets/{id}` | MaintenanceTicket | — | — |  |
-| PUT | `/maintenance/tickets/{id}/assign` | MaintenanceTicket | operations_AssignTechnicianRequest | — |  |
-| PUT | `/maintenance/tickets/{id}/close` | MaintenanceTicket | — | — |  |
-| PUT | `/maintenance/tickets/{id}/due-date` | MaintenanceTicket | operations_ExtendTicketDueDateRequest | — |  |
-| POST | `/maintenance/tickets/{id}/materials` | MaintenanceTicket | operations_LogMaterialRequest | — |  |
-| POST | `/maintenance/tickets/{id}/proof` | MaintenanceTicket | multipart(file, technicianNotes, proofType) | — |  |
-| PUT | `/maintenance/tickets/{id}/status` | MaintenanceTicket | operations_UpdateTicketStatusRequest | — |  |
-| GET | `/maintenance/tickets/my` | MaintenanceTicket | — | — |  |
-| GET | `/maintenance/tickets/technicians` | MaintenanceTicket | — | — | q: ticketId |
+| GET | `/maintenance/tickets` | MaintenanceTicket | — | operations_ApiResponse | W-12; q: page,pageIndex,pageSize,status,priority,search |
+| POST | `/maintenance/tickets` | MaintenanceTicket | operations_CreateMaintenanceTicketRequest | operations_ApiResponse |  |
+| GET | `/maintenance/tickets/{id}` | MaintenanceTicket | — | operations_ApiResponse |  |
+| PUT | `/maintenance/tickets/{id}/assign` | MaintenanceTicket | operations_AssignTechnicianRequest | operations_ApiResponse |  |
+| PUT | `/maintenance/tickets/{id}/close` | MaintenanceTicket | operations_CloseMaintenanceTicketRequest | operations_ApiResponse |  |
+| PUT | `/maintenance/tickets/{id}/due-date` | MaintenanceTicket | operations_ExtendTicketDueDateRequest | operations_ApiResponse |  |
+| POST | `/maintenance/tickets/{id}/materials` | MaintenanceTicket | — | — |  |
+| POST | `/maintenance/tickets/{id}/proof` | MaintenanceTicket | multipart(file, technicianNotes, proofType) | operations_ApiResponse |  |
+| PUT | `/maintenance/tickets/{id}/status` | MaintenanceTicket | operations_UpdateTicketStatusRequest | operations_ApiResponse |  |
+| GET | `/maintenance/tickets/my` | MaintenanceTicket | — | operations_ApiResponse |  |
+| GET | `/maintenance/tickets/technicians` | MaintenanceTicket | — | operations_ApiResponse | q: ticketId |
 | GET | `/missions` | Mission | — | — | q: page,pageSize,search,status,priority,sortBy,sortDescending |
 | DELETE | `/missions/{id}` | Mission | — | — |  |
 | GET | `/missions/{id}` | Mission | — | — |  |

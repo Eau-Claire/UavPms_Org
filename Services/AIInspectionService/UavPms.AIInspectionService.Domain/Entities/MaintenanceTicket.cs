@@ -14,6 +14,8 @@ public class MaintenanceTicket : BaseEntity
 
     public string TicketCode { get; set; } = string.Empty;
     public Guid AnomalyId { get; set; }
+    public Guid? MissionId { get; set; }
+    public Guid? ProjectId { get; set; }
     public Guid ManagerId { get; set; }
     public Guid? TechnicianId { get; set; }
     public string Status { get; set; } = StatusOpen;

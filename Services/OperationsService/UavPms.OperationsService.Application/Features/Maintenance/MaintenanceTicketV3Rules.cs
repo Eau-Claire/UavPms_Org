@@ -1,4 +1,5 @@
 using System;
+using UavPms.OperationsService.Application.Common.Exceptions;
 
 namespace UavPms.OperationsService.Application.Features.Maintenance;
 
@@ -16,20 +17,70 @@ public static class MaintenanceTicketV3Rules
     public const int MaxReviewTextLength = 2000;
 
     public static string ValidateExecutionMethod(string? executionMethod)
-        => throw new NotImplementedException();
+    {
+        if (string.IsNullOrWhiteSpace(executionMethod))
+            throw new BusinessRuleException("INVALID_EXECUTION_METHOD", "ExecutionMethod must be 'PowerCut' or 'Hotline'.");
 
-    public static string ValidateRootCause(string? rootCause)
-        => throw new NotImplementedException();
+        var trimmed = executionMethod.Trim();
+        if (string.Equals(trimmed, ExecutionMethodPowerCut, StringComparison.OrdinalIgnoreCase))
+            return ExecutionMethodPowerCut;
+        if (string.Equals(trimmed, ExecutionMethodHotline, StringComparison.OrdinalIgnoreCase))
+            return ExecutionMethodHotline;
 
-    public static string ValidateCorrectiveAction(string? correctiveAction)
-        => throw new NotImplementedException();
+        throw new BusinessRuleException("INVALID_EXECUTION_METHOD", "ExecutionMethod must be 'PowerCut' or 'Hotline'.");
+    }
+
+    public static string ValidateRootCause(string? rootCause) =>
+        ValidateBoundedText(rootCause, MinTechnicalTextLength, MaxTechnicalTextLength, "ROOT_CAUSE_REQUIRED", "INVALID_ROOT_CAUSE_LENGTH", "RootCause");
+
+    public static string ValidateCorrectiveAction(string? correctiveAction) =>
+        ValidateBoundedText(correctiveAction, MinTechnicalTextLength, MaxTechnicalTextLength, "CORRECTIVE_ACTION_REQUIRED", "INVALID_CORRECTIVE_ACTION_LENGTH", "CorrectiveAction");
 
     public static DateTime ValidateActualCompletedAt(DateTime? actualCompletedAt, DateTime? startedAt, DateTime utcNow)
-        => throw new NotImplementedException();
+    {
+        if (!actualCompletedAt.HasValue)
+            throw new BusinessRuleException("ACTUAL_COMPLETED_AT_REQUIRED", "ActualCompletedAt is required.");
 
-    public static string ValidateVerificationNotes(string? verificationNotes)
-        => throw new NotImplementedException();
+        var completedUtc = actualCompletedAt.Value.Kind == DateTimeKind.Utc
+            ? actualCompletedAt.Value
+            : DateTime.SpecifyKind(actualCompletedAt.Value.ToUniversalTime(), DateTimeKind.Utc);
 
-    public static string ValidateReworkReason(string? reason)
-        => throw new NotImplementedException();
+        if (startedAt.HasValue)
+        {
+            var startedUtc = startedAt.Value.Kind == DateTimeKind.Utc
+                ? startedAt.Value
+                : DateTime.SpecifyKind(startedAt.Value.ToUniversalTime(), DateTimeKind.Utc);
+            if (completedUtc < startedUtc)
+                throw new BusinessRuleException("INVALID_ACTUAL_COMPLETED_AT", "ActualCompletedAt cannot be earlier than ActualStartedAt.");
+        }
+
+        if (completedUtc > utcNow)
+            throw new BusinessRuleException("INVALID_ACTUAL_COMPLETED_AT", "ActualCompletedAt cannot be in the future.");
+
+        return completedUtc;
+    }
+
+    public static string ValidateVerificationNotes(string? verificationNotes) =>
+        ValidateBoundedText(verificationNotes, 1, MaxReviewTextLength, "VERIFICATION_NOTES_REQUIRED", "INVALID_VERIFICATION_NOTES_LENGTH", "VerificationNotes");
+
+    public static string ValidateReworkReason(string? reason) =>
+        ValidateBoundedText(reason, 1, MaxReviewTextLength, "REWORK_REASON_REQUIRED", "INVALID_REWORK_REASON_LENGTH", "ReworkReason");
+
+    private static string ValidateBoundedText(
+        string? raw,
+        int minLen,
+        int maxLen,
+        string requiredCode,
+        string lengthCode,
+        string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            throw new BusinessRuleException(requiredCode, $"{fieldName} is required.");
+
+        var trimmed = raw.Trim();
+        if (trimmed.Length < minLen || trimmed.Length > maxLen)
+            throw new BusinessRuleException(lengthCode, $"{fieldName} must be between {minLen} and {maxLen} characters.");
+
+        return trimmed;
+    }
 }

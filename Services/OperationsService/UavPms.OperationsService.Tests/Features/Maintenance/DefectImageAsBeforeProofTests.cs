@@ -5,6 +5,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using UavPms.OperationsService.Application.Common.Exceptions;
+using UavPms.OperationsService.Application.Features.Maintenance.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -16,19 +17,28 @@ using Xunit;
 namespace UavPms.OperationsService.Tests.Features.Maintenance;
 
 /// <summary>
-/// FR-014 (đủ ảnh trước và sau khi sửa): với phiếu sinh từ khuyết tật, ảnh UAV chụp khuyết tật chính là ảnh "trước sửa
-/// chữa", nên Technician chỉ cần tải ảnh sau. Phiếu không có ảnh khuyết tật gốc vẫn phải có ảnh Before do Technician tải.
+/// BE-REQ-204 (supersede FR-014): bãi bỏ quy tắc coi ảnh UAV chụp khuyết tật là ảnh trước sửa chữa.
+/// Khi gửi nghiệm thu (PendingVerification), Technician luôn phải tải ít nhất 1 ảnh Before và 1 ảnh After.
 /// </summary>
 public class DefectImageAsBeforeProofTests
 {
+    private static UpdateTicketStatusRequest ValidSubmitRequest() => new()
+    {
+        Status = "PendingVerification",
+        RootCause = "Sứ cách điện bị nứt rạn do phóng điện bề mặt lâu ngày",
+        CorrectiveAction = "Thay thế chuỗi sứ cách điện mới đạt chuẩn kỹ thuật",
+        ExecutionMethod = "PowerCut",
+        ActualCompletedAt = DateTime.UtcNow
+    };
+
     [Fact]
-    public async Task TicketFromDefectWithImage_OnlyNeedsAfterProof()
+    public async Task TicketFromDefectWithImage_StillNeedsExplicitBeforeProof()
     {
         var (db, service, ticketId) = await SeedAsync(defectImageUrl: "uav-media/defect.jpg", withAfterProof: true);
 
-        var ticket = await service.UpdateTicketStatusAsync(ticketId, "PendingVerification");
+        var act = () => service.UpdateTicketStatusAsync(ticketId, ValidSubmitRequest());
 
-        ticket.Status.Should().Be("PendingVerification");
+        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*REPAIR_PROOF_BEFORE_AFTER_REQUIRED*");
         await db.DisposeAsync();
     }
 
@@ -37,7 +47,7 @@ public class DefectImageAsBeforeProofTests
     {
         var (db, service, ticketId) = await SeedAsync(defectImageUrl: "uav-media/defect.jpg", withAfterProof: false);
 
-        var act = () => service.UpdateTicketStatusAsync(ticketId, "PendingVerification");
+        var act = () => service.UpdateTicketStatusAsync(ticketId, ValidSubmitRequest());
 
         await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*REPAIR_PROOF_BEFORE_AFTER_REQUIRED*");
         await db.DisposeAsync();
@@ -48,7 +58,7 @@ public class DefectImageAsBeforeProofTests
     {
         var (db, service, ticketId) = await SeedAsync(defectImageUrl: "", withAfterProof: true);
 
-        var act = () => service.UpdateTicketStatusAsync(ticketId, "PendingVerification");
+        var act = () => service.UpdateTicketStatusAsync(ticketId, ValidSubmitRequest());
 
         await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*REPAIR_PROOF_BEFORE_AFTER_REQUIRED*");
         await db.DisposeAsync();

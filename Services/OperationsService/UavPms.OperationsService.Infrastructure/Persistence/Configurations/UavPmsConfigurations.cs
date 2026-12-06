@@ -809,18 +809,36 @@ public class MaintenanceTicketConfiguration : IEntityTypeConfiguration<Maintenan
             t.HasCheckConstraint(
                 "CK_MaintenanceTickets_Status",
                 "\"Status\" IN ('Open', 'Assigned', 'InProgress', 'PendingVerification', 'Closed', 'Cancelled')");
+            t.HasCheckConstraint(
+                "CK_MaintenanceTickets_ExecutionMethod",
+                "\"ExecutionMethod\" IS NULL OR \"ExecutionMethod\" IN ('PowerCut', 'Hotline')");
         });
         builder.HasKey(e => e.Id);
         builder.HasIndex(e => e.TicketCode).IsUnique();
         // GeographicAccessFilter: open tickets of the current technician (plan 3.5).
         builder.HasIndex(e => new { e.TechnicianId, e.Status });
+        builder.HasIndex(e => e.MissionId);
+        builder.HasIndex(e => e.ProjectId);
 
         builder.Property(e => e.Status).HasConversion<string>();
         builder.Property(e => e.Priority).HasConversion<string>();
+        builder.Property(e => e.ExecutionMethod).HasMaxLength(20);
         
         builder.HasOne(e => e.Anomaly)
             .WithMany(a => a.MaintenanceTickets)
             .HasForeignKey(e => e.AnomalyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Mission)
+            .WithMany()
+            .HasForeignKey(e => e.MissionId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Project)
+            .WithMany()
+            .HasForeignKey(e => e.ProjectId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(e => e.Manager)
@@ -832,6 +850,32 @@ public class MaintenanceTicketConfiguration : IEntityTypeConfiguration<Maintenan
             .WithMany()
             .HasForeignKey(e => e.TechnicianId)
             .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class MaintenanceTicketReworkConfiguration : IEntityTypeConfiguration<MaintenanceTicketRework>
+{
+    public void Configure(EntityTypeBuilder<MaintenanceTicketRework> builder)
+    {
+        builder.ToTable("MaintenanceTicketReworks", t =>
+        {
+            t.HasCheckConstraint("CK_MaintenanceTicketReworks_ReworkNumber", "\"ReworkNumber\" >= 1");
+        });
+        builder.HasKey(e => e.Id);
+        builder.HasIndex(e => new { e.TicketId, e.ReworkNumber })
+            .HasDatabaseName("UX_MaintenanceTicketReworks_TicketId_ReworkNumber")
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
+
+        builder.HasOne(e => e.Ticket)
+            .WithMany(t => t.Reworks)
+            .HasForeignKey(e => e.TicketId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(e => e.RequestedBy)
+            .WithMany()
+            .HasForeignKey(e => e.RequestedById)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
