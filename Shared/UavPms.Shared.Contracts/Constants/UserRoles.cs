@@ -23,6 +23,8 @@ public static class UserRoles
     public const string AdminInspector = "SystemAdmin,Inspector";
     // Upload ảnh/video vào nhiệm vụ: Inspector, Analyst được giao và SystemAdmin; Manager không upload (spec §4).
     public const string AdminInspectorAnalyst = "SystemAdmin,Inspector,Analyst";
+    /// <summary>Báo lỗi hiện trường (BE-REQ-203): Inspector, Technician theo vùng trực tiếp và SystemAdmin.</summary>
+    public const string AdminInspectorTechnician = "SystemAdmin,Inspector,Technician";
     /// <summary>Thành viên được giao bay (Inspector / Analyst / Technician) và SystemAdmin; Manager không được giao.</summary>
     public const string AdminInspectorAnalystTechnician = "SystemAdmin,Inspector,Analyst,Technician";
     // Xem báo cáo: Technician chỉ xem danh sách, Inspector không có quyền (spec §4).

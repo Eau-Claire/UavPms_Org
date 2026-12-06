@@ -12,6 +12,9 @@ public static class NotificationTypes
     /// <summary>Defect khẩn AI vừa phát hiện (Analyst được giao + có vùng của nhiệm vụ).</summary>
     public const string CriticalAlert = "CriticalAlert";
 
+    /// <summary>Báo lỗi hiện trường mức Emergency gửi ngay cho Analyst cùng vùng (BE-REQ-203).</summary>
+    public const string FieldReportEmergency = "FIELD_REPORT_EMERGENCY";
+
     /// <summary>Lượt AI xong có khuyết tật chờ duyệt (Analyst được giao + có vùng của nhiệm vụ).</summary>
     public const string AiResultReady = "AI_RESULT_READY";
 

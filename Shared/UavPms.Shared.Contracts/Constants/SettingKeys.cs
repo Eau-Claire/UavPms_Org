@@ -66,6 +66,12 @@ public static class SettingKeys
     /// <summary>Default due-date SLA in days for standard/high maintenance tickets auto-created from AI review.</summary>
     public const string MaintenanceStandardSlaDays = "Maintenance:StandardSlaDays";
 
+    // Field Report & Manual Defect Defaults (BE-REQ-203)
+    /// <summary>Default risk score (0..1) for manual OTHER category defects with Normal severity.</summary>
+    public const string DefectOtherNormalRiskScore = "Defect:OtherNormalRiskScore";
+    /// <summary>Default risk score (0..1) for manual OTHER category defects with Emergency severity.</summary>
+    public const string DefectOtherEmergencyRiskScore = "Defect:OtherEmergencyRiskScore";
+
     // Nhắc hạn & quá hạn tự động (spec §5.6)
     /// <summary>Số phút trước giờ bắt đầu thì nhắc Inspector chưa check-in (mặc định 30). Thiếu dòng setting thì dùng mặc định.</summary>
     public const string ReminderCheckInUpcomingMinutes = "Reminder:CheckInUpcomingMinutes";

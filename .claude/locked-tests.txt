@@ -131,3 +131,6 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be201Import
 # 2026-12-07: Human Owner duyệt sửa hẹp setup trong Be202InspectionProjectGate5Tests.cs (FR002 dùng SystemAdmin tạo lineB/tOtherRegion ở regionB; FR007 đặt startDate dự án = UtcNow-1h và khung a1 = UtcNow+5m..+3h; giữ nguyên 100% assertion; file vẫn khóa)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be202InspectionProjectGate5Tests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Projects/Be202ProjectRulesUnitTests.cs
+# BE-REQ-203 RED (2026-12-07): Unit 6/6 FAIL (NotImplementedException ở FieldReportRules stub); Gate 5 Integration 4/4 FAIL (endpoint /api/v1/field-reports & /defect-categories trả 404, DetectedAnomalies.MediaId đang NOT NULL)
+Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be203FieldReportGate5Tests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/FieldReports/Be203FieldReportUnitTests.cs
