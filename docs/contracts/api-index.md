@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **128 path / 162 operation.** Thiếu response schema 200: **153/162**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **162/162**.
+> **131 path / 166 operation.** Thiếu response schema 200: **157/166**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **166/166**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -70,11 +70,12 @@
 | GET | `/inspections/mission/{missionId}` | Inspection | — | — |  |
 | GET | `/inspections/report/{id}` | Inspection | — | — |  |
 | POST | `/inspections/upload` | Inspection | multipart(missionId, capturedAt, latitude, longitude, file) | — | W-03 |
-| GET | `/maintenance/tickets` | MaintenanceTicket | — | — | W-12; q: pageIndex,pageSize,status,priority |
+| GET | `/maintenance/tickets` | MaintenanceTicket | — | — | W-12; q: pageIndex,pageSize,status,priority,search |
 | POST | `/maintenance/tickets` | MaintenanceTicket | operations_CreateMaintenanceTicketRequest | — |  |
 | GET | `/maintenance/tickets/{id}` | MaintenanceTicket | — | — |  |
 | PUT | `/maintenance/tickets/{id}/assign` | MaintenanceTicket | operations_AssignTechnicianRequest | — |  |
 | PUT | `/maintenance/tickets/{id}/close` | MaintenanceTicket | — | — |  |
+| PUT | `/maintenance/tickets/{id}/due-date` | MaintenanceTicket | operations_ExtendTicketDueDateRequest | — |  |
 | POST | `/maintenance/tickets/{id}/materials` | MaintenanceTicket | operations_LogMaterialRequest | — |  |
 | POST | `/maintenance/tickets/{id}/proof` | MaintenanceTicket | multipart(file, technicianNotes, proofType) | — |  |
 | PUT | `/maintenance/tickets/{id}/status` | MaintenanceTicket | operations_UpdateTicketStatusRequest | — |  |
@@ -100,6 +101,9 @@
 | POST | `/missions/{id}/complete` | Mission | — | — |  |
 | POST | `/missions/{id}/confirm` | Mission | operations_ConfirmMissionRequest | — |  |
 | GET | `/missions/{id}/detections` | Mission | — | — | W-02; q: status,mediaType,isEmergency |
+| POST | `/missions/{id}/dispatch` | Mission | operations_DispatchDraftMissionRequest | — |  |
+| GET | `/missions/{id}/draft` | Mission | — | — |  |
+| PUT | `/missions/{id}/draft` | Mission | operations_UpdateDraftMissionRequest | — |  |
 | POST | `/missions/{id}/drone` | Mission | operations_MissionDroneRequest | — | W-07 |
 | PUT | `/missions/{id}/drone` | Mission | operations_MissionDroneRequest | — | W-07 |
 | POST | `/missions/{id}/flight-log` | Mission | operations_UploadFlightLogRequest | — |  |

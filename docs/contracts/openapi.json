@@ -1688,6 +1688,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1754,8 +1761,68 @@
         }
       }
     },
+    "/api/v1/maintenance/tickets/{id}/due-date": {
+      "put": {
+        "tags": [
+          "MaintenanceTicket"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_ExtendTicketDueDateRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_ExtendTicketDueDateRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_ExtendTicketDueDateRequest"
+              }
+            },
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_ExtendTicketDueDateRequest"
+              }
+            },
+            "text/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_ExtendTicketDueDateRequest"
+              }
+            },
+            "application/*+xml": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_ExtendTicketDueDateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/maintenance/tickets/technicians": {
       "get": {
+        "tags": [
+          "MaintenanceTicket"
+        ],
         "parameters": [
           {
             "name": "ticketId",
@@ -1765,9 +1832,6 @@
               "format": "uuid"
             }
           }
-        ],
-        "tags": [
-          "MaintenanceTicket"
         ],
         "responses": {
           "200": {
@@ -1996,6 +2060,111 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/missions/{id}/draft": {
+      "get": {
+        "tags": [
+          "Mission"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Mission"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_UpdateDraftMissionRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_UpdateDraftMissionRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_UpdateDraftMissionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/missions/{id}/dispatch": {
+      "post": {
+        "tags": [
+          "Mission"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_DispatchDraftMissionRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_DispatchDraftMissionRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/operations_DispatchDraftMissionRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -6144,17 +6313,9 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
-          },
-          "droneIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "nullable": true
           }
         },
-        "additionalProperties": false
+        "additionalProperties": {}
       },
       "operations_CreateMaintenanceTicketRequest": {
         "type": "object",
@@ -6263,6 +6424,9 @@
           "managerInstructions": {
             "type": "string",
             "nullable": true
+          },
+          "saveAsDraft": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -6270,9 +6434,22 @@
       "operations_CreateRegionRequest": {
         "type": "object",
         "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
           "regionName": {
             "type": "string",
             "nullable": true
+          },
+          "resolvedName": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true
           }
         },
         "additionalProperties": false
@@ -6403,6 +6580,17 @@
           "batteryLevel": {
             "type": "number",
             "format": "double",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_DispatchDraftMissionRequest": {
+        "type": "object",
+        "properties": {
+          "confirmationDeadline": {
+            "type": "string",
+            "format": "date-time",
             "nullable": true
           }
         },
@@ -6687,6 +6875,16 @@
           },
           "isOnline": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_ExtendTicketDueDateRequest": {
+        "type": "object",
+        "properties": {
+          "dueDate": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -7124,33 +7322,6 @@
         },
         "additionalProperties": false
       },
-      "operations_ProblemDetails": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "nullable": true
-          },
-          "title": {
-            "type": "string",
-            "nullable": true
-          },
-          "status": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
-          },
-          "detail": {
-            "type": "string",
-            "nullable": true
-          },
-          "instance": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": {}
-      },
       "operations_ReEvaluateAssessmentRequest": {
         "type": "object",
         "properties": {
@@ -7169,16 +7340,23 @@
             "format": "int32",
             "nullable": true
           },
-          "droneIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
+          "maxDronesLimit": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "plannedStart": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "plannedEnd": {
+            "type": "string",
+            "format": "date-time",
             "nullable": true
           }
         },
-        "additionalProperties": false
+        "additionalProperties": {}
       },
       "operations_ReassignAssignmentRequest": {
         "type": "object",
@@ -7197,6 +7375,20 @@
             "nullable": true
           },
           "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_RecordTargetProgressRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "skipReason": {
             "type": "string",
             "nullable": true
           }
@@ -7407,7 +7599,8 @@
           },
           "batteryLevel": {
             "type": "number",
-            "format": "double"
+            "format": "double",
+            "nullable": true
           },
           "lastMaintenanceAt": {
             "type": "string",
@@ -7432,6 +7625,64 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_UpdateDraftMissionRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "personnel": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/operations_MissionPersonnelAssignmentRequest"
+            },
+            "nullable": true
+          },
+          "droneIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          },
+          "priority": {
+            "$ref": "#/components/schemas/operations_MissionPriority"
+          },
+          "objective": {
+            "$ref": "#/components/schemas/operations_InspectionObjective"
+          },
+          "priorityDefects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "emergencyReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "isImmediate": {
+            "type": "boolean"
+          },
+          "confirmationDeadline": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "managerInstructions": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -7493,9 +7744,22 @@
       "operations_UpdateRegionRequest": {
         "type": "object",
         "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
           "regionName": {
             "type": "string",
             "nullable": true
+          },
+          "resolvedName": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true
           }
         },
         "additionalProperties": false
@@ -7742,20 +8006,6 @@
           "towerId": {
             "type": "string",
             "format": "uuid",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "operations_RecordTargetProgressRequest": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "nullable": true
-          },
-          "skipReason": {
-            "type": "string",
             "nullable": true
           }
         },

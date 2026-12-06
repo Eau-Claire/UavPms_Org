@@ -9,7 +9,7 @@
 |---|---|
 | Spec | `MASTER_SYSTEM_SPEC.md` **v2.2** + `constitution.md` v2.2 **đã áp 2026-12-06** (§4 theo BE-REQ-005); C-04: telemetry **MQTT**, SignalR chỉ `/hubs/notifications` |
 | Branch BE | `feat/pr1-drone-bist-premission` (BE-REQ-101 judge-approved, BE-REQ-005 in-progress) — chưa merge `main` |
-| OpenAPI | `openapi.json` xuất 2026-12-03 (128 path / 162 op). **Lệch code**, xem D-01 |
+| OpenAPI | `openapi.json` xuất lại **2026-12-06** từ code `1dfd0e3` qua Gateway (131 path / 166 op) — khớp code |
 | Contract index | `api-index.md` sinh bởi `node scripts/sync/generate-api-index.mjs` — 12 cảnh báo route trùng/legacy (W-01..W-12) |
 | File đồng bộ sang FE | `.specify/memory/constitution.md`, `docs/MASTER_SYSTEM_SPEC.md`, `docs/contracts/{openapi.json,api-index.md,rbac-matrix.md,realtime-events.md,HANDOFF.md}` |
 
@@ -17,7 +17,7 @@
 
 | ID | Bên | Delta | Việc cần làm |
 |---|---|---|---|
-| D-01 | BE | `openapi.json` thiếu route đã có trong code: `POST /missions/{id}/dispatch`, `GET\|PUT /missions/{id}/draft`, `PUT /maintenance/tickets/{id}/due-date` | **Đã chốt:** xuất lại từ branch defense 1.1 (hoặc `main`) khi stack chạy: `./scripts/export-openapi.ps1` → generator → commit cả 2 file. Chưa chạy 2026-12-06: không có branch defense 1.1 trong repo, Gateway `:5194` không chạy |
+| D-12 | FE | Export 2026-12-06 lộ lệch schema: `CreateAssessmentRequest`/`ReEvaluateAssessmentRequest` bỏ `droneIds` (ReEvaluate thêm `maxDronesLimit, plannedStart, plannedEnd`); `CreateMissionFromAssessmentRequest` thêm `saveAsDraft`; `Create/UpdateRegionRequest` thêm `code, name, resolvedName`; `GET /maintenance/tickets` thêm `search`; mới: `PUT /maintenance/tickets/{id}/due-date`, `GET|PUT /missions/{id}/draft`, `POST /missions/{id}/dispatch` | FE đối chiếu model/service với `openapi.json` |
 | D-02 | BE+FE | Telemetry: FE nối **thẳng** MQTT broker qua WSS (không qua BE/SignalR); BE còn `/hubs/telemetry` | **Đã chốt (demo):** giữ luồng WSS **nếu** broker ACL chỉ cho đọc topic `drone/{droneCode}/telemetry` của mission user được xem; nếu broker không giới hạn được → chuyển qua BE bridge. **Chưa gỡ** `TelemetryHub` + route Ocelot tới khi kiểm thử xong |
 | SEC-01 | FE+Ops | Credential broker đang commit trong FE `src/environments/environment.ts` | Xoay credential cũ; dùng token ngắn hạn cấp theo user/mission. Biến build FE **không** giấu được secret |
 | D-03 | BE+FE | `DroneTelemetryDto` `snake_case` (W-11) vi phạm C-05 | Đổi `camelCase` cùng đợt D-02 |
@@ -30,7 +30,7 @@
 | D-10 | BE | Trước deploy: gán vùng cho user chưa có vùng; kiểm `Mission:CheckInGeofenceRadiusMeters` = 50 trên production | Checklist deploy |
 | D-11 | BE | `MASTER_SYSTEM_SPEC.md` §4B (dòng ~238) còn mô tả standalone `STD-` như hiện trạng + link `RBAC_PERMISSIONS.md` đã xóa; standalone đã bỏ từ 30/11 | Sửa ở phiên `SDD_PHASE=SPEC` |
 
-Quyết định Human Owner 2026-12-06: D-01, D-02, D-05, D-07, SEC-01. Đồng bộ FE: branch riêng, đúng pha SDD, trộn có chọn lọc (không ghi đè cả bộ).
+D-01 đóng 2026-12-06 (export lại). Quyết định Human Owner 2026-12-06: D-02, D-05, D-07, SEC-01. Đồng bộ FE: branch riêng, đúng pha SDD, trộn có chọn lọc (không ghi đè cả bộ).
 
 ## Quy ước ghi delta mới
 
