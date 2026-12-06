@@ -218,9 +218,11 @@ public class CreateTowerCommandHandler : IRequestHandler<CreateTowerCommand, Tow
         var reordered = new List<Tower>(existingActive);
         reordered.Insert(insertIndex, newTower);
 
+        // Đặt SequenceOrder tạm là int.MaxValue để các cột đứng trước vị trí chèn giữ nguyên vị trí cũ,
+        // tránh ComputeReorderDiff coi nhầm cột đầu tuyến là bị dịch vị trí và kích hoạt 409 giả.
         var currentNodes = existingActive
             .Select(t => new TopologyTowerNode(t.Id, t.TowerCode, t.Geom?.Coordinate.Y ?? 0, t.Geom?.Coordinate.X ?? 0, t.SequenceOrder, t.IsActive))
-            .Concat([new TopologyTowerNode(newTower.Id, newTower.TowerCode, newTower.Geom?.Coordinate.Y ?? 0, newTower.Geom?.Coordinate.X ?? 0, 0, true)])
+            .Concat([new TopologyTowerNode(newTower.Id, newTower.TowerCode, newTower.Geom?.Coordinate.Y ?? 0, newTower.Geom?.Coordinate.X ?? 0, int.MaxValue, true)])
             .ToList();
         var spanSnapshots = existingSpans
             .Select(s => new TopologySpanSnapshot(s.Id, s.FromTowerId, s.ToTowerId, s.SpanCode, s.SequenceOrder, s.IsActive))
@@ -463,10 +465,11 @@ public class ImportTowersCommandHandler : IRequestHandler<ImportTowersCommand, I
 
     public async Task<ImportTowersResponse> Handle(ImportTowersCommand request, CancellationToken cancellationToken)
     {
-        var (headers, rawRows) = await ReadRowsAsync(request, cancellationToken);
-        var isLegacyRegionHeader = headers.Count > 0 && string.Equals(headers[0].Trim(), "RegionCode", StringComparison.OrdinalIgnoreCase);
+        var (_, rawRows) = await ReadRowsAsync(request, cancellationToken);
 
-        if (!isLegacyRegionHeader && _lineRepository != null && _spanRepository != null)
+        // Runtime luôn đi nhánh V3 để gắn TransmissionLineId và kiểm tra scope vùng Manager,
+        // không cho rẽ nhánh legacy qua header "RegionCode".
+        if (_lineRepository != null && _spanRepository != null)
         {
             return await ImportV3LinesAsync(rawRows, cancellationToken);
         }
@@ -616,16 +619,29 @@ public class ImportTowersCommandHandler : IRequestHandler<ImportTowersCommand, I
     private async Task<ImportTowersResponse> ImportLegacyByRegionAsync(List<ImportRow> rawRows, CancellationToken cancellationToken)
     {
         var regions = await _regionRepository.GetAllAsync();
+
+        // Phòng thủ: kiểm tra quyền vùng của toàn bộ dòng khớp trước khi ghi DB.
+        if (_regionScope != null)
+        {
+            var targetRegionIds = rawRows
+                .Select(r => FindRegionByKey(regions, r.ScopeKey)?.Id)
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value)
+                .Distinct();
+
+            foreach (var regionId in targetRegionIds)
+            {
+                await _regionScope.EnsureRegionGrantedAsync(regionId, cancellationToken);
+            }
+        }
+
         var codesByRegion = new Dictionary<Guid, HashSet<string>>();
 
         int imported = 0, skipped = 0;
         foreach (var r in rawRows)
         {
-            var regionKey = r.ScopeKey;
             var towerCode = r.TowerCode;
-            var region = regions.FirstOrDefault(reg => !reg.IsDeleted
-                && (string.Equals(reg.Code, regionKey, StringComparison.OrdinalIgnoreCase)
-                    || (Guid.TryParse(regionKey, out var regionId) && reg.Id == regionId)));
+            var region = FindRegionByKey(regions, r.ScopeKey);
 
             if (region == null || string.IsNullOrEmpty(towerCode) || !IsValidCoordinate(r.Lat, r.Lng))
             {
@@ -661,6 +677,11 @@ public class ImportTowersCommandHandler : IRequestHandler<ImportTowersCommand, I
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return new ImportTowersResponse(true, imported, skipped);
     }
+
+    private static Region? FindRegionByKey(IReadOnlyList<Region> regions, string? regionKey) =>
+        regions.FirstOrDefault(reg => !reg.IsDeleted
+            && (string.Equals(reg.Code, regionKey, StringComparison.OrdinalIgnoreCase)
+                || (Guid.TryParse(regionKey, out var regionId) && reg.Id == regionId)));
 
     private static async Task<(List<string> Headers, List<ImportRow> Rows)> ReadRowsAsync(
         ImportTowersCommand request,

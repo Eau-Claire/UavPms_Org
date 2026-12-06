@@ -1,7 +1,7 @@
 # RBAC Matrix — 5 role + phạm vi vùng (contract BE ↔ FE)
 
 > Hợp nhất `docs/RBAC_PERMISSIONS.md` + `docs/contracts/FE_HANDOFF_RBAC_REGION_SCOPE.md` (đã xóa; lịch sử ở git). Nguồn yêu cầu: `docs/MASTER_SYSTEM_SPEC.md` §4 (v2.2), `specs/BE-REQ-005-final-rc/`.
-> Bảng §4 **trích từ `[Authorize(Roles = …)]` trong code ngày 2026-12-06** (167 route). Đổi role/luật vùng → sửa code, test RED, rồi cập nhật file này + `HANDOFF.md` cùng PR.
+> Bảng §4 **trích từ `[Authorize(Roles = …)]` trong code ngày 2026-12-06** (175 route). Đổi role/luật vùng → sửa code, test RED, rồi cập nhật file này + `HANDOFF.md` cùng PR.
 > Quyền = 2 lớp: role ở attribute (§4) **và** kiểm tra vùng/assignment/ownership trong service (§2). Role đúng nhưng sai vùng vẫn `403`.
 
 ## 1. Luật cố định
