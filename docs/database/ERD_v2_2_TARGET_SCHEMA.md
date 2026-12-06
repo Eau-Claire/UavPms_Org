@@ -52,19 +52,32 @@ Physical names are PascalCase (EF default). "Audit" = `CreatedAt, CreatedBy, Upd
 
 Column lengths: the 48 server-controlled columns listed in `Persistence/Configurations/ErdColumnLengths.cs` are `varchar(n)` as in the ERD (migration `AddErdV2_2ConstraintsAndColumnLengths`); free-input columns stay `text` until the API validates their length.
 
-## Final table list (42)
+## Target table list — 37 business tables (+ `DroneTelemetry` = 38), per `docs/MASTER_SYSTEM_SPEC.md` §3
 
-Users, Roles, UserRoles, UserGeographicScopes, RefreshTokens, TrustedDevices, Regions, Towers, UAVs,
-DroneFlightControllers, DroneTechnicalInspections, DroneTechnicalMetrics, InspectionSchedules,
-PreMissionAssessments, PreMissionAssessmentTowers, PreMissionAssessmentPersonnel, PreMissionAssessmentDrones,
-Missions, MissionPriorityDefects, MissionTargets, MissionAssignments, ResourceBookings, MissionCommunicationLogs,
-MissionCheckIns, DroneHandovers, MissionFlightLogs, IncidentReports, InspectionMedia, AIAnalysisRuns,
-DefectCategories, DetectedAnomalies, EmergencyAlerts, AlertEscalations, MaintenanceTickets, MaintenanceProofs,
-MaterialLogs, Reports, ReportMissions, Notifications, AuditLogs, SystemSettings, OutboxMessages.
+| Group | # | Tables |
+| :-- | :-: | :-- |
+| Identity, RBAC & Audit | 7 | Users, Roles, UserRoles, RefreshTokens, TrustedDevices, UserGeographicScopes, AuditLogs |
+| Assets & Pre-Mission | 10 (+1) | Regions, Towers, UAVs, DroneFlightControllers, DroneTechnicalInspections, DroneTechnicalMetrics, PreMissionAssessments, PreMissionAssessmentTowers, PreMissionAssessmentPersonnel, PreMissionAssessmentDrones, (+ `DroneTelemetry` **RAM-only: never written**) |
+| Missions | 8 | Missions, MissionAssignments, MissionTargets, MissionPriorityDefects, MissionCheckIns, MissionFlightLogs, MissionCommunicationLogs, ResourceBookings |
+| AI Inspection & Review | 4 | InspectionMedia, AIAnalysisRuns, DefectCategories, DetectedAnomalies |
+| Maintenance, Reports & System | 8 | MaintenanceTickets, MaintenanceProofs, MaterialLogs, Reports, ReportMissions, Notifications, SystemSettings, OutboxMessages |
+
+System tables (not counted): `__EFMigrationsHistory`, `spatial_ref_sys`, Hangfire schema.
+
+### Physical vs target (EF snapshot, 2026-12-05: 42 tables)
+
+| Table | State | Rule |
+| :-- | :-- | :-- |
+| `DroneHandovers` | **Dropped** (`20261123051921_DropDroneHandoversAndNormalizeAssignmentRoles`) | Never re-add (`C-03`) |
+| `DroneTelemetry` | Exists (`20261123070308_AddDroneTelemetryTable`), **no writes** | Telemetry is MQTT RAM-only (`C-04`); may be dropped later via OperationsService migration |
+| `EmergencyAlerts`, `AlertEscalations` | Exist, **pending drop**; APIs removed 29–30/11 | Read-only legacy rows; no new inserts |
+| `IncidentReports`, `InspectionSchedules` | Exist, **pending drop** (`InspectionSchedules` APIs removed 30/11) | No new features on these tables |
+
+Drops happen **only** via an OperationsService EF Core migration applied by GitHub Actions — never manual `SQL DROP` (`C-03`).
 
 ## Behaviour rules
 
-- Edge AI result (`VisionEdge`/MQTT): create one `AIAnalysisRuns` row with `ExecutionLocation = 'Edge'`,
+- Edge AI result (`VisionEdge`, not wired in code yet — see `docs/vision-edge-integration.md`): create one `AIAnalysisRuns` row with `ExecutionLocation = 'Edge'`,
   `UavId` = mission UAV, `Status = Completed`, then anomalies with `AnalysisRunId` = that run and
   `AiDetectionId` = edge TrackId.
 - Cloud AI: create run `Pending` (`ExecutionLocation = 'Cloud'`, `RequestedBy` = user or NULL), set
@@ -72,8 +85,8 @@ MaterialLogs, Reports, ReportMissions, Notifications, AuditLogs, SystemSettings,
 - "AI source" shown in APIs is derived: `run.ExecutionLocation`/`run.ModelName`, or `"Manual"` when `AnalysisRunId IS NULL`.
 - Anomaly must have `TowerId` before it can be `Confirmed`.
 - Maintenance ticket tower = `ticket.Anomaly.TowerId`.
-- Tickets auto-created on anomaly approval get the mission's active technician, or `TechnicianId = NULL`
-  and `AssignedAt = NULL`. An unassigned ticket stays `Open`; it cannot move to `InProgress`.
+- Tickets auto-created on anomaly approval are always `Open` with `TechnicianId = NULL`, `AssignedAt = NULL`;
+  Manager/SystemAdmin assign an Active Technician of the ticket region (BRL-09, 2026-12-01). An unassigned ticket cannot move to `InProgress`.
 - Reports have no stored files; PDF/Excel are generated on download from `DateFrom/DateTo/RegionId/ReportMissions` (or read from `Snapshot` if status is `Approved` for audit immutability).
 - Incident reports have no file attachment.
 - `InspectionMedia.FileUrl`, `MaintenanceProofs.FileUrl`, `DetectedAnomalies.ImageUrl/CropUrl` store a storage key (`bucket/object`) for files in MinIO; services rebuild the path-style public URL `{Minio:PublicBaseUrl}/{bucket}/{object}` on read (`UavPms.Shared.Contracts.Settings.StorageKeys` + EF value converter). Local paths (`/images/...`) and URLs of other hosts are stored as-is. Any service mapping these columns must apply the same converter.

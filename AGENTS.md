@@ -1,87 +1,95 @@
-# UAV-PMS Backend — Hướng dẫn làm việc
+# UAV-PMS Backend — Agent Guide (Claude Code · Codex · Antigravity)
 
-Repo BE: `D:/UavPms_BEE`, .NET 9. Áp dụng từ gốc repo.
+Repo BE `D:/UavPms_BEE`, .NET 9 microservices + Ocelot Gateway. FE ở `D:/UavPms_FEE`. Chạy mọi lệnh từ gốc repo.
+Bất biến `C-01..C-07`: `.specify/memory/constitution.md` (đọc trước mọi việc). Mâu thuẫn → constitution > spec > contracts > code.
 
-## Nguồn sự thật, Hiến pháp & Rào chắn SDD
-
-- `docs/README.md` — bản đồ tài liệu (nguồn chuẩn, theo chủ đề, tài liệu đã ngưng dùng trong `docs/archive/`).
-- `docs/MASTER_SYSTEM_SPEC.md` (v2.1) & `docs/contracts/HANDOFF.md` — nguồn sự thật đồng bộ FE/BE *(cấm dùng doc cũ trong `docs/archive/`)*.
-- `.specify/memory/constitution.md` — 7 bất biến kỹ thuật (`C-01..C-07`); `CLAUDE.md` & `.claude/hooks/` khóa ghi (`SDD_PHASE=SPEC|RED|CODE`, `.claude/locked-tests.txt`) + `.codex/config.toml`.
-- `specs/` — mẫu EARS/GEARS (`specs/_template/`) & ma trận `specs/RTM.md`. Khi nhận `BE-REQ`, chỉ đọc spec/acceptance, code và test của đúng batch được giao.
-- Nạp `.agents/skills/readable-code-defense/SKILL.md` trước khi viết/review code; Judge nạp `.agents/skills/pr-review-judge/SKILL.md`.
-- Gate 5 là danh sách test đã thống nhất. Với Tier 1: viết RED → khóa vào `.claude/locked-tests.txt` → mới code GREEN. `confirmed` ≠ test đã chạy.
-
-## Bản đồ kiến trúc
-
-| Thành phần | Đường dẫn từ gốc | Trách nhiệm |
-| --- | --- | --- |
-| IdentityService | `Services/IdentityService/` | JWT, RBAC, user/scope, OTP và phiên |
-| OperationsService | `Services/OperationsService/` | Tài sản, mission, telemetry, báo cáo; sở hữu migration EF Core |
-| AIInspectionService | `Services/AIInspectionService/` | Media, phân tích và review; kết nối FastAPI worker qua RabbitMQ |
-| NotificationService | `Services/NotificationService/` | Thông báo, SignalR, email và Hangfire nội bộ |
-| InspectionEvaluationService | `Services/InspectionEvaluationService/` | Chấm kiểm tra kỹ thuật qua gRPC nội bộ |
-| Ocelot API Gateway | `UavPms.ApiGateway/` | Routing HTTP/SignalR, xác thực/rate limit và Swagger gộp |
-
-- Các lớp API, Application, Domain và Infrastructure nằm trong từng service.
-- Hợp đồng dùng chung ở `Shared/UavPms.Shared.Contracts/`.
-- REST công khai đi qua Gateway. Nội bộ dùng RabbitMQ hoặc gRPC theo đặc tả.
-- PostgreSQL/PostGIS giữ dữ liệu nghiệp vụ, Redis giữ OTP/cache và S3 giữ media.
-- Dữ liệu ngày giờ trong BE lưu UTC, client chịu trách nhiệm hiển thị múi giờ.
-
-## Quyền thực thi và bảo mật
-
-- **Human-Approval-Required:** vùng IdentityService/Auth, gồm user/role, OTP, JWT,
-  password, session và thu hồi token, cùng vùng `.github/workflows/**`.
-- Xác nhận approval bao phủ batch hiện tại trước khi sửa các vùng này.
-- Mọi apply EF Core migration phải đi qua GitHub Actions. OperationsService sở hữu
-  model, snapshot và migration của shared DB.
-- Production apply cần approval riêng sau rehearsal. Không chạy tay SQL DROP.
-- Zero Mock/Fake Data, Zero OTP Bypass. Gate 5 dùng hạ tầng thật, cô lập theo test.
-- PR CI cho OTP được dùng SMTP container Mailpit qua giao thức SMTP thật.
-- Staging/Production dùng MailKit + TLS với SMTP thật và secret theo môi trường.
-- Không log JWT, OTP, password, email thật, SMTP/SSH secret hay raw payload nhạy cảm.
-- Log theo mã lỗi và correlation ID. Lọc log, TRX, artifact và output của Actions.
-- Quyền user và phạm vi truy cập lấy từ JWT đã xác thực và dữ liệu phía server.
-- Kiểm tra ownership/scope tại nơi đọc hoặc ghi. Từ chối khi thiếu claim bắt buộc.
-
-## Small Batches v2.0 và code dễ bảo vệ
-
-1. **Mainflow / Demo First**: Luôn hỏi deadline gần nhất và kiểm chứng lỗi trên hệ thống thật trước khi ưu tiên CI/YAML hay refactor phụ. Xác nhận phạm vi, Gate 5 (`acceptance.md`) và đảm bảo working tree sạch WIP ngoài phạm vi.
-2. **Vertical Slice**: Gom 1 lỗi P0 hoặc 1 tính năng trọn vẹn thành 1 slice (~250–450 dòng diff; refactor cơ học/xóa dead code được linh hoạt theo domain) và chấm **1 lượt Independent Judge** cho mỗi slice.
-3. **Chạy test trúng đích khi lặp**: Trong lúc sửa chỉ chạy `dotnet test` đúng project liên quan; chỉ chạy `dotnet build UavPms.sln -c Release` đúng **1 lần chốt cuối** trước khi báo cáo. Không search web hay dựng fixture bash/Docker nặng cho batch C#.
-4. **Test tự chạy được trong `dotnet test`**: Test Gate 5 mặc định phải chạy qua pipeline ASP.NET Core thật (`WebApplicationFactory<Program>` / in-process HTTP + JWT thật) và pass trong `dotnet test UavPms.sln` (không phụ thuộc URL server chạy sẵn ngoài môi trường làm đỏ CI); các probe live multi-service tách riêng category.
-5. **Risk-Tiered Pragmatic Judge (Anti-Banking Ceiling)**: Nạp `.agents/skills/pr-review-judge/SKILL.md`. Tier 1 (Auth/RBAC/Ocelot/SignalR — soi chặt bảo mật thật & test integrity); Tier 2 (CRUD/refactor — 1 lượt thực dụng, max 3 non-blocking); Tier 3 (CI/YAML — `actionlint` + chặn secret/injection/false-green, **cấm over-engineering SRE** như `pg_hba.conf` hay cluster DB thứ 2). Nhắm tối đa **1 vòng sửa** và tôn trọng quyết định accept-risk của Human Owner.
-6. Reset chat Coding/Judge ngay khi đổi domain (Workflow → Notification → Auth) để giữ context sạch. Dừng sau mỗi slice chờ review.
-
-- Luồng `if/return` đi thẳng, guard clause sớm, lồng `if` tối đa hai cấp.
-- Không nested ternary, magic string/number hoặc helper che khuất luồng.
-- Dùng kiểu, hằng, helper và quy ước sẵn có khi hợp nghiệp vụ.
-- Comment ngắn bằng tiếng Việt, giải thích TẠI SAO cần quy tắc hoặc xử lý biên.
-- Kết thúc báo cáo bằng **Tóm tắt luồng để bảo vệ code** (5–8 dòng tiếng Việt).
-
-## Build, test và bàn giao
-
-Chạy từ gốc repo với .NET 9 SDK:
+## 1. Fast Verification Commands
 
 ```powershell
-dotnet restore UavPms.sln
-dotnet build UavPms.sln -c Release --no-restore
-dotnet test UavPms.sln -c Release --no-build
-dotnet test Services/IdentityService/UavPms.IdentityService.Tests/UavPms.IdentityService.Tests.csproj
-dotnet test Services/NotificationService/UavPms.NotificationService.Tests/UavPms.NotificationService.Tests.csproj
+dotnet build UavPms.sln -c Release --no-restore                                   # chốt 1 lần cuối slice
+dotnet test <Project>.csproj --filter "FullyQualifiedName~<TênLớp>"                # lặp nhanh, đúng project
 dotnet test Services/OperationsService/UavPms.OperationsService.IntegrationTests/UavPms.OperationsService.IntegrationTests.csproj
+cd tests/playwright-api; npx playwright test specs/08-missions.spec.js             # contract qua Gateway (cần stack chạy)
+node scripts/sync/generate-api-index.mjs                                           # tái sinh docs/contracts/api-index.md
+./scripts/export-openapi.ps1 -GatewayBaseUrl http://localhost:5194                 # kiểm openapi; thêm -OutputPath/-ReplaceExisting khi được phép ghi
 ```
 
-- Ánh xạ test và lệnh theo project nằm trong `acceptance.md` của yêu cầu.
-- Nếu thiếu hạ tầng, báo ca chưa chạy hoặc lỗi thiết lập; không đánh dấu Pass.
-- Batch đổi REST chạy script export với URL Gateway thật. Dùng PowerShell 7 hoặc
-  Windows PowerShell 5.1 có Node.js để kiểm cú pháp JSON nghiêm ngặt:
+- Lặp: chỉ test đúng project. Gate cuối: `dotnet test UavPms.sln -c Release --no-build` 1 lần.
+- Thiếu hạ tầng → báo "chưa chạy" kèm lý do, không đánh dấu Pass. Bảng đầy đủ: `tests/TEST_CATALOG.md`.
 
-```powershell
-./scripts/export-openapi.ps1 -GatewayBaseUrl http://localhost:5194
-```
+## 2. Repository Map & Routing Table
 
-- Lệnh trên chỉ kiểm tra. Khi được phép xuất file, thêm
-  `-OutputPath 'D:/UavPms_FEE/docs/contracts/openapi.json'`.
-- Script chỉ ghi đè file đã có khi người chạy truyền `-ReplaceExisting`.
-- Chỉ xuất bản OpenAPI v1.0 ở Đợt 1. Khi thay hợp đồng, ghi bàn giao FEE theo phạm vi đã duyệt.
+| Cần gì | Mở file |
+|---|---|
+| 7 bất biến (hook khóa) | `.specify/memory/constitution.md` |
+| Nghiệp vụ, 5 luồng, enum, SystemSettings, §3 schema | `docs/MASTER_SYSTEM_SPEC.md` (v2.2) |
+| Endpoint đã có / route trùng / legacy | `docs/contracts/api-index.md` (sinh từ `openapi.json`) |
+| Schema request/response chi tiết | `docs/contracts/openapi.json` (đọc theo đoạn, grep tên schema) |
+| Role × endpoint, luật vùng, mã lỗi 403 | `docs/contracts/rbac-matrix.md` |
+| SignalR `/hubs/notifications`, MQTT telemetry | `docs/contracts/realtime-events.md` |
+| Delta BE↔FE còn mở | `docs/contracts/HANDOFF.md` |
+| Schema DB, bảng đã/chờ DROP | `docs/database/ERD_v2_2_TARGET_SCHEMA.md` |
+| CQRS, đặt tên, `ApiResponse`, phân trang | `docs/conventions.md`, `docs/service-architecture.md` |
+| Tầng test & lệnh chạy | `tests/TEST_CATALOG.md` |
+| Yêu cầu từng batch + Gate 5 | `specs/<REQ-ID>/{spec,acceptance,tasks}.md`, `specs/RTM.md`, mẫu `specs/_template/` |
+| Bản đồ tài liệu | `docs/README.md` |
+
+| Service | Đường dẫn | Trách nhiệm |
+|---|---|---|
+| IdentityService | `Services/IdentityService/` | JWT, OTP, user/role, phiên, thu hồi token |
+| OperationsService | `Services/OperationsService/` | Tài sản, UAV, MF01–MF03, check-in, MQTT telemetry RAM, bảo trì, báo cáo, settings; **sở hữu EF migration** |
+| AIInspectionService | `Services/AIInspectionService/` | Media, AI run (RabbitMQ ↔ FastAPI worker), review defect |
+| NotificationService | `Services/NotificationService/` | `Notifications`, SignalR `/hubs/notifications`, email Brevo, Hangfire |
+| InspectionEvaluationService | `Services/InspectionEvaluationService/` | Chấm detection qua gRPC (`Protos/`) |
+| Gateway | `UavPms.ApiGateway/` | Ocelot routing, auth, Swagger gộp |
+| Shared | `Shared/UavPms.Shared.Contracts/` | DTO/Enum/hằng dùng chung (`UserRoles`, events, `ApiResponse`) |
+
+Không đọc: `docs/reports/**` (báo cáo đồ án, bị chặn), `../UavPms_Holdout/**`, `.env*`, `secrets/**`.
+
+## 3. Contract-First & Chống dư API (BẮT BUỘC)
+
+1. **Trước khi thêm/sửa endpoint**: tra `docs/contracts/api-index.md`. Nhóm chức năng đã có route → dùng/mở rộng route đó. **Cấm tạo route trùng nhóm** hoặc gọi/nhân bản route trong mục Cảnh báo (W-xx).
+2. Quyền: đối chiếu `rbac-matrix.md`; role dùng hằng `UserRoles.*`, kiểm vùng/ownership trong service.
+3. Controller action mới/sửa: **đủ `[ProducesResponseType]` `200/400/401/403/404`** (+`409` nếu có xung đột), trả `ApiResponse` `camelCase`, list mặc định `DESC`, phân trang `page`/`pageSize` 1-based.
+4. Đổi REST → xuất lại `openapi.json` → `node scripts/sync/generate-api-index.mjs` → ghi 1 dòng delta `HANDOFF.md`, **cùng PR**.
+5. Đổi SignalR/MQTT → cập nhật `realtime-events.md`. Đổi role/luật vùng → `rbac-matrix.md`.
+
+## 4. SDD & Test tối thiểu (C-07)
+
+| Pha (`SDD_PHASE` trong `.claude/settings.local.json`) | Được sửa | Bị hook chặn (`exit 2`) |
+|---|---|---|
+| `SPEC` | `specs/**`, constitution, `MASTER_SYSTEM_SPEC.md` | test đã khóa |
+| `RED` | test mới + file trong `.claude/locked-tests.txt` | `specs/**`, constitution |
+| `CODE` (mặc định) | `Services/`, `Shared/`, Gateway, docs khác | `specs/**`, constitution, test đã khóa |
+
+- Chỉ code đúng `FR-xxx`/`HC-xx` của `spec.md` FROZEN. Tier 1 (Auth/RBAC/Ocelot/SignalR/MQTT/Migration): **RED → LOCK → GREEN**.
+- Mỗi FR ≥ 1 test + nhánh `401/403/404/400`. Cấm sửa assertion để che bug; đổi assertion đã khóa cần Human Owner duyệt và ghi lý do vào `locked-tests.txt`.
+- Gate 5 chạy in-process (`WebApplicationFactory<Program>`, JWT/DB thật cô lập), không phụ thuộc server ngoài.
+
+## 5. Kỷ luật Code (C-06) & Bảo mật (C-02, C-03)
+
+- `if/return` đi thẳng, guard clause sớm, lồng tối đa 2 cấp; cấm nested ternary, chuỗi LINQ > 3 toán tử khó đọc, magic string/number (dùng enum/hằng).
+- Tái sử dụng `Shared/UavPms.Shared.Contracts`, `ApiResponse`, helper phân trang, `GeographicAccessFilter`, `MissionScope`/`IMissionAccessPolicy`; cấm nhân bản helper. Hàm ~15–40 dòng.
+- Comment ngắn tiếng Việt giải thích *TẠI SAO*. Cuối slice: **"Tóm tắt luồng để bảo vệ code"** 5–8 dòng (file sửa, luồng dữ liệu, edge case nằm ở hàm nào).
+- **Human-Approval-Required**: `IdentityService` (user/role, OTP, JWT, password, session), `.github/workflows/**`, production migration.
+- Migration EF chỉ trong OperationsService, apply qua GitHub Actions; cấm `SQL DROP` tay. Cấm `DroneHandover` mới, `MockAiWorker`, dữ liệu giả, OTP bypass, ghi `DroneTelemetry`.
+- Log theo mã lỗi + correlation ID; không log JWT/OTP/password/email thật/tọa độ thô.
+
+## 6. Small Batches
+
+1. Mainflow/demo trước: xác nhận phạm vi, Gate 5, working tree sạch WIP ngoài slice.
+2. 1 slice = 1 lỗi P0 hoặc 1 tính năng trọn (~250–450 dòng diff) + 1 lượt Judge độc lập. Tối đa 1 vòng sửa.
+3. Đổi domain (Workflow → Notification → Auth) → reset phiên để giữ context sạch. Dừng sau mỗi slice chờ review.
+
+## 7. On-Demand Skills (`.agents/skills/<tên>/SKILL.md`)
+
+| Skill | Nạp khi |
+|---|---|
+| `spec-contract-architect` | Chốt yêu cầu mới thành `specs/<REQ-ID>/` (pha `SPEC`, không sửa code) |
+| `tdd-red-author` | Viết test RED cho FR/HC rồi khóa (pha `RED`) |
+| `dotnet-microservice-feature` | Thêm/sửa REST endpoint theo spec (pha `CODE`) |
+| `be-schema-and-async` | Chạm EF migration, PostGIS, gRPC, RabbitMQ, Hangfire, MQTT telemetry, SignalR |
+| `cross-stack-bugfix` | Bug tích hợp BE–FE (`403`, thiếu field, lệch status/realtime) |
+| `uav-security-gate` | Sửa/review Identity, scope/IDOR, upload/EXIF/MinIO, tọa độ, logging, AuditLogs |
+| `qa-contract-verifier` | Phiên sạch sau code: kiểm route trùng, envelope, `401/403/404` |
+| `pr-review-judge` | Phiên sạch: chấm diff theo constitution + spec, PASS/FAIL |

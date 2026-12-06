@@ -1,55 +1,37 @@
-# BE ↔ FE Contract Handoff Log (Codex / Claude ↔ Antigravity)
+# BE ↔ FE Contract Handoff
 
-> **Quy tắc**: Giữ file này ngắn gọn (≤ 50 dòng). Mọi thay đổi phát sinh giữa **Backend (`D:\UavPms_BEE`)** và **Frontend (`d:\UavPms_FEE`)** ngoài `openapi.json` (SignalR events, mã lỗi, RBAC, bug chéo) đều ghi ngắn tại đây.
-> **Hợp đồng REST chính**: `docs/contracts/openapi.json` (do Backend xuất sau mỗi đợt đổi REST).
+> ≤ 50 dòng: chỉ **trạng thái hiện tại + delta còn mở**. Lịch sử bàn giao cũ: `git log -p docs/contracts/HANDOFF.md`.
+> REST: `openapi.json` + `api-index.md` · Quyền: `rbac-matrix.md` · Realtime: `realtime-events.md` · Spec: `docs/MASTER_SYSTEM_SPEC.md` v2.2.
 
-## Trạng thái đồng bộ hiện tại
-- **Master Spec**: `docs/MASTER_SYSTEM_SPEC.md` (**v2.2** — §4 theo BE-REQ-005 `2026-11-29`; v2.0 khóa `2026-11-27`).
-- **Kế hoạch BA & Prompt Mẫu**: `docs/TEAM_MVP_ACTION_PLAN.md` (**v2.0**) *(chưa có trong repo BE)*.
-- **OpenAPI Contract**: `docs/contracts/openapi.json` — xuất lần đầu `2026-11-29` từ Gateway production (`/swagger/v1/swagger.json`, OpenAPI 3.0.1, 140 path), qua đủ kiểm tra của `scripts/export-openapi.ps1`. Phân quyền theo vùng (BE-REQ-005) không đổi schema nên file vẫn đúng sau khi merge; bản chính thức v1.0 vẫn chốt ở PR Lớn 4.
-- **Đợt hiện hành**: **PR Lớn 1 (Mainflow-First)**: BE chạy `BE-REQ-101` (Drone Detail BIST/FC + nhập tay cho Technician/SystemAdmin + bỏ BIST khỏi MF01 + MF01 chỉ chọn số lượng nhân sự); FE chạy song song `FE-REQ-004` `PR-1b2` (nốt 2 màn PMTiles Pre-Mission) → nối tiếp `FE-REQ-101`.
-- **Harness v2.0**: Đã dựng `.specify/memory/constitution.md`, `CLAUDE.md`, `.claude/hooks/` (`exit 2`), `.codex/config.toml`, EARS `_template/`, và `d:\UavPms_Holdout\`.
+## Trạng thái (2026-12-06)
 
-## Nhật ký bàn giao (Mới nhất ở trên)
+| Mục | Hiện trạng |
+|---|---|
+| Spec | `MASTER_SYSTEM_SPEC.md` **v2.2** + `constitution.md` v2.2 **đã áp 2026-12-06** (§4 theo BE-REQ-005); C-04: telemetry **MQTT**, SignalR chỉ `/hubs/notifications` |
+| Branch BE | `feat/pr1-drone-bist-premission` (BE-REQ-101 judge-approved, BE-REQ-005 in-progress) — chưa merge `main` |
+| OpenAPI | `openapi.json` xuất 2026-12-03 (128 path / 162 op). **Lệch code**, xem D-01 |
+| Contract index | `api-index.md` sinh bởi `node scripts/sync/generate-api-index.mjs` — 12 cảnh báo route trùng/legacy (W-01..W-12) |
+| File đồng bộ sang FE | `.specify/memory/constitution.md`, `docs/MASTER_SYSTEM_SPEC.md`, `docs/contracts/{openapi.json,api-index.md,rbac-matrix.md,realtime-events.md,HANDOFF.md}` |
 
-- **[BE 03/12 MF01 + bảo trì + GPS]** *(FE làm theo)*: **MF01 nhận `maxDronesLimit >= 1`, đánh giá mọi UAV trong vùng; MF02 phải chọn đúng số UAV đó (`DRONE_COUNT_MISMATCH` nếu thiếu/thừa). `droneIds` ở create/re-evaluate trả 400 `MF01_DRONE_IDS_NOT_ALLOWED`. `batteryLevel` có thể `null` khi chưa có số đo thật; DB cần migration `MakeUavBatteryLevelNullable` qua Actions.** `GET /maintenance/tickets`, `/my`, `/{id}` cho Technician của Mission xem phiếu `Open` chưa giao; **chỉ Technician được giao** mới Start/upload Proof/Materials/gửi nghiệm thu (Manager/SystemAdmin nhận 403). Manager/SystemAdmin gia hạn bằng **`PUT /maintenance/tickets/{id}/due-date`** body `{ "dueDate": "<UTC ISO 8601>" }` ở `Open|Assigned|InProgress`. `MaintenanceTicketEvent` thêm **`MaintenanceMaterialLogged`** và **`MaintenanceDueDateChanged`**; FE gọi lại chi tiết phiếu. `GET /anomalies/pending` cho Manager theo scope; anomaly detail/list/pending trả thêm **`latitude`, `longitude`, `timestampSeconds`, `imageUrl`, `cropUrl`**; mission detections trả tọa độ số và `gps` chuỗi `"lat, lng"`.
-- **[BE 03/12 upload theo trạng thái]** *(FE làm theo)*: `POST /missions/{id}/media` và `POST /inspections/upload` chỉ nhận khi nhiệm vụ `InProgress`, `Suspended` hoặc `Completed` (Completed vẫn cho để tải video sau khi hạ cánh). Trạng thái trước bay (`Draft`, `PendingAcceptance`, `Confirmed`, `Ready`, `Postponed`) trả 400 `MISSION_NOT_EXECUTING_OR_COMPLETED`; `Cancelled` trả `MISSION_CANCELLED`. FE ẩn nút upload ở các trạng thái này.
-- **[BE 03/12 chặn xóa]** *(FE làm theo)*: `DELETE /towers/{id}`, `DELETE /regions/{id}` và `DELETE /drones/{id}` trả **409** `errorCode: RESOURCE_IN_ACTIVE_MISSION` khi còn nhiệm vụ chưa kết thúc (khác `Completed` / `Cancelled`) nhắm tới cột, thuộc vùng hoặc dùng Drone đó; FE hiện thông báo "đang dùng trong nhiệm vụ", không xóa.
-- **[BE 03/12]** *(FE làm theo)*: `PUT /maintenance/tickets/{id}/assign` và `POST /maintenance/tickets` từ chối Technician không còn hoạt động (`TECHNICIAN_INACTIVE`) hoặc không có vùng của phiếu (`TECHNICIAN_OUTSIDE_TICKET_REGION`): HTTP 400, mã lỗi ở trường `errorCode`. `GET /maintenance/tickets/technicians` giờ lọc theo vùng: không tham số thì Manager chỉ thấy Technician cùng vùng với mình (Admin thấy tất cả); **màn giao phiếu nên gọi `?ticketId={id}`** để chỉ hiện Technician có vùng của phiếu đó (Manager ngoài vùng phiếu nhận 403). Email thông báo gửi qua Brevo (bỏ SendGrid).
-- **[BE 02/12 tối — realtime theo vùng]** *(FE làm theo)*: Không đổi tên hàm hub. `JoinMissionGroup` giờ nhận cả Analyst / Technician được giao. Sự kiện `AssessmentRealtimeEvent` **không còn tự tới mọi Manager** (`role:Manager`): màn danh sách hồ sơ phải gọi `JoinAssessmentsListGroup` (BE tự cho Manager / Inspector vào nhóm vùng của họ, Admin vào nhóm toàn bộ); `JoinAssessmentGroup` bị từ chối nếu không có vùng của hồ sơ. Payload có thêm `regionId`.
-- **[BE 02/12 rà RBAC + GPS ảnh]** *(FE làm theo)*:
-  - Vùng: `POST /regions` và `DELETE /regions/{id}` chỉ SystemAdmin; Manager chỉ `PUT /regions/{id}`. Báo cáo (`GET /reports*`) bỏ Technician. `POST /missions/{id}/assignments/accept|postpone` bỏ Manager; `POST /missions/{id}/start|confirm` chỉ SystemAdmin + Inspector (trước đây Manager vào được nhưng service luôn chặn).
-  - Upload ảnh: GPS trong EXIF luôn thắng `latitude`/`longitude` FE gửi; FE chỉ gửi tọa độ thật của thiết bị, không gửi giá trị mẫu. Lỗi AI trên ảnh trả `gps` = vị trí chụp của ảnh.
-- **[BE 02/12 luật vận hành từ SystemSettings]** *(FE làm theo)*: SystemSettings vẫn chỉ SystemAdmin đọc/sửa; role khác nhận giá trị qua kết quả nghiệp vụ (ước tính GIS trả thông số bay, lỗi upload ghi giới hạn MB).
-  - Key mới: `Assessment:AverageSpeedKmh` (36), `Assessment:ReserveBatteryPercent` (20), `Assessment:InspectionMinutesPerTower` (3), `Assessment:MaxSplitFlights` (4), `Assessment:FallbackTowerSpacingKm` (0.35), `Media:MaxUploadSizeMb` (50, không vượt trần máy chủ 50 MB). Ước tính GIS MF01 trả `averageSpeedKmh`/`reserveBatteryPercent`/`inspectionMinutesPerAsset` theo DB.
-- **[BE 02/12 video GPS]**: Lỗi trong video tự có `location` + `towerId` (cột mục tiêu gần nhất) khi MP4 có luồng phụ đề GPS của DJI (bật "Video Caption" trên drone); không cần gửi gì thêm. Không có thì `towerId: null` như cũ. Migration `AddInspectionMediaGpsTrack` (cột `InspectionMedia.GpsTrackJson` jsonb null).
-- **[BE 02/12 bug FE]**: `GET /missions/{id}`, `GET /missions`, `GET /missions/my` và `PUT /missions/{id}` trả thêm `preMissionAssessmentId` (null khi không có / đã hủy) và `preMissionAssessmentCode` (`PMA-XXXXXXXX`, cùng mã với API hồ sơ đánh giá).
-- **[BE 02/12][2026-12-02]** *(FE làm theo)*: `POST /missions/{id}/media` và `POST /inspections/upload` **bỏ trường `towerId`** (BE tự gắn cột; FE gửi thừa thì bị bỏ qua). Có GPS (EXIF hoặc `latitude`/`longitude` thiết bị) → cột mục tiêu gần nhất; không có GPS → `towerId: null`, Analyst gắn qua `PUT /anomalies/{id}/tower` (gợi ý `GET /anomalies/{id}/tower-suggestions`). FE bỏ ô chọn cột ở màn upload. **Video không có phụ đề GPS có thể OCR tọa độ in trên ảnh frame lỗi.**
-- **[BE 01/12 tối][2026-12-01]**: Bỏ bí danh `POST /missions/{id}/flight-logs` (dùng `POST /flight-log`, `GET /flight-logs` giữ nguyên). Bỏ bản tin hằng ngày `DailySummary`. Phiếu tự sinh: thông báo cho Manager giờ đẩy chuông ngay. Ngưỡng gió MF01 đọc `Assessment:MaxWindMetersPerSecond` (mặc định 12), hạn thiết bị tin cậy theo `Auth:DeviceTrustDays`; key timeout AI đổi thành `Ai:RunTimeoutMinutes`.
-- **[BE 01/12][2026-12-01]** *(FE làm theo)*:
-  - `POST /towers/import` hết lỗi 500. Dòng lỗi (tọa độ ngoài `[-90,90]`/`[-180,180]`, CSV thiếu cột, mã cột đã có ở vùng khác) được tính vào `skippedCount`.
-  - **BRL-09**: phiếu tự sinh khi duyệt defect luôn `Open`, `technicianId: null`. Manager/SystemAdmin giao qua `PUT /maintenance/tickets/{id}/assign`. Bỏ chữ "đã tự giao".
-  - **SignalR phiếu bảo trì**: sự kiện `MaintenanceTicketEvent` `{ ticketId, ticketCode, type, status, missionId, managerId, technicianId, timestamp }`, với `type` ∈ `MaintenanceTicketCreated|Assigned|StatusChanged|MaintenanceProofUploaded|MaintenanceTicketClosed`.
-    - Gửi tới `user:{manager}`, `user:{technician}`, `mission_{id}`, cùng các nhóm mới `maintenance_{ticketId}` (gọi `JoinMaintenanceGroup`/`LeaveMaintenanceGroup`; chỉ bên liên quan của phiếu hoặc SystemAdmin) và `maintenance` (gọi `JoinMaintenanceListGroup`; chỉ SystemAdmin).
-    - Nhận sự kiện thì FE gọi lại `GET /maintenance/tickets/{id}`.
-    - Bắt đầu sửa, gửi nghiệm thu, trả làm lại và đóng phiếu giờ đẩy `NotificationReceived` (chuông). Bỏ `MAINTENANCE_TASK_STATUS_CHANGED` của `MissionLifecycleEvent`.
-  - **Auth**:
-    - JWT `exp` theo `Auth:AccessTokenExpiryMinutes`.
-    - `POST /auth/login` (khi `otpRequired`) và `POST /auth/otp/send` trả `otpExpiresInSeconds`, `otpExpiresAt`, `resendCooldownSeconds`. FE đếm ngược theo các trường này.
-    - Setting đổi là áp dụng ngay ở Identity/AI (bỏ cache 60s). Ngưỡng `Ai:*` dùng cho chấm điểm.
-    - Ẩn khỏi danh sách setting: `Ai:DefaultPreferredModel`, `Ai:TimeoutSeconds`, `Schedule:DefaultPlannedDurationHours`.
-  - `POST /missions/{id}/media`: không gửi `towerId`/`capturedAt` thì BE lấy GPS và giờ chụp từ EXIF, gắn cột mục tiêu gần nhất (không còn tự gắn cột 1).
-- **[BE-REQ-005 RBAC theo vùng][2026-11-29]** *(branch `feat/rbac-region-scope`, chưa merge)*: Spec §4 lên **v2.2** theo BD-02/06/07/11/12. Không đổi URL/schema. Vùng = chỉ vùng gán trực tiếp; Inspector/Analyst/Technician cần assignment **và** vùng; Technician không CRUD UAV; mọi role đọc MF01 trong vùng; telemetry chỉ Admin/Manager/Inspector được giao; báo cáo theo vùng; standalone `STD-` cách ly. **FE làm theo** (bản mới thay bản 28/11): [`FE_HANDOFF_RBAC_REGION_SCOPE.md`](FE_HANDOFF_RBAC_REGION_SCOPE.md).
-- **[BE-REQ-101 Contract Lock][2026-11-28]**: Khóa & **Codex R3 APPROVE** REST PR 1 (`OperationsService`):
-  - `POST /api/v1/uavs/{droneId}/inspections` (`SystemAdmin` + `Technician` trong vùng): nhận `sourceType: manual|fc|bist`, `conclusion: Passed|Failed`, `notes`, `metrics[]`, bỏ `preMissionAssessmentId`; trả `readiness: Ready|MaintenanceRequired` (`Healthy`/`Passed` = `Ready`, còn lại = `MaintenanceRequired`). `GET /api/v1/uavs/{droneId}/inspections/latest`, `GET /api/v1/drones/{id}/technical-inspections` (`DESC`, `Analyst` `403`), `GET /api/v1/drones/eligible` (lọc `UserGeographicScopes`, ngoại lệ `SystemAdmin`). `BRL-02`: ghép FC cấm tự gỡ ở Drone khác (`409 FC_ALREADY_PAIRED`), không bịa firmware `"Betaflight"`. `BRL-04`: `basic-technical-check` giữ số đo thật (`connected` boolean, không bịa `0%`), thiếu mục bắt buộc trả `status: Incomplete`, `readiness: MaintenanceRequired`, `missingMetrics[]` để FE báo đỏ & vẫn cho nhập tay bổ sung; chỉ `400 METRICS_REQUIRED` khi rỗng hoàn toàn.
-  - **Quy tắc MF01 ngày 28/11 đã được mục [BE 03/12 MF01 + bảo trì + GPS] thay thế**: `POST /api/v1/pre-mission-assessments` & `/{id}/re-evaluate` nhận số lượng nhân sự, số UAV `maxDronesLimit`; chọn UAV đích danh tại MF02. Trần hiệu lực `<= 7 ngày`.
-- **[PR1 Kickoff][2026-11-27]**: Khóa Spec & Gate 5 cho `BE-REQ-101` và `FE-REQ-101`; thứ tự mới chốt Mainflow trước (PR 1→4), Auth/Silent Refresh/OTP chốt cuối ở PR Lớn 5.
+## Delta còn mở
 
-- **[v2.0 Spec Lock][2026-11-27]**: Đã khóa đặc tả v2.0 cho cả BE & FE:
-  1. **`SystemAdmin`** toàn quyền 100% (không giới hạn vùng) & cấu hình `SystemSettings` (Check-in `50m`, ngưỡng Pre-Mission, Hangfire cron, upload `20MB`/`200MB`, token TTL).
-  2. **BIST / Sức khỏe Drone / FC** (kể cả nhập tay) chuyển sang **Chi tiết Drone** (`Technician` + `SystemAdmin`), bỏ khỏi Pre-Mission. MF01 chọn số lượng từng role → MF02 chọn đích danh 3 role (`Inspector`, `Analyst`, `Technician`) → cả 3 `Accept` → chỉ `Inspector` (`+ SystemAdmin`) Check-in GPS `≤ 50m` tại Cột 1 + BE phát SignalR realtime.
-  3. **Telemetry MF03**: qua SignalR `/hubs/telemetry` (RAM-only, delay `≤ 10s`, không script giả lập, không ghi DB `DroneTelemetry`).
-  4. **Upload Ảnh/Video & Review**: Ảnh đọc EXIF GPS / Video chụp frame lỗi GPS live → tự gắn cột gần nhất (không ép chọn cột khi upload, cho đổi tay); mọi thành viên Mission **Xem** defect (`Analyst` Mission / `SystemAdmin` **Duyệt**); bỏ chữ `"AI Review"` sau duyệt, xóa `N/A`, đồng nhất UI, BBox chuẩn `0..100%`.
-  5. **Maintenance, Notification & Lists**: `Approve` defect Mission → tự gán `MaintenanceTicket` (`Assigned`) cho `Technician` của Mission; Notification chia đúng role + chống duplicate popup (BE 1 event + `Distinct`, FE dedupe theo ID); mọi List mặc định mới nhất lên đầu; FE thêm Silent Refresh Token.
-- **[BE][2026-11-27]**: Đã duyệt `H`, `C1`, `C2a` (+ fix `deploy.yml` báo thiếu `RABBITMQ_USER`/`RABBITMQ_PASSWORD`/`REDIS_PASSWORD` trên VPS `.env`), `C2b`, `C3a`, `G1` (P0-5), `N1` (P0-3). Tiếp tục `P0-4` (`N2+N3`) → `P0-1`, `P0-2`, `CU` (`C3b` hoãn cuối Đợt 1; server `uavpms.ddns.net` giữ ổn định).
-- **[FE][2026-11-27]**: Xong `FE-REQ-002` (Lint/Utils), `FE-REQ-003` (gỡ `drone-handover`/`Alerts`/ẩn Active Learning), `FE-REQ-004` (4/6 màn PMTiles). `FE-REQ-005` chờ Judge re-review; sửa 2 lỗi CI PR Vercel (`drone-management.spec.ts:144` & `EmergencyAlertsApi:40`) + sort `/ai-review` mới nhất lên đầu.
+| ID | Bên | Delta | Việc cần làm |
+|---|---|---|---|
+| D-01 ⏳ | BE | `openapi.json` thiếu route đã có trong code: `POST /missions/{id}/dispatch`, `GET\|PUT /missions/{id}/draft`, `PUT /maintenance/tickets/{id}/due-date` | Xuất lại `./scripts/export-openapi.ps1` → chạy generator → commit cả 2 file |
+| D-02 ⏳ | BE+FE | Telemetry: code còn SignalR `/hubs/telemetry`; C-04 chốt MQTT RAM-only | Chốt kênh MQTT cho FE (WebSocket broker + auth), FE chỉ nối khi mission `InProgress`, ngắt khi rời màn/`Completed`; rồi gỡ `TelemetryHub` + route Ocelot |
+| D-03 | BE+FE | `DroneTelemetryDto` `snake_case` (W-11) vi phạm C-05 | Đổi `camelCase` cùng đợt D-02 |
+| D-04 | BE | Phân trang `pageIndex` ở `/anomalies`, `/anomalies/pending`, `/maintenance/tickets` (W-12) | Chuẩn `page`/`pageSize` 1-based; giữ alias tới khi FE đổi |
+| D-05 ⏳ | BE | 153/162 op thiếu response schema; 162/162 thiếu đủ `[ProducesResponseType]` 400/401/403/404 | Bổ sung dần khi chạm controller (luật `be-api-contract`) |
+| D-06 | FE | Route legacy W-01..W-10 (UAV inspection, detections, upload, notifications/history, consume, reassign không `{assignmentId}`, method alias) | FE chỉ gọi route chuẩn trong `api-index.md`; BE gỡ legacy khi FE xác nhận |
+| D-07 ⏳ | Human | `SystemAdmin` bị `403` ở proof/materials/start ticket (chỉ Technician được giao) — trái C-02 "Superuser 100%" | Human Owner xác nhận ngoại lệ hoặc mở lại cho Admin |
+| D-08 | BE | FR-006 khóa mission sau dispatch; FR-012 AI upload chưa đọc EXIF; HC-04 bằng chứng NFR telemetry ≤10 s / offline >30 s | Theo `specs/RTM.md` |
+| D-09 | BE | DB còn `EmergencyAlerts`, `AlertEscalations`, `IncidentReports`, `InspectionSchedules`, `DroneTelemetry` (không ghi) | Migration drop qua GitHub Actions khi được duyệt (`ERD_v2_2_TARGET_SCHEMA.md`) |
+| D-10 | BE | Trước deploy: gán vùng cho user chưa có vùng; kiểm `Mission:CheckInGeofenceRadiusMeters` = 50 trên production | Checklist deploy |
+| D-11 | BE | `MASTER_SYSTEM_SPEC.md` §4B (dòng ~238) còn mô tả standalone `STD-` như hiện trạng + link `RBAC_PERMISSIONS.md` đã xóa; standalone đã bỏ từ 30/11 | Sửa ở phiên `SDD_PHASE=SPEC` |
+
+⏳ = chờ Human Owner chốt phương án (chưa sửa code/rule liên quan).
+
+## Quy ước ghi delta mới
+
+- 1 dòng / delta: `D-xx | Bên | Hành vi đổi (route, mã lỗi, event) | Việc bên kia làm`. Đóng delta = xóa dòng (git giữ lịch sử).
+- Đổi REST → xuất lại `openapi.json` + chạy generator trong cùng PR.

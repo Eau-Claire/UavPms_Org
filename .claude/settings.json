@@ -6,7 +6,8 @@
       "Read(./secrets/**)",
       "Read(../UavPms_Holdout/**)",
       "Read(d:/UavPms_Holdout/**)",
-      "Read(D:/UavPms_Holdout/**)"
+      "Read(D:/UavPms_Holdout/**)",
+      "Read(./docs/reports/**)"
     ]
   },
   "hooks": {
