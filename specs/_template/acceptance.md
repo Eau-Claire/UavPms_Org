@@ -48,7 +48,7 @@ Feature: <Tên Batch / Nghiệp vụ BE>
 
 - [ ] Endpoint danh sách mặc định `OrderByDescending` mới nhất lên đầu (`CreatedAt` / `UpdatedAt` / `DetectedAt`).
 - [ ] Trùng lịch Drone/Nhân sự trả `409 Conflict`; thao tác chuyển trạng thái sai trả `409`/`400` không làm hỏng DB.
-- [ ] SignalR chỉ phát **1 event duy nhất** cho 1 hành động, `Distinct` connection IDs; `/hubs/telemetry` không ghi DB.
+- [ ] SignalR chỉ phát **1 event duy nhất** cho 1 hành động, `Distinct` connection IDs; telemetry MQTT RAM-only không ghi `DroneTelemetry`.
 
 ---
 

@@ -1,7 +1,7 @@
-# UAV-PMS — Tài liệu Đặc tả Hệ thống Tổng thể (Master BA & Architecture Spec v2.0)
+# UAV-PMS — Tài liệu Đặc tả Hệ thống Tổng thể (Master BA & Architecture Spec v2.2)
 
-> **Vai trò tài liệu**: Nguồn sự thật duy nhất (*Single Source of Truth*) cho toàn bộ hệ thống **UAV Powerline Monitoring System (UAV-PMS)** bao phủ **Database (PostgreSQL/PostGIS) → Backend (.NET 9 Microservices + FastAPI AI) → Hợp đồng OpenAPI / SignalR → Frontend (Angular 21 + Local-only GIS)** — sẵn sàng cho bất kỳ AI Agent hoặc kỹ sư mới (Zero-Context) đọc một lần và làm đúng ngay.
-> Mọi quyết định trong bản **v2.0** này đã được Chủ hệ thống chốt xác nhận 100% (`2026-11-27`). **v2.2 (`2026-11-29`)**: ma trận phân quyền §4 theo quyết định đóng băng [`specs/BE-REQ-005-final-rc`](../specs/BE-REQ-005-final-rc/spec.md) (BD-02/06/07/12); chi tiết từng endpoint: [`docs/RBAC_PERMISSIONS.md`](RBAC_PERMISSIONS.md). Khi có mâu thuẫn với tài liệu cũ (`v1.0`, `archive/api_spec.md` cũ), **tài liệu này có quyền ưu tiên cao nhất** (song hành với `.specify/memory/constitution.md`).
+> **Vai trò tài liệu**: Nguồn sự thật duy nhất (*Single Source of Truth*) cho toàn bộ hệ thống **UAV Powerline Monitoring System (UAV-PMS)** bao phủ **Database (PostgreSQL/PostGIS) → Backend (.NET 9 Microservices + FastAPI AI) → Hợp đồng OpenAPI / SignalR (thông báo) / MQTT (telemetry) → Frontend (Angular 21 + Local-only GIS)** — sẵn sàng cho bất kỳ AI Agent hoặc kỹ sư mới (Zero-Context) đọc một lần và làm đúng ngay.
+> Bản **v2.2** (`2026-12-06`): kế thừa v2.0 (chốt `2026-11-27`) + §4 phân quyền theo [`specs/BE-REQ-005-final-rc`](../specs/BE-REQ-005-final-rc/spec.md) (BD-02/06/07/12, `2026-11-29`) + chốt kỹ thuật **C-04: Telemetry qua MQTT RAM-only, SignalR chỉ `/hubs/notifications`**. Chi tiết từng endpoint: [`docs/contracts/rbac-matrix.md`](contracts/rbac-matrix.md); realtime: [`docs/contracts/realtime-events.md`](contracts/realtime-events.md). Khi có mâu thuẫn với tài liệu cũ (`v1.0`, `v2.0`, doc đã xóa), **tài liệu này có quyền ưu tiên cao nhất** (song hành với `.specify/memory/constitution.md`).
 
 ---
 
@@ -24,7 +24,7 @@ flowchart LR
 
     subgraph BE["Backend (D:\UavPms_BEE — .NET 9 Microservices)"]
         ID["IdentityService (Auth, Silent Refresh, OTP, Users, Scope)"]
-        OPS["OperationsService (Assets, Drone BIST/FC, Pre-Mission, Missions, Check-in GPS, TelemetryHub RAM, Maintenance, Reports, Settings)"]
+        OPS["OperationsService (Assets, Drone BIST/FC, Pre-Mission, Missions, Check-in GPS, MQTT Telemetry RAM-only, Maintenance, Reports, Settings)"]
         AI_SVC["AIInspectionService (Upload EXIF/Video, AI Runs, Anomalies)"]
         NOTIF["NotificationService (NotificationHub, SMTP Email, Hangfire Cron)"]
         EVAL["InspectionEvaluationService (Internal gRPC)"]
@@ -38,9 +38,9 @@ flowchart LR
         S3[("S3 Storage (Ảnh/Video gốc, Frame cắt & Minh chứng)")]
     end
 
-    UI <-->|"REST (OpenAPI) + SignalR"| OCELOT
+    UI <-->|"REST (OpenAPI) + SignalR /hubs/notifications"| OCELOT
     GIS --- UI
-    MP -->|"Telemetry thật (RAM/SignalR, delay <= 10s)"| OCELOT
+    MP -->|"MQTT Telemetry thật (RAM-only, delay <= 10s)"| OPS
     OCELOT --> ID & OPS & AI_SVC & NOTIF
     OPS <-->|"gRPC"| EVAL
     AI_SVC <-->|"RabbitMQ"| FASTAPI
@@ -63,7 +63,7 @@ flowchart LR
    - **Pre-Mission (MF01)** chọn Khu vực, Cột điện, các Drone đã đạt chuẩn, Thời tiết và **chỉ chọn SỐ LƯỢNG nhân sự theo từng role** (không kiểm tra kỹ thuật Drone tại Pre-Mission).
 3. **Mission Lifecycle (MF02), Xác nhận 3 Role, Check-in GPS 50m & Telemetry (MF03)**:
    - MF02 chọn đích danh người tham gia cho đủ 3 role (`Inspector`, `Analyst`, `Technician`); **cả 3 role bấm Xác nhận (`Accept`)**; chỉ **`Inspector`** (hoặc `SystemAdmin`) **Check-in GPS trong bán kính `50m` quanh Cột điện số 1**; phát SignalR realtime ngay khi Check-in.
-   - Telemetry MF03 đẩy từ phần cứng thật qua BE phát SignalR `/hubs/telemetry` (trung chuyển RAM, **delay ≤ 10s**, **không script giả lập**, **không lưu DB**). Tự trả Drone khi `Completed`/`Cancelled`.
+   - Telemetry MF03 từ phần cứng thật qua **MQTT** (trung chuyển RAM, **delay ≤ 10s**, **không script giả lập**, **không lưu DB**); FE chỉ kết nối ở màn tổng quan khi nhiệm vụ `InProgress`, ngắt & xóa cache khi rời màn hoặc `Completed`. Tự trả Drone khi `Completed`/`Cancelled`.
 4. **AI Media Upload (EXIF GPS / Video Live GPS) & Duyệt Khuyết tật**:
    - Cho phép upload ảnh **không cần chọn cột trước** (đọc **EXIF GPS** ảnh, AI xong tự gắn cột gần nhất và cho phép đổi thủ công); video có GPS live, AI phát hiện lỗi tự chụp màn hình (extract frame) gắn cột gần nhất.
    - Mọi thành viên trong Mission đều **xem** được defect của Mission; chỉ `Analyst` được giao trong Mission và có vùng của nhiệm vụ (và `SystemAdmin`) được **duyệt (`Approve`/`Reject`)**.
@@ -127,7 +127,7 @@ flowchart LR
 | Tạo / Sửa / Hủy / Giao Mission (MF02 — chọn đích danh 3 role) | ✅ | ✅ *(trong vùng)* | Xem *(được giao)* | Xem *(được giao)* | Xem *(được giao)* |
 | **Bấm Xác nhận nhận Mission (`Accept`)** | ✅ | ❌ *(người giao)* | **✅ *(được gán)*** | **✅ *(được gán)*** | **✅ *(được gán)*** |
 | **Check-in hiện trường (GPS bán kính 50m tại Cột điện số 1)** — Mission `Ready` khi mọi `Inspector` đã `Accept` đều check-in; `Analyst`, `Technician` chỉ `Accept` | ✅ | ❌ | **✅ (Duy nhất ngoài Admin — Inspector được giao)** | ❌ | ❌ |
-| Xem Telemetry bay (REST + `/hubs/telemetry`, RAM/SignalR) — kết nối đang mở mất quyền khi bị thu hồi | ✅ | ✅ *(trong vùng)* | ✅ *(được giao + trong vùng)* | ❌ | ❌ |
+| Xem Telemetry bay (MQTT RAM-only + REST `/drones/{droneCode}/telemetry/latest`) — kết nối đang mở mất quyền khi bị thu hồi | ✅ | ✅ *(trong vùng)* | ✅ *(được giao + trong vùng)* | ❌ | ❌ |
 | Upload Ảnh / Video cho AI (Mission — không bắt buộc chọn cột) | ✅ | ❌ | ✅ *(được giao + trong vùng)* | ✅ *(được giao + trong vùng)* | ❌ |
 | Upload Ảnh / Video Standalone Test (`MissionId = NULL`) | ✅ | ❌ | ❌ | ✅ | ❌ |
 | **Xem danh sách & chi tiết Defect trong Nhiệm vụ** | **✅** | **✅ *(trong vùng)*** | **✅ *(được giao + trong vùng)*** | **✅ *(được giao + trong vùng)*** | **✅ *(được giao + trong vùng)*** |
@@ -202,11 +202,13 @@ flowchart LR
    - **Cập nhật Realtime (Không cần F5)**:
      - Ngay khi Check-in thành công (`MissionCheckIns` + checklist → `Ready`), BE phát **1 sự kiện SignalR** lên `/hubs/notifications` cho nhóm `mission_{id}` (và `Manager` tạo nhiệm vụ); FE tự cập nhật ngay giao diện (kèm polling dự phòng nhẹ khi ở trạng thái `Confirmed`/`Preparing`).
 4. **Bay thực tế & Telemetry Realtime (MF03)**:
-   - **Luồng dữ liệu**: Phần cứng UAV / Mission Planner → BE → phát thẳng qua SignalR **`/hubs/telemetry`** (`TelemetryUpdated`, `DroneOnline`, `DroneOffline` > 30s — JSON `camelCase`, `[Authorize]`) → FE hiển thị vị trí UAV + pin + độ cao trên bản đồ Local-only GIS.
+   - **Luồng dữ liệu**: Phần cứng UAV / Mission Planner → **MQTT** (topic `drone/+/telemetry`, TLS) → OperationsService giữ trạng thái trên RAM (offline > 30s) → FE nối thẳng broker MQTT qua **WSS** (theo `docs/contracts/realtime-events.md` §2; broker ACL chỉ cho đọc topic của nhiệm vụ user được xem, credential ngắn hạn, không nhúng secret trong bundle FE; broker không giới hạn được quyền → chuyển qua BE) → FE hiển thị vị trí UAV + pin + độ cao trên bản đồ Local-only GIS.
    - **Quy tắc cứng MF03**:
      - Độ trễ (**delay**) đầu–cuối cho phép **≤ `10 giây`**.
      - **KHÔNG dùng script giả lập**.
-     - **KHÔNG lưu lịch sử hay ghi xuống Database PostgreSQL ở BE** (chỉ trung chuyển trên RAM/SignalR).
+     - **KHÔNG lưu lịch sử hay ghi xuống Database PostgreSQL ở BE** (chỉ trung chuyển trên RAM; cấm ghi bảng `DroneTelemetry`).
+     - **Vòng đời kết nối**: FE chỉ kết nối khi ở màn tổng quan và nhiệm vụ có trạng thái thật `InProgress`; ngắt kết nối và xóa dữ liệu bộ nhớ khi rời màn hoặc nhiệm vụ `Completed`.
+     - **SignalR không dùng cho telemetry**; `/hubs/telemetry` còn trong code là legacy, chỉ gỡ sau khi kiểm thử xong luồng WSS (`docs/contracts/HANDOFF.md` D-02).
 5. **Kết thúc / Hủy Mission**: Khi `Inspector`/`SystemAdmin` hoàn thành (`Completed`) hoặc `Manager`/`SystemAdmin` hủy (`Cancelled`) → BE tự động cập nhật `UAVs` về `Available` và giải phóng `ResourceBookings`.
 
 ---
@@ -233,7 +235,7 @@ flowchart LR
 
 #### 4B. Luồng Standalone Test Độc lập (`MissionId = NULL`, `TowerId = NULL`)
 - Chỉ dành cho **`Analyst`** và **`SystemAdmin`** để tải ảnh/video test độc lập.
-- **Hiện trạng BE (v2.1)**: chưa lưu `MissionId = NULL`; file standalone được gom vào **nhiệm vụ tạm mã `STD-` của chính người upload** (mỗi người một nhiệm vụ, không bao giờ gắn vào nhiệm vụ thật hay nhiệm vụ người khác). Nhiệm vụ `STD-` chỉ người upload xem, không vào dashboard/báo cáo, duyệt không sinh cảnh báo hay phiếu bảo trì. Chuyển hẳn sang `MissionId = NULL` là việc còn lại (xem `docs/RBAC_PERMISSIONS.md` §6).
+- **Hiện trạng (từ 30/11)**: đã loại khỏi giao diện vận hành; URL cũ `/ai-analysis`, `/ai-analysis/upload` chuyển về `/missions`. Chỉ kiểm tra và thẩm định ảnh trong Nhiệm vụ. Nhiệm vụ `STD-` cũ (nếu còn) chỉ người upload xem, không vào dashboard/báo cáo, không sinh phiếu bảo trì. Các quy tắc dưới đây giữ làm tham chiếu nếu mở lại.
 - Tách biệt 100% khỏi danh sách vận hành (`WHERE MissionId IS NOT NULL`), không sinh `MaintenanceTicket`, không tính vào Dashboard/Reports, không dùng lại checksum chéo với ảnh Mission thật, có Hangfire dọn file S3 quá hạn theo `SystemSettings`.
 
 ---
@@ -342,11 +344,11 @@ stateDiagram-v2
    - Phân trang (1-based, đẩy `Where/OrderByDescending/Skip/Take` xuống EF Core `IQueryable`, mặc định sắp xếp **mới nhất lên đầu**, `pageSize <= 100`):
      `{ "success": true, "data": { "items": [...], "pagination": { "page": 1, "pageSize": 20, "totalItems": 120, "totalPages": 6 } }, "error": null }`
    - Lỗi: `{ "success": false, "data": null, "error": { "code": "...", "message": "..." } }`
-2. **Đồng bộ OpenAPI**: Sau mỗi batch BE đổi REST, chạy `./scripts/export-openapi.ps1` xuất sang `d:\UavPms_FEE\docs\contracts\openapi.json` và ghi 2–3 dòng vào `docs/contracts/HANDOFF.md`.
-3. **SignalR sạch**:
+2. **Đồng bộ OpenAPI**: Sau mỗi batch BE đổi REST, chạy `./scripts/export-openapi.ps1` → `node scripts/sync/generate-api-index.mjs` (sinh `docs/contracts/api-index.md`, tra trước khi thêm route) → ghi delta vào `docs/contracts/HANDOFF.md`; đồng bộ sang `d:\UavPms_FEE\docs\contracts\`.
+3. **SignalR sạch (chỉ `/hubs/notifications`)**:
    - Tách route Ocelot `/hubs/*/negotiate` dùng `http`, WebSocket dùng `ws`.
    - Gỡ toàn bộ Hub method cho client `Broadcast*` trên `NotificationHub`; mỗi sự kiện nghiệp vụ phát **1 event duy nhất**, `Distinct` connection ID; FE khử trùng lặp trước khi hiện Toast/Popup và tự rejoin đầy đủ group sau `onreconnected`.
-4. **Chuẩn Code sạch để Dev vào Review được (`.agents/skills/readable-code-defense/SKILL.md`)**:
+4. **Chuẩn Code sạch để Dev vào Review được (constitution `C-06`, judge `.agents/skills/pr-review-judge/SKILL.md`)**:
    - **Không viết code 1 dòng (one-liner) hay ternary lồng nhau**: Viết luồng `if / return` (guard clause) thẳng từ trên xuống, tối đa 2 cấp `if`, dễ trace từng dòng.
    - **Gom helper/utils dùng chung — KHÔNG duplicate, KHÔNG tạo nhiều class dư thừa**: Tái sử dụng `src/app/shared/utils/` (FE) và `Shared` utilities (BE); tuyệt đối không copy-paste hàm parse/date/mapper mới nếu đã có sẵn.
    - **Không comment tràn lan**: Chỉ viết comment ngắn tiếng Việt ở đúng chỗ quy tắc nghiệp vụ hoặc edge case quan trọng để giải thích *TẠI SAO*. Kết thúc mỗi batch bằng **"Tóm tắt luồng để bảo vệ code"** (5–8 dòng).
@@ -365,9 +367,9 @@ stateDiagram-v2
 |---|---|---|---|
 | **Đợt 0** *(Đang chốt)* | **Nền tảng, Bảo mật P0 & Chạy thông Luồng chính** | Đã xong `H`, `C1`, `C2a`, `C2b`, `C3a`, `G1` (P0-5), `N1` (P0-3). Làm nốt: **`P0-4` (`N2+N3`)** + **`P0-1`** + **`P0-2`** (MailKit SMTP) + **`CU`** (`CreateUser`). | Đã xong `FE-REQ-002` (Lint/Utils), `FE-REQ-003` (gỡ phân hệ thừa), `FE-REQ-004` 4/6 màn GIS. Chốt **`FE-REQ-005`** (Check-in realtime + Kết quả giám định đồng nhất) + sửa 2 lỗi CI PR + sort `/ai-review` mới nhất lên đầu. |
 | **Đợt 1** | **Dọn DB, Silent Refresh, List Ordering & OpenAPI v1.0** | Migration **DROP 4 bảng** (+ xử lý `DroneTelemetry`), `InspectionMedia.MissionId` & `TowerId` nullable. Chuẩn hóa 1 `ApiResponse` + `camelCase` + mặc định **OrderByDescending mới nhất** toàn bộ API. **Xuất `openapi.json` v1.0**. | **Silent Refresh Token** (không bị văng khi đang dùng). Sync `docs/contracts/openapi.json` v1.0. Chuyển nốt 2 màn Pre-Mission sang **Local-only GIS** (`FE-REQ-004` PR-1b2). |
-| **Đợt 2** | **Drone BIST/FC, Pre-Mission 3 Role, Check-in GPS 50m & Telemetry MF03** | Chuyển BIST/FC sang Drone Detail (`Technician`/`Admin`), bỏ BIST khỏi Pre-Mission, MF01 chọn số lượng → MF02 chọn đích danh 3 role → cả 3 `Accept` → `Inspector` Check-in GPS `≤ 50m` tại Cột 1 + bắn SignalR. `/hubs/telemetry` RAM-only (delay `≤ 10s`, không lưu DB). `SystemAdmin` full quyền + `SystemSettings`. | Nối UI Chi tiết Drone (BIST/FC/nhập tay cho `Technician`/`Admin`), bỏ kiểm tra Drone ở Pre-Mission, MF02 chọn 3 role + 3 nút `Accept`, Check-in GPS `50m` tại Cột 1, nối `/hubs/telemetry` trên Local GIS, UI `SystemSettings` cho `SystemAdmin`. |
+| **Đợt 2** | **Drone BIST/FC, Pre-Mission 3 Role, Check-in GPS 50m & Telemetry MF03** | Chuyển BIST/FC sang Drone Detail (`Technician`/`Admin`), bỏ BIST khỏi Pre-Mission, MF01 chọn số lượng → MF02 chọn đích danh 3 role → cả 3 `Accept` → `Inspector` Check-in GPS `≤ 50m` tại Cột 1 + bắn SignalR `/hubs/notifications`. Telemetry **MQTT** RAM-only (delay `≤ 10s`, không lưu DB). `SystemAdmin` full quyền + `SystemSettings`. | Nối UI Chi tiết Drone (BIST/FC/nhập tay cho `Technician`/`Admin`), bỏ kiểm tra Drone ở Pre-Mission, MF02 chọn 3 role + 3 nút `Accept`, Check-in GPS `50m` tại Cột 1, nối telemetry **MQTT** (chỉ khi `InProgress`) trên Local GIS, UI `SystemSettings` cho `SystemAdmin`. |
 | **Đợt 3** | **EXIF GPS/Video Frame, Xóa "AI Review" & `N/A`, Auto Maintenance, Notification Matrix** | Trích EXIF GPS ảnh & frame lỗi video gắn cột gần nhất (`TowerId` nullable), cho phép đổi cột. Mở quyền **Xem** defect cho mọi thành viên Mission (chỉ `Analyst` Mission / `SystemAdmin` **Duyệt**). **Tạo `MaintenanceTicket` Open, Manager/SystemAdmin giao Technician sau.** Chia đúng Notification Matrix + Hangfire cron + chống duplicate SignalR. | Upload ảnh không cần chọn cột + đổi cột thủ công, **bỏ chữ `"AI Review"` sau duyệt**, **xóa sạch `N/A`**, đồng nhất UI các role, bỏ `preferredModel` & khóa `20MB`/`200MB`, khử duplicate popup Notification, mặc định mọi list mới nhất lên đầu. |
-| **Đợt 4** | **Kiểm thử tích hợp thật Zero Mock & Bảo vệ đồ án** | Test tích hợp thật (SMTP OTP, RabbitMQ AI + EXIF/Video, GPS 50m Check-in, Telemetry ≤ 10s RAM-only, Hangfire cron, Notification Matrix). | Playwright E2E đủ 5 luồng + Multi-role + Silent Refresh + Test rút mạng bản đồ PMTiles + dọn code theo `readable-code-defense`. |
+| **Đợt 4** | **Kiểm thử tích hợp thật Zero Mock & Bảo vệ đồ án** | Test tích hợp thật (SMTP OTP, RabbitMQ AI + EXIF/Video, GPS 50m Check-in, Telemetry ≤ 10s RAM-only, Hangfire cron, Notification Matrix). | Playwright E2E đủ 5 luồng + Multi-role + Silent Refresh + Test rút mạng bản đồ PMTiles + dọn code theo `C-06`. |
 
 ---
 
@@ -405,6 +407,6 @@ stateDiagram-v2
 | `MaintenanceRemindEmergencyHours` | `2` | giờ | `NotificationService` (Hangfire) |
 | `StandaloneMediaRetentionDays` | `7` | ngày | `AIInspectionService` / Hangfire |
 
-### 8.3. SignalR Hubs & Event Contract (`camelCase`, `[Authorize]`)
+### 8.3. Realtime Contract — SignalR (thông báo) & MQTT (telemetry) (`camelCase`, có xác thực)
 - **`/hubs/notifications`** (`NotificationService` — Ocelot tách HTTP `/negotiate` + WS): mỗi sự kiện nghiệp vụ phát **1 event duy nhất**, `NotificationConnectionRegistry` lọc `Distinct` `connectionId` và dọn group ở `OnDisconnectedAsync`; FE deduplicate theo `notificationId` / `eventId` (dự phòng `type + referenceId + actorId`) trước khi hiện Popup/Toast.
-- **`/hubs/telemetry`** (`OperationsService` — RAM-only, không ghi DB `DroneTelemetry`, độ trễ ≤ `10s`): `TelemetryUpdated`, `DroneOnline`, `DroneOffline` *(khi mất tín hiệu > 30s)*.
+- **MQTT Telemetry** (`OperationsService` — RAM-only, không ghi DB `DroneTelemetry`, độ trễ ≤ `10s`, offline khi mất tín hiệu > 30s): vòng đời theo trạng thái `InProgress`. Chi tiết: `docs/contracts/realtime-events.md` §2. SignalR `/hubs/telemetry` = legacy, không mở rộng.

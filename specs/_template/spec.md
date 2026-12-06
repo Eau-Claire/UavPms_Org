@@ -11,7 +11,7 @@
 
 ## 1. Problem & Goal (What & Why)
 
-<!-- Nêu ngắn gọn yêu cầu từ docs/MASTER_SYSTEM_SPEC.md v2.0, service đích (IdentityService / OperationsService / AIInspectionService / NotificationService / ApiGateway), và kết quả đo được. -->
+<!-- Nêu ngắn gọn yêu cầu từ docs/MASTER_SYSTEM_SPEC.md v2.2, service đích (IdentityService / OperationsService / AIInspectionService / NotificationService / ApiGateway), và kết quả đo được. -->
 
 ---
 
@@ -42,7 +42,8 @@
 - **RBAC Matrix**:
   - Allowed roles: `SystemAdmin`, `...`
   - Denied roles (`403` / ownership check): `...`
-- **OpenAPI / Handoff Sync**: Chạy `./scripts/export-openapi.ps1` và cập nhật `docs/contracts/HANDOFF.md` nếu đổi REST/SignalR.
+- **Contract check (bắt buộc trước FROZEN)**: route dùng/mở rộng (dòng trong `docs/contracts/api-index.md`), không thuộc nhóm `W-xx`; role theo `docs/contracts/rbac-matrix.md`.
+- **OpenAPI / Handoff Sync**: `./scripts/export-openapi.ps1` → `node scripts/sync/generate-api-index.mjs` → delta `docs/contracts/HANDOFF.md` (realtime: `realtime-events.md`).
 
 ---
 
