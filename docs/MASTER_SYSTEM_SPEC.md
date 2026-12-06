@@ -1,8 +1,8 @@
-# UAV-PMS — Tài liệu Đặc tả Hệ thống Tổng thể (Master BA & Architecture Spec v2.2 + Dự thảo V3)
+# UAV-PMS — Tài liệu Đặc tả Hệ thống Tổng thể (Master BA & Architecture Spec v2.2 + Phạm vi V3 đã chốt)
 
 > **Vai trò tài liệu**: Nguồn sự thật duy nhất (*Single Source of Truth*) cho toàn bộ hệ thống **UAV Powerline Monitoring System (UAV-PMS)** bao phủ **Database (PostgreSQL/PostGIS) → Backend (.NET 9 Microservices + FastAPI AI) → Hợp đồng OpenAPI / SignalR (thông báo) / MQTT (telemetry) → Frontend (Angular 21 + Local-only GIS)** — sẵn sàng cho bất kỳ AI Agent hoặc kỹ sư mới (Zero-Context) đọc một lần và làm đúng ngay.
 > Bản **v2.2** (`2026-12-06`): kế thừa v2.0 (chốt `2026-11-27`) + §4 phân quyền theo [`specs/BE-REQ-005-final-rc`](../specs/BE-REQ-005-final-rc/spec.md) (BD-02/06/07/12, `2026-11-29`) + chốt kỹ thuật **C-04: Telemetry qua MQTT RAM-only, SignalR chỉ `/hubs/notifications`**. Chi tiết từng endpoint: [`docs/contracts/rbac-matrix.md`](contracts/rbac-matrix.md); realtime: [`docs/contracts/realtime-events.md`](contracts/realtime-events.md). Khi có mâu thuẫn với tài liệu cũ (`v1.0`, `v2.0`, doc đã xóa), **tài liệu này có quyền ưu tiên cao nhất** (song hành với `.specify/memory/constitution.md`).
-> **Mở rộng V3 (`BE-REQ-201..206`, rà soát `2026-12-06`, chờ Human Owner duyệt):** Các mục đánh dấu **[V3]** bổ sung luồng lưới 110kV (`TransmissionLine → Tower & Span`), tầng Dự án (`InspectionProject`), báo lỗi hiện trường, phiếu bảo trì V3 (ẩn vật tư), Analyst độc lập AI & cắt frame video, và Báo cáo Snapshot bất biến. Chi tiết xung đột & câu hỏi mở xem tại [`docs/v3/V3_CONFLICT_REPORT.md`](v3/V3_CONFLICT_REPORT.md); đề xuất sửa constitution xem tại [`docs/v3/CONSTITUTION_V3_PROPOSAL.md`](v3/CONSTITUTION_V3_PROPOSAL.md).
+> **Mở rộng V3 (`BE-REQ-201..206`, đã chốt quyết định `2026-12-06` & áp `constitution.md` v3.0):** Các mục đánh dấu **[V3]** bổ sung luồng lưới 110kV (`TransmissionLine → Tower & Span`), tầng Dự án (`InspectionProject`), báo lỗi hiện trường, phiếu bảo trì V3 (`410 Gone` cho `/materials`), Analyst độc lập AI & cắt frame video, và Báo cáo Snapshot bất biến. Phần V3 này **supersede `FR-012`, `FR-013`, `FR-014`, `FR-015`** và **bổ sung `FR-008`** của [`specs/BE-REQ-005-final-rc/spec.md`](../specs/BE-REQ-005-final-rc/spec.md) (không sửa file spec `BE-REQ-005`). Chi tiết đối chiếu xem tại [`docs/v3/V3_CONFLICT_REPORT.md`](v3/V3_CONFLICT_REPORT.md).
 
 ---
 
@@ -219,7 +219,7 @@ flowchart LR
      - **Vòng đời kết nối**: FE chỉ kết nối khi ở màn tổng quan và nhiệm vụ có trạng thái thật `InProgress`; ngắt kết nối và xóa dữ liệu bộ nhớ khi rời màn hoặc nhiệm vụ `Completed`.
      - **SignalR không dùng cho telemetry**; `/hubs/telemetry` còn trong code là legacy, chỉ gỡ sau khi kiểm thử xong luồng WSS (`docs/contracts/HANDOFF.md` D-02).
 5. **Kết thúc / Hủy Mission**: Khi `Inspector`/`SystemAdmin` hoàn thành (`Completed`) hoặc `Manager`/`SystemAdmin` hủy (`Cancelled`) → BE tự động cập nhật `UAVs` về `Available`, giải phóng `ResourceBookings` và nhả các cột đang giữ của Mission ([V3]).
-   - **[V3 — Điều kiện đóng Mission, chờ chốt so với `BE-REQ-005` FR-008]** `POST /missions/{id}/complete` chỉ cho phép đóng khi có ít nhất 1 media đã xong AI hoặc đã có thao tác thẩm định thủ công từ `Analyst`.
+   - **[V3 — Điều kiện đóng Mission, bổ sung `BE-REQ-005` FR-008]** Vẫn yêu cầu `Mission == InProgress` + giải phóng booking theo `FR-008`, đồng thời `POST /missions/{id}/complete` yêu cầu có **ít nhất 1 media `AiProcessingStatus == Completed` hoặc `Analyst` đã thẩm định thủ công**. Nếu Mission không có media thỏa điều kiện → không cho `Complete`, bắt buộc `Cancel` kèm lý do.
 
 ---
 
@@ -248,43 +248,44 @@ flowchart LR
 - **Hiện trạng (từ 30/11)**: đã loại khỏi giao diện vận hành; URL cũ `/ai-analysis`, `/ai-analysis/upload` chuyển về `/missions`. Chỉ kiểm tra và thẩm định ảnh trong Nhiệm vụ. Nhiệm vụ `STD-` cũ (nếu còn) chỉ người upload xem, không vào dashboard/báo cáo, không sinh phiếu bảo trì. Các quy tắc dưới đây giữ làm tham chiếu nếu mở lại.
 - Tách biệt 100% khỏi danh sách vận hành (`WHERE MissionId IS NOT NULL`), không sinh `MaintenanceTicket`, không tính vào Dashboard/Reports, không dùng lại checksum chéo với ảnh Mission thật, có Hangfire dọn file S3 quá hạn theo `SystemSettings`.
 
-#### 4C. Báo lỗi hiện trường & Gắn tài sản lỗi ([V3])
-- **Gắn tài sản lỗi bắt buộc:** `DetectedAnomalies` bổ sung `TargetAssetType` (`Tower | Span`) + `SpanId` (nullable) song song `TowerId` (nullable); bắt buộc gắn đúng `Tower` hoặc `Span` trước khi `Approve` lỗi AI hoặc lưu lỗi thủ công *(ghi chú: thay thế quy tắc cho phép giữ `"Chưa gắn cột"` ở mục 4A sau khi Human Owner duyệt)*.
-- **Danh mục lỗi:** 5 class AI chuẩn + mã cố định **`OTHER`** (chỉ dùng thủ công, bắt buộc mô tả `10–500` ký tự, tự chọn `Tower`/`Span` và `Severity` `Normal | Emergency`, gán giá trị `RiskScore`/`SLA` mặc định và bỏ qua gRPC `InspectionEvaluationService`).
+#### 4C. Báo lỗi hiện trường & Gắn tài sản lỗi ([V3] — supersede `BE-REQ-005` FR-012)
+- **Gắn tài sản lỗi bắt buộc:** `DetectedAnomalies` bổ sung `TargetAssetType` (`Tower | Span`) + `SpanId` (nullable) song song `TowerId` (nullable); bắt buộc gắn đúng `Tower` hoặc `Span` trước khi duyệt (`Confirmed`) lỗi AI hoặc lưu lỗi thủ công *(thay thế quy tắc cho phép giữ `"Chưa gắn cột"` ở mục 4A và `BE-REQ-005` FR-012)*.
+- **Chuẩn chuỗi trạng thái DB/API:** Giữ nguyên chuỗi **`"Confirmed"`** trong DB và API (`UI: "Đã xác nhận"`); thuật ngữ `"Approved"` trong mô tả V3 đồng nghĩa với `Confirmed`.
+- **Danh mục lỗi:** 5 class AI chuẩn + mã cố định **`OTHER`** (chỉ dùng thủ công, bắt buộc mô tả `10–500` ký tự, tự chọn `Tower`/`Span` và `Severity` `Normal | Emergency`, bỏ qua gRPC `InspectionEvaluationService`). Giá trị `RiskScore`/SLA mặc định của `OTHER` cấu hình trong `SystemSettings`: `Normal` lấy mức thấp nhất của 5 class AI (`SeverityWeight = 0.6`, `IsEmergencyClass = false`, SLA `Maintenance:StandardSlaDays = 7` ngày); `Emergency` lấy mức cao nhất (`SeverityWeight = 1.0`, `IsEmergencyClass = true`, SLA `Maintenance:EmergencySlaDays = 1` ngày).
 - **Luồng báo lỗi hiện trường:**
-  - `Technician` và `Inspector` báo lỗi trong phạm vi được giao (chọn `Tower`/`Span` + mô tả + ảnh/video).
-  - Không bắt GPS cho báo lỗi hiện trường (bỏ nhập GPS tay, bỏ chép tọa độ cột) và **không đẩy ảnh hiện trường qua FastAPI AI** (ảnh/video chuyến bay UAV vẫn xử lý GPS và AI như hiện tại).
+  - `Technician` và `Inspector` báo lỗi trong phạm vi **`UserGeographicScopes`** (vùng gán trực tiếp, không kế thừa vùng con; không giới hạn theo assignment): chọn `Tower`/`Span` + mô tả + nhiều ảnh/video (bảng nối `AnomalyMedia`, `DetectedAnomalies.MediaId` nullable).
+  - Không bắt GPS cho báo lỗi hiện trường (bỏ nhập GPS tay, bỏ chép tọa độ cột) và **không đẩy ảnh hiện trường qua FastAPI AI** (`AiProcessingStatus = Skipped`; ảnh/video chuyến bay UAV vẫn xử lý GPS và AI như hiện tại).
   - Nếu chọn mức `Emergency`, bắn thông báo ngay cho `Analyst` (không chờ AI).
-  - `Analyst` xác nhận (`Approve`) → hệ thống sinh 1 `MaintenanceTicket` trạng thái `Open` để `Manager` phân công; từ chối (`Reject`) → không sinh phiếu.
+  - `Analyst` xác nhận (`Confirmed` / Approve) → hệ thống sinh 1 `MaintenanceTicket` trạng thái `Open` để `Manager` phân công; từ chối (`Rejected`) → không sinh phiếu.
   - Nếu phát hiện lỗi mới trong lúc xử lý phiếu bảo trì khác, được tham chiếu `SourceTicketId` của phiếu gốc nhưng không ghi nhận việc sửa lỗi mới bên trong phiếu cũ.
 
 #### 4D. Analyst độc lập AI, "Xác nhận sạch" & Cắt frame video ([V3])
-- **Mở toàn bộ media của Mission:** `Analyst` xem và thao tác được toàn bộ ảnh/video của Mission (kể cả media AI báo 0 lỗi) ở cả `Mission == InProgress` và `Completed` (chỉ chặn khi `Cancelled`).
+- **Mở toàn bộ media của Mission:** `Analyst` xem và thao tác được toàn bộ ảnh/video của Mission (kể cả media AI báo 0 lỗi) ở cả `Mission == InProgress`, `Suspended`, và `Completed` (chỉ chặn khi `Cancelled`).
 - **Tách 2 trạng thái media:** `AiProcessingStatus` (`Queued | Processing | Completed | Failed | Skipped`) độc lập hoàn toàn với `ReviewStatus` (`Pending | Clean | HasAnomalies`).
 - **"Xác nhận sạch" (`Mark as Clean`):**
   - Không tự động suy từ AI báo 0 lỗi — `Analyst` phải tự xem và xác nhận (xác nhận xong khóa cứng).
-  - Chặn khi AI đang chạy (`Queued`/`Processing`) hoặc ảnh còn lỗi ở trạng thái `Pending`/`Approved`.
+  - Chặn khi AI đang chạy (`Queued`/`Processing`) hoặc ảnh còn lỗi ở trạng thái `Pending`/`Confirmed`.
   - Nếu AI `Failed` hoặc là frame cắt tay bỏ qua AI (`Skipped`), vẫn cho phép `Analyst` kiểm tra thủ công và xác nhận sạch / tạo lỗi mà không bắt chạy lại AI.
 - **Cắt frame video & Tạo lỗi thủ công (`Manual`):**
   - `Analyst` tua video trên trình duyệt (`<canvas>`, không dùng FFmpeg), chụp frame, lưu kèm `parentMediaId` + `timestampSeconds`, chọn tay `Tower`/`Span` để ghi lỗi; không chạy lại AI trên frame vừa cắt (`AiProcessingStatus = Skipped`).
-  - Lỗi `Manual` lưu xong chốt thẳng `Approved` và sinh `MaintenanceTicket` (`Open`), cho phép tồn tại song song lỗi AI trên cùng 1 ảnh.
+  - Lỗi `Manual` lưu xong chốt thẳng `Confirmed` (`UI: "Đã xác nhận"`) và sinh `MaintenanceTicket` (`Open`), cho phép tồn tại song song lỗi AI trên cùng 1 ảnh.
 
 ---
 
 ### Luồng 5 — Tự động tạo Phiếu Bảo trì, Notification Matrix, SignalR, Hangfire & List Ordering
-1. **Tự động tạo Phiếu Bảo trì (`MaintenanceTickets`)**:
-   - Ngay khi `Analyst` (hoặc `SystemAdmin`) bấm **`Approve`** một khuyết tật thuộc Mission (hoặc từ báo lỗi hiện trường / lỗi Manual [V3]):
-     - BE tự tạo 1 `MaintenanceTicket` riêng (quan hệ 1–1 với khuyết tật, kế thừa mức **`Emergency` | `Normal`**).
-     - **Phiếu tự sinh luôn `Open`, `TechnicianId = null`**; Technician Active của nhiệm vụ được xem phiếu chưa giao. Manager/SystemAdmin giao thủ công qua `PUT /maintenance/tickets/{id}/assign`.
-   - **[V3 — Ràng buộc liên kết]:** `MaintenanceTicket` bắt buộc gắn với `DetectedAnomaly` (và tài sản thông qua khuyết tật); `MissionId` và `ProjectId` cho phép nullable.
-2. **Xử lý Bảo trì hai chiều (`Technician` ↔ `Manager`)**:
+1. **Tự động tạo Phiếu Bảo trì (`MaintenanceTickets`)** *([V3] supersede `BE-REQ-005` FR-013)*:
+   - Ngay khi `Analyst` (hoặc `SystemAdmin`) duyệt (`Confirmed`) một khuyết tật thuộc Mission (hoặc từ báo lỗi hiện trường / lỗi Manual [V3]):
+     - BE tự tạo 1 `MaintenanceTicket` riêng (quan hệ 1–1 tại thời điểm phát sinh, kế thừa mức **`Emergency` | `Normal`**).
+     - **Phiếu tự sinh luôn `Open`, `TechnicianId = null`** (supersede quy tắc tự gán ở `BE-REQ-005` FR-013); Technician Active của nhiệm vụ được xem phiếu chưa giao. Manager/SystemAdmin giao thủ công qua `PUT /maintenance/tickets/{id}/assign`.
+   - **[V3 — Ràng buộc liên kết & Tạo lại phiếu]:** `MaintenanceTicket` bắt buộc gắn với `DetectedAnomaly` (và tài sản thông qua khuyết tật); `MissionId` và `ProjectId` cho phép nullable. Giữ `POST /maintenance/tickets`: bắt buộc `anomalyId` đã `Confirmed` và khuyết tật đó chưa có phiếu nào ngoài `Closed`/`Cancelled` (dùng để tạo lại phiếu sau khi phiếu trước bị hủy).
+2. **Xử lý Bảo trì hai chiều (`Technician` ↔ `Manager`)** *([V3] supersede `BE-REQ-005` FR-014)*:
    - **Chỉ Technician được giao phiếu** bấm bắt đầu (`InProgress`), tải ảnh minh chứng trước/sau lên S3 (`MaintenanceProofs`), gửi nghiệm thu (`PendingVerification`).
-   - **[V3 — Ẩn vật tư, giữ lịch sử cũ]:** Không xóa bảng hay dữ liệu lịch sử `MaterialLogs`; gỡ bỏ màn hình và luồng nhập vật tư mới trên phiếu bảo trì.
+   - **[V3 — Ẩn vật tư, giữ lịch sử cũ]:** Không xóa bảng hay dữ liệu lịch sử `MaterialLogs` (`GET` vẫn trả lịch sử read-only); `POST /maintenance/tickets/{id}/materials` trả **`410 Gone`**; bỏ kiểm tra vật tư khi gửi nghiệm thu (đã áp `constitution.md` v3.0 `C-02` D-07).
    - **[V3 — Thông tin kỹ thuật, Nghiệm thu & Rework]:**
      - `ActualStartedAt` ghi nhận ở lần bắt đầu (`InProgress`) đầu tiên, không ghi đè khi bị trả làm lại.
      - Gửi nghiệm thu (`InProgress → PendingVerification`) bắt buộc ảnh Trước–Sau + `RootCause`, `CorrectiveAction`, `ExecutionMethod` (`PowerCut | Hotline`), `ActualCompletedAt`.
      - `Manager` (hoặc `SystemAdmin`) duyệt đóng (`Closed` + `VerificationNotes`) hoặc trả làm lại (`PendingVerification → InProgress` + `ReworkReason`, lưu lịch sử đầy đủ từng lần trả).
-     - Hủy phiếu (`Cancelled`) **không xóa và không sửa** khuyết tật đã được duyệt.
+     - Hủy phiếu (`Cancelled`) **không xóa và không sửa** khuyết tật đã được duyệt (`C-03` v3.0).
 3. **Ma trận Notification chia đúng Role (SignalR + DB + Email)**:
 
 | Sự kiện nghiệp vụ | Đối tượng nhận chính thức | Kênh gửi |
@@ -306,8 +307,8 @@ flowchart LR
      - Dùng cơ chế **deduplicate (khử trùng lặp)** theo `notificationId` / `eventId` (hoặc khóa dự phòng `type + referenceId + actorId` trong cửa sổ vài giây) trước khi đẩy vào hàng đợi Toast/Popup — tuyệt đối không bật 2 popup giống hệt nhau trên màn hình.
 5. **Quy tắc Sắp xếp Danh sách Toàn Hệ thống (Default List Ordering)**:
    - **Mọi danh sách** (Missions, Pre-Mission Assessments, Drones, Towers, Defect/Detection Results, Maintenance Tickets, Notifications, Reports, Audit Logs) trên cả Backend (API mặc định khi không truyền `sort`) lẫn Frontend **luôn mặc định sắp xếp item MỚI NHẤT, GẦN NHẤT lên đầu (`CreatedAt` / `UpdatedAt` / `DetectedAt` DESC)**.
-6. **Báo cáo Snapshot bất biến ([V3]) & Audit Logs**:
-   - **[V3 — Giới hạn phạm vi]:** Chỉ `Manager` (trong vùng) và `SystemAdmin` truy cập Báo cáo. V3 chỉ triển khai 2 loại PDF:
+6. **Báo cáo Snapshot bất biến ([V3] — supersede `BE-REQ-005` FR-015) & Audit Logs**:
+   - **[V3 — RBAC & Giới hạn phạm vi]:** Nhóm `/reports*` V3 **chỉ `Manager` (trong vùng) và `SystemAdmin` truy cập**; `Inspector`, `Analyst`, `Technician` nhận **`403`**. V3 chỉ triển khai 2 loại PDF:
      1. **Báo cáo Audit Toàn trình theo Nhiệm vụ (PDF Snapshot):** trước khi Mission `Completed` chỉ cho xem trước; khi `Completed` đóng băng dữ liệu theo trục thời gian thành bản snapshot bất biến (tải lại trả nội dung không đổi; chỉ sinh phiên bản mới khi người dùng bấm Tạo bản mới, không ghi đè bản cũ).
      2. **Biên bản Nghiệm thu Phiếu Bảo trì (PDF):** xuất cho từng phiếu đã `Closed`.
    - **Ngoài phạm vi V3:** Không triển khai xuất Excel và Báo cáo Tổng hợp Bảo trì ở đợt này.
@@ -359,8 +360,8 @@ stateDiagram-v2
     InProgress --> Suspended: "pauseExecution"
     Suspended --> InProgress: "resumeExecution"
     Suspended --> Cancelled: "abortMission"
-    InProgress --> Cancelled: "criticalAbort"
-    InProgress --> Completed: "finishInspection [V3: >=1 media xong AI hoặc Analyst đã thẩm định]"
+    InProgress --> Cancelled: "criticalAbort [hoặc không có media hợp lệ để Complete]"
+    InProgress --> Completed: "finishInspection [FR-008 + >=1 media AI Completed hoặc Analyst đã thẩm định]"
     Completed --> [*]
     Cancelled --> [*]
 ```
@@ -368,13 +369,13 @@ stateDiagram-v2
 
 3. **`InspectionMedia` State Machine ([V3 — 2 trục độc lập])**:
    - **Trục xử lý AI (`AiProcessingStatus`)**: `Queued` → `Processing` → `Completed | Failed` *(riêng frame cắt tay hoặc ảnh báo lỗi hiện trường khởi tạo trực tiếp là `Skipped`)*.
-   - **Trục thẩm định (`ReviewStatus`)**: độc lập với trục AI, chuyển đổi qua thao tác của `Analyst`:
+   - **Trục thẩm định (`ReviewStatus`)**: độc lập với trục AI, chuyển đổi qua thao tác của `Analyst` (khi Mission `InProgress`, `Suspended`, hoặc `Completed`; chặn `Cancelled`):
 ```mermaid
 stateDiagram-v2
     [*] --> Pending
-    Pending --> Clean: "markAsClean [AI != Queued/Processing, không còn lỗi Pending/Approved]"
+    Pending --> Clean: "markAsClean [AI != Queued/Processing, không còn lỗi Pending/Confirmed]"
     Pending --> HasAnomalies: "aiDetected / createManualAnomaly"
-    HasAnomalies --> HasAnomalies: "approveOrRejectAnomaly / addManualAnomaly"
+    HasAnomalies --> HasAnomalies: "confirmOrRejectAnomaly / addManualAnomaly"
     HasAnomalies --> Clean: "markAsClean [mọi lỗi đều Rejected & AI != Queued/Processing]"
     Clean --> [*]
 ```
@@ -382,7 +383,7 @@ stateDiagram-v2
 4. **`MaintenanceTicket` State Machine (V3)** *(6 trạng thái: `Open`, `Assigned`, `InProgress`, `PendingVerification`, `Closed`, `Cancelled`)*:
 ```mermaid
 stateDiagram-v2
-    [*] --> Open: "Approve khuyết tật (chưa giao Technician)"
+    [*] --> Open: "Confirmed khuyết tật (chưa giao Technician)"
     Open --> Assigned: "assignTechnician (Manager/Admin gán)"
     Open --> Cancelled: "cancelTicket [giữ nguyên khuyết tật đã duyệt]"
     Assigned --> InProgress: "startMaintenance [ghi ActualStartedAt lần đầu]"
@@ -446,9 +447,9 @@ stateDiagram-v2
 - **`Role`** (5 giá trị cố định): `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician`.
 - **`MissionStatus`** (9 trạng thái): `Draft`, `PendingAcceptance`, `Postponed`, `Confirmed`, `Ready`, `InProgress`, `Suspended`, `Completed`, `Cancelled`.
 - **`MaintenanceTicketStatus`** (6 trạng thái): `Open`, `Assigned`, `InProgress`, `PendingVerification`, `Closed`, `Cancelled`.
-- **`AnomalyValidationStatus`** *(cấm tuyệt đối chữ `"AI Review"` / `"Chờ AI"` sau khi đã duyệt; cấm `"N/A"`)*:
+- **`AnomalyValidationStatus`** *(cấm tuyệt đối chữ `"AI Review"` / `"Chờ AI"` sau khi đã duyệt; cấm `"N/A"`; chuỗi DB/API dùng **`Confirmed`**, thuật ngữ `"Approved"` trong tài liệu V3 = `Confirmed`)*:
   - `Pending` → UI: **`Chờ duyệt`**
-  - `Approved` → UI: **`Đã xác nhận`**
+  - `Confirmed` *(DB/API chuẩn; `"Approved"` trong V3)* → UI: **`Đã xác nhận`**
   - `Rejected` → UI: **`Đã loại bỏ`**
   - `Resolved` → UI: **`Đã khắc phục`**
 - **`SeverityLevel`**: `Emergency` *(UI: `Khẩn cấp`)* | `Normal` *(UI: `Bình thường`)*.
@@ -477,6 +478,10 @@ stateDiagram-v2
 | `EmergencyAiReviewOverdueMinutes` | `30` | phút | `NotificationService` (Hangfire) |
 | `MaintenanceRemindNormalHours` | `24` | giờ | `NotificationService` (Hangfire) |
 | `MaintenanceRemindEmergencyHours` | `2` | giờ | `NotificationService` (Hangfire) |
+| `Maintenance:StandardSlaDays` *(SLA mặc định `OTHER` `Normal` [V3])* | `7` | ngày (`> 0`) | `OperationsService` / `AIInspectionService` |
+| `Maintenance:EmergencySlaDays` *(SLA mặc định `OTHER` `Emergency` [V3])* | `1` | ngày (`> 0`) | `OperationsService` / `AIInspectionService` |
+| `OtherCategoryDefaultNormalSeverityWeight` *([V3] mức thấp nhất 5 class AI)* | `0.6` | hệ số (`0..1`) | `AIInspectionService` / `OperationsService` |
+| `OtherCategoryDefaultEmergencySeverityWeight` *([V3] mức cao nhất 5 class AI)* | `1.0` | hệ số (`0..1`) | `AIInspectionService` / `OperationsService` |
 | `StandaloneMediaRetentionDays` | `7` | ngày | `AIInspectionService` / Hangfire |
 
 ### 8.3. Realtime Contract — SignalR (thông báo) & MQTT (telemetry) (`camelCase`, có xác thực)
