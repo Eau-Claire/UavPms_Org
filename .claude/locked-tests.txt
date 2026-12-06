@@ -139,3 +139,6 @@ Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/FieldRepo
 # BE-REQ-203 FIX 1 (2026-12-07, JUDGE B-01/B-02): RED 2/2 fail (Span FieldReport ticket thiếu lọc vùng Span.TransmissionLine.RegionId dẫn tới 403/ẩn phiếu trong MaintenanceTicketService; PUT /anomalies/{id}/tower và validate thiếu kiểm tra tồn tại/active/vùng trực tiếp và ManagerId stale khi đổi tài sản)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be203SpanTicketScopeRegressionTests.cs
 Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be203JudgeFixRegressionTests.cs
+# BE-REQ-204 RED (2026-12-07): Unit 5/5 FAIL (NotImplementedException ở MaintenanceTicketV3Rules stub và StartProgress ghi đè StartedAt); Gate 5 Integration 5/5 FAIL (POST /materials trả 200 thay vì 410 Gone, thiếu cột/bảng MaintenanceTicketReworks, chưa kiểm Confirmed và chưa kiểm trường kỹ thuật/VerificationNotes)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be204MaintenanceV3Gate5Tests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/Be204MaintenanceV3UnitTests.cs
