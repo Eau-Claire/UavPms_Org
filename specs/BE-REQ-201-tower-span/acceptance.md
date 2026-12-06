@@ -2,8 +2,8 @@
 
 > **Gate 5 Rule**: Danh sách test này PHẢI được chốt trước khi Coding Agent sửa `Services/`. Gate 5 mặc định chạy in-process (`WebApplicationFactory<Program>` + JWT/PostgreSQL+PostGIS thật cô lập), không phụ thuộc URL server chạy sẵn.
 
-- **Approved By (QA/PO/Human Owner)**: `Human Owner đã chốt Q1–Q6; chờ tự chuyển FROZEN`
-- **Approved Date**: `TBD (DRAFT)`
+- **Approved By (QA/PO/Human Owner)**: `Human Owner`
+- **Approved Date**: `2026-12-06`
 
 ---
 

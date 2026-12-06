@@ -1,7 +1,7 @@
 # [BE-REQ-201] Tài sản Lưới 110kV — Tuyến dây, Cột điện & Khoảng cột (TransmissionLine → Tower & Span)
 
 - **Req ID**: `BE-REQ-201` *(bất biến, không tái sử dụng)*
-- **Status**: `DRAFT` *(đã chốt Q1–Q6 ngày 2026-12-06; chờ Human Owner tự đổi sang `FROZEN`)*
+- **Status**: `FROZEN` *(Human Owner duyệt Q1–Q6 & ủy quyền FROZEN ngày 2026-12-06)*
 - **Risk Tier**: `Tier 1 (Schema/Migration + GIS + RBAC)`
 - **Owner (BA/PO)**: `Human Owner`
 - **Named Approver (Judge / Human Owner)**: `Independent Judge + Human Owner`
