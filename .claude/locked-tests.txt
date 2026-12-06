@@ -27,6 +27,7 @@ Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/AiAcces
 # BE-REQ-005 Ops/SignalR batch (FR-001/002/009/010); mutation RED 2/5 fail (child-region + analyst telemetry), GREEN 5/5 (2026-11-29)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005OpsAccessTests.cs
 # BE-REQ-005 report scope + standalone ticket guard (FR-005/FR-015); RED: standalone approval hit NRE / would create ticket, GREEN 2/2 (2026-11-29)
+# 2026-12-07 (BE-REQ-203, pre-approved rule a): sửa setup Be005ReportScopeTests.cs dòng 113 đọc a.Media!.MissionId!.Value (InspectionMedia.MissionId chuyển nullable); giữ 100% assertion; file vẫn khóa
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be005ReportScopeTests.cs
 # 2026-11-29: Human Owner duyệt mở GET /ai-analysis/{id} cho Technician; đổi hẹp 1 assertion trong AiRbacAuthorizationAuditTests.cs (file vẫn khóa)
 # 2026-11-29: Human Owner duyệt gỡ cảnh báo legacy bước 1 (FR-013); đổi hẹp các assertion EmergencyAlert/CreatedAlerts trong AiBottomUpModularIntegrationTests.cs (file vẫn khóa)
@@ -132,5 +133,6 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be201Import
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be202InspectionProjectGate5Tests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Projects/Be202ProjectRulesUnitTests.cs
 # BE-REQ-203 RED (2026-12-07): Unit 6/6 FAIL (NotImplementedException ở FieldReportRules stub); Gate 5 Integration 4/4 FAIL (endpoint /api/v1/field-reports & /defect-categories trả 404, DetectedAnomalies.MediaId đang NOT NULL)
+# 2026-12-07 (a): Cập nhật Be005ReportScopeTests.cs (.MissionId!.Value do InspectionMedia.MissionId chuyển nullable) và truy vấn jsonb OutboxMessages.Payload trong Be203FieldReportGate5Tests.cs (chuyển Contains về RAM, giữ 100% assertion)
 Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be203FieldReportGate5Tests.cs
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/FieldReports/Be203FieldReportUnitTests.cs

@@ -7,6 +7,7 @@ using UavPms.Shared.Contracts.Interfaces;
 using UavPms.Shared.Contracts.Media;
 using UavPms.AIInspectionService.Application.Common.Utilities;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
+using UavPms.AIInspectionService.Application.Features.FieldReports;
 using UavPms.AIInspectionService.Application.Interfaces;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Enums;
@@ -214,7 +215,9 @@ public class ProcessAiAnalysisResultCommandHandler
                         }
                     }
                     var towerId = ResolveTowerId(detection.TowerId, media.TowerId)
-                        ?? await NearestMissionTowerAsync(media.MissionId, location, cancellationToken);
+                        ?? (media.MissionId.HasValue
+                            ? await NearestMissionTowerAsync(media.MissionId.Value, location, cancellationToken)
+                            : null);
 
                     var anomaly = new DetectedAnomaly
                     {
@@ -296,16 +299,20 @@ public class ProcessAiAnalysisResultCommandHandler
                         }
                     }
 
-                    var evaluation = await _inspectionEvaluationClient.EvaluateAsync(
-                        new DetectionEvaluationRequest(
-                            category.CategoryCode,
-                            category.CategoryName,
-                            detection.Confidence,
-                            category.IsEmergencyClass,
-                            media.MissionId,
-                            media.Id,
-                            detection.Id),
-                        cancellationToken);
+                    DetectionEvaluationResult? evaluation = null;
+                    if (FieldReportRules.RequiresGrpcEvaluation(category.CategoryCode))
+                    {
+                        evaluation = await _inspectionEvaluationClient.EvaluateAsync(
+                            new DetectionEvaluationRequest(
+                                category.CategoryCode,
+                                category.CategoryName,
+                                detection.Confidence,
+                                category.IsEmergencyClass,
+                                media.MissionId,
+                                media.Id,
+                                detection.Id),
+                            cancellationToken);
+                    }
 
                     anomaly.AnalystNotes = string.IsNullOrWhiteSpace(evaluation?.Reason)
                         ? anomaly.AnalystNotes
@@ -323,8 +330,8 @@ public class ProcessAiAnalysisResultCommandHandler
                     {
                         EventId = Guid.NewGuid(),
                         RequestId = run.Id,
-                        InspectionId = media.MissionId,
-                        MissionId = media.MissionId,
+                        InspectionId = media.MissionId ?? Guid.Empty,
+                        MissionId = media.MissionId ?? Guid.Empty,
                         MediaId = media.Id,
                         TowerId = anomaly.TowerId,
                         AnomalyId = anomaly.Id,
@@ -385,7 +392,7 @@ public class ProcessAiAnalysisResultCommandHandler
                     UserId = run.RequestedBy.Value,
                     RequestId = run.Id,
                     BatchId = run.BatchId,
-                    MissionId = media.MissionId,
+                    MissionId = media.MissionId ?? Guid.Empty,
                     MediaId = run.MediaId,
                     MediaType = media.MediaType,
                     Status = run.Status.ToString(),

@@ -49,7 +49,7 @@ public class GetInspectionsByMissionQueryHandler
         return mediaList.Select(media => new InspectionReportDto
         {
             Id = media.Id,
-            MissionId = media.MissionId,
+            MissionId = media.MissionId ?? Guid.Empty,
             TowerId = media.TowerId,
             MediaType = media.MediaType,
             FileUrl = media.FileUrl,
@@ -60,7 +60,7 @@ public class GetInspectionsByMissionQueryHandler
             DetectedAnomalies = media.DetectedAnomalies.Select(a => new DetectedAnomalyDto
             {
                 Id = a.Id,
-                MediaId = a.MediaId,
+                MediaId = a.MediaId ?? Guid.Empty,
                 TowerId = a.TowerId,
                 CategoryName = a.Category?.CategoryName ?? string.Empty,
                 DefectType = a.Category?.CategoryCode ?? string.Empty,

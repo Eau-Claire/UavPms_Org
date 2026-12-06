@@ -7,7 +7,14 @@ namespace UavPms.OperationsService.Domain.Entities;
 
 public class InspectionMedia : BaseEntity
 {
-    public Guid MissionId { get; set; }
+    public const string SourceUavFlight = "UavFlight";
+    public const string SourceFieldReport = "FieldReport";
+    public const string SourceManualFrame = "ManualFrame";
+
+    public Guid? MissionId { get; set; }
+
+    /// <summary>Nguồn media: UavFlight | FieldReport | ManualFrame (BE-REQ-203/205)</summary>
+    public string Source { get; set; } = SourceUavFlight;
 
     /// <summary>NULL = video quét hành lang đi qua nhiều cột</summary>
     public Guid? TowerId { get; set; }
@@ -33,4 +40,5 @@ public class InspectionMedia : BaseEntity
     public virtual Tower? Tower { get; set; }
     public virtual ICollection<AIAnalysisRun> AnalysisRuns { get; set; } = new List<AIAnalysisRun>();
     public virtual ICollection<DetectedAnomaly> DetectedAnomalies { get; set; } = new List<DetectedAnomaly>();
+    public virtual ICollection<AnomalyMedia> AnomalyMedia { get; set; } = new List<AnomalyMedia>();
 }

@@ -160,7 +160,7 @@ public class GetTowerHistoryQueryHandler : IRequestHandler<GetTowerHistoryQuery,
             TowerDto.From(tower),
             anomalies.Select(a => new TowerAnomalyDto(
                 a.Id,
-                a.MediaId,
+                a.MediaId ?? Guid.Empty,
                 a.Media?.MissionId ?? Guid.Empty,
                 a.Category?.CategoryCode,
                 a.Category?.CategoryName,

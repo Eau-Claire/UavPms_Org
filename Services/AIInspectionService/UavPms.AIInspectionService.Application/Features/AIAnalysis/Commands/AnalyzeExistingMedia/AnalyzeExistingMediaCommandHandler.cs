@@ -156,7 +156,7 @@ public class AnalyzeExistingMediaCommandHandler
         {
             Id = run.Id,
             MediaId = media.Id,
-            MissionId = media.MissionId,
+            MissionId = media.MissionId ?? request.MissionId,
             TowerId = media.TowerId,
             ExecutionLocation = run.ExecutionLocation,
             FileUrl = media.FileUrl,

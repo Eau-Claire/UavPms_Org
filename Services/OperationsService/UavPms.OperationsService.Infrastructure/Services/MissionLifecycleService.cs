@@ -1445,8 +1445,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         var anomaliesQuery = _db.DetectedAnomalies
             .Include(a => a.Category)
             .Include(a => a.Tower)
+            .Include(a => a.Span)
             .Include(a => a.EmergencyAlerts)
-            .Where(a => mediaIds.Contains(a.MediaId) && a.SupersededById == null && !a.IsDeleted);
+            .Where(a => a.MediaId.HasValue && mediaIds.Contains(a.MediaId.Value) && a.SupersededById == null && !a.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -1475,7 +1476,11 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         var results = new List<MissionDetectionDto>(anomalies.Count);
         foreach (var a in anomalies)
         {
-            mediaMap.TryGetValue(a.MediaId, out var media);
+            InspectionMedia? media = null;
+            if (a.MediaId.HasValue)
+            {
+                mediaMap.TryGetValue(a.MediaId.Value, out media);
+            }
             var isEmerg = (a.Category != null && a.Category.IsEmergencyClass) || a.EmergencyAlerts.Any();
             var detStatus = string.Equals(a.ValidationStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) || string.Equals(a.ValidationStatus, "Approved", StringComparison.OrdinalIgnoreCase)
                 ? "Approved"
@@ -1485,7 +1490,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             {
                 Id = a.Id.ToString(),
                 MissionId = missionId.ToString(),
-                MediaId = a.MediaId.ToString(),
+                MediaId = a.MediaId?.ToString() ?? string.Empty,
                 Title = !string.IsNullOrWhiteSpace(a.Category?.CategoryName) ? a.Category.CategoryName : "Khuyết tật thiết bị",
                 Confidence = a.ConfidenceScore <= 1.0 ? Math.Round(a.ConfidenceScore * 100, 1) : Math.Round(a.ConfidenceScore, 1),
                 CategoryCode = a.Category?.CategoryCode ?? "DEF-UNKNOWN",
@@ -1566,9 +1571,39 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
         if (isApproved)
         {
-            // Bất thường phải gắn cột điện trước khi xác nhận (CK_DetectedAnomalies_ConfirmedRequiresTower).
-            anomaly.TowerId ??= request.TowerId ?? anomaly.Media.TowerId
-                ?? throw new BusinessRuleException("TOWER_REQUIRED", "Khuyết tật phải được gắn với cột điện trước khi xác nhận.");
+            // Bất thường phải gắn đúng 1 tài sản Tower XOR Span trước khi xác nhận (BE-REQ-203 supersede FR-012).
+            if (request.SpanId.HasValue && request.TowerId.HasValue)
+                throw new BusinessRuleException("ASSET_XOR_REQUIRED", "Chỉ được gắn một tài sản (Tower hoặc Span) cho khuyết tật.");
+            if (request.SpanId.HasValue)
+            {
+                var spanExists = await _db.Spans.AnyAsync(s => s.Id == request.SpanId.Value && !s.IsDeleted, ct);
+                if (!spanExists)
+                    throw new NotFoundException("Span", request.SpanId.Value);
+                anomaly.SpanId = request.SpanId;
+                anomaly.TowerId = null;
+                anomaly.TargetAssetType = DetectedAnomaly.AssetTypeSpan;
+            }
+            else if (request.TowerId.HasValue)
+            {
+                var towerExists = await _db.Towers.AnyAsync(t => t.Id == request.TowerId.Value && !t.IsDeleted, ct);
+                if (!towerExists)
+                    throw new NotFoundException("Tower", request.TowerId.Value);
+                anomaly.TowerId = request.TowerId;
+                anomaly.SpanId = null;
+                anomaly.TargetAssetType = DetectedAnomaly.AssetTypeTower;
+            }
+            else if (!anomaly.TowerId.HasValue && !anomaly.SpanId.HasValue)
+            {
+                if (anomaly.Media.TowerId.HasValue)
+                {
+                    anomaly.TowerId = anomaly.Media.TowerId;
+                    anomaly.TargetAssetType = DetectedAnomaly.AssetTypeTower;
+                }
+                else
+                {
+                    throw new BusinessRuleException("TOWER_REQUIRED", "Khuyết tật phải được gắn với cột điện hoặc khoảng cột trước khi xác nhận.");
+                }
+            }
 
             anomaly.Confirm(_current.UserId, request.ReviewNotes, request.AnalystFeedbackJson);
 
@@ -1720,7 +1755,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
 
         var anomalyIds = await _db.DetectedAnomalies
-            .Where(a => mediaIds.Contains(a.MediaId) && (a.ValidationStatus == "Confirmed" || a.ValidationStatus == "Approved") && !a.IsDeleted)
+            .Where(a => a.MediaId.HasValue && mediaIds.Contains(a.MediaId.Value) && (a.ValidationStatus == "Confirmed" || a.ValidationStatus == "Approved") && !a.IsDeleted)
             .Select(a => a.Id)
             .ToListAsync(ct);
 

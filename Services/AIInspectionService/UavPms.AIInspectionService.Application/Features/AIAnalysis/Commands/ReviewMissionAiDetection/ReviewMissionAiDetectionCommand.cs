@@ -12,7 +12,9 @@ public class ReviewMissionAiDetectionCommand : IRequest<MissionAiDetectionDto>
     public string? Notes { get; set; }
     public string? AnalystFeedbackJson { get; set; }
     public string? OverrideSeverity { get; set; }
+    public string? TargetAssetType { get; set; }
     public Guid? TowerId { get; set; }
+    public Guid? SpanId { get; set; }
 }
 
 public class ReviewMissionAiDetectionRequest
@@ -21,5 +23,7 @@ public class ReviewMissionAiDetectionRequest
     public string? Notes { get; set; }
     public string? AnalystFeedbackJson { get; set; }
     public string? OverrideSeverity { get; set; }
+    public string? TargetAssetType { get; set; }
     public Guid? TowerId { get; set; }
+    public Guid? SpanId { get; set; }
 }

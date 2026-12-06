@@ -44,7 +44,7 @@ namespace UavPms.OperationsService.Infrastructure.Repositories
             get
             {
                 var missionIds = VisibleMissions.Select(m => m.Id);
-                return _context.InspectionMedia.AsNoTracking().Where(m => missionIds.Contains(m.MissionId));
+                return _context.InspectionMedia.AsNoTracking().Where(m => m.MissionId.HasValue && missionIds.Contains(m.MissionId.Value));
             }
         }
 
@@ -53,7 +53,7 @@ namespace UavPms.OperationsService.Infrastructure.Repositories
             get
             {
                 var missionIds = VisibleMissions.Select(m => m.Id);
-                return _context.DetectedAnomalies.AsNoTracking().Where(a => missionIds.Contains(a.Media!.MissionId));
+                return _context.DetectedAnomalies.AsNoTracking().Where(a => a.Media != null && a.Media.MissionId.HasValue && missionIds.Contains(a.Media.MissionId.Value));
             }
         }
 
@@ -141,7 +141,7 @@ namespace UavPms.OperationsService.Infrastructure.Repositories
                 .Select(m => new InspectionHistoryModel
                 {
                     InspectionId = m.Id,
-                    MissionId = m.MissionId,
+                    MissionId = m.MissionId ?? Guid.Empty,
                     MissionTitle = !string.IsNullOrEmpty(m.Mission!.Description)
                     ? m.Mission.Description : m.Mission.MissionCode,
                     ImageUrl = m.FileUrl,
@@ -187,11 +187,12 @@ namespace UavPms.OperationsService.Infrastructure.Repositories
                 .Select(a => new RecentDefectModel
                 {
                     InspectionId = a.Id,
-                    MediaId = a.MediaId,
-                    MissionId = a.Media!.MissionId,
-                    MissionTitle = !string.IsNullOrEmpty(a.Media.Mission!.Description) 
-                    ? a.Media.Mission.Description : a.Media.Mission.MissionCode,
-                    ImageUrl = a.Media.FileUrl,
+                    MediaId = a.MediaId ?? Guid.Empty,
+                    MissionId = a.Media != null && a.Media.MissionId.HasValue ? a.Media.MissionId.Value : Guid.Empty,
+                    MissionTitle = a.Media != null && a.Media.Mission != null
+                        ? (!string.IsNullOrEmpty(a.Media.Mission.Description) ? a.Media.Mission.Description : a.Media.Mission.MissionCode)
+                        : string.Empty,
+                    ImageUrl = a.Media != null ? a.Media.FileUrl : (a.ImageUrl ?? string.Empty),
                     DefectType = a.Category!.CategoryName,
                     DetectedAt = a.CreatedAt
                 }).ToListAsync(cancellationToken);

@@ -220,7 +220,7 @@ public class UploadInspectionImageCommandHandler
         {
             EventId = Guid.NewGuid(),
             MediaId = media.Id,
-            MissionId = media.MissionId,
+            MissionId = media.MissionId ?? Guid.Empty,
             TowerId = towerId,
             FileUrl = media.FileUrl,
             MediaType = media.MediaType,

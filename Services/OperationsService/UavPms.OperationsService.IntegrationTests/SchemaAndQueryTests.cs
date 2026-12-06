@@ -110,7 +110,7 @@ public class SchemaAndQueryTests
             SELECT count(*) FROM pg_constraint WHERE conname IN (
               'CK_AlertEscalations_DifferentUsers', 'CK_InspectionSchedules_RecurrenceRule',
               'AK_AIAnalysisRuns_Id_MediaId', 'FK_DetectedAnomalies_AIAnalysisRuns_AnalysisRunId_MediaId',
-              'CK_DetectedAnomalies_ConfirmedRequiresTower')
+              'CK_DetectedAnomalies_ConfirmedRequiresAsset')
             """)).Should().Be(5);
         (await Count("""
             SELECT count(*) FROM pg_indexes WHERE indexname IN (

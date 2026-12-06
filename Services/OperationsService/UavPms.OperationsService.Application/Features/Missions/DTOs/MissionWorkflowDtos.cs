@@ -45,7 +45,8 @@ public record ReviewDetectionRequest(
     string? ReviewNotes = null,
     string? OverrideSeverity = null,
     string? AnalystFeedbackJson = null,
-    Guid? TowerId = null);
+    Guid? TowerId = null,
+    Guid? SpanId = null);
 
 /// <summary>SRS Table 18: Status = Inspected | Skipped; SkipReason bắt buộc 5–500 ký tự khi Skipped.</summary>
 public record RecordTargetProgressRequest(string Status, string? SkipReason = null);

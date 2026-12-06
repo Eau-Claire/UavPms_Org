@@ -1,5 +1,9 @@
-using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Infrastructure.Persistence;
@@ -43,8 +47,8 @@ public class UserRepository : GenericRepository<User>, IUserRepository
             .Include(u => u.UserRoles)
                 .ThenInclude(ur => ur.Role)
             .AsQueryable();
-            
-        if(!string.IsNullOrWhiteSpace(search))
+
+        if (!string.IsNullOrWhiteSpace(search))
         {
             var lowerSearch = search.ToLower();
             query = query.Where(u =>
@@ -56,11 +60,26 @@ public class UserRepository : GenericRepository<User>, IUserRepository
         var totalItems = await query.CountAsync();
 
         var items = await query
-        .OrderByDescending(u => u.CreatedAt)
-        .Skip((page - 1) * pageSize)
-        .Take(pageSize)
-        .ToListAsync();
+            .OrderByDescending(u => u.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
 
         return (items, totalItems);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetActiveUserIdsByRoleInRegionAsync(
+        Guid regionId,
+        string roleName,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.Users
+            .AsNoTracking()
+            .Where(u => !u.IsDeleted && u.Status == "Active" &&
+                u.UserRoles.Any(ur => ur.Role != null && ur.Role.RoleName == roleName) &&
+                _context.UserGeographicScopes.Any(s => !s.IsDeleted && s.UserId == u.Id && s.RegionId == regionId))
+            .Select(u => u.Id)
+            .Distinct()
+            .ToListAsync(cancellationToken);
     }
 }

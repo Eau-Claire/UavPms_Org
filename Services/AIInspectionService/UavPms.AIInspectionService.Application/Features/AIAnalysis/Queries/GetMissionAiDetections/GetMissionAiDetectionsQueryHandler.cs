@@ -58,7 +58,7 @@ public class GetMissionAiDetectionsQueryHandler
                 return new MissionAiDetectionMediaDto
                 {
                     MediaId = media.Id,
-                    MissionId = media.MissionId,
+                    MissionId = media.MissionId ?? request.MissionId,
                     TowerId = media.TowerId,
                     MediaType = media.MediaType,
                     FileUrl = media.FileUrl,

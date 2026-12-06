@@ -67,6 +67,21 @@ public class UserGeographicScopeConfiguration : IEntityTypeConfiguration<UserGeo
     }
 }
 
+public class TransmissionLineConfiguration : IEntityTypeConfiguration<TransmissionLine>
+{
+    public void Configure(EntityTypeBuilder<TransmissionLine> builder)
+    {
+        builder.ToTable("TransmissionLines");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.LineCode).HasMaxLength(50);
+        builder.Property(e => e.Name).HasMaxLength(150);
+        builder.HasOne(e => e.Region)
+            .WithMany()
+            .HasForeignKey(e => e.RegionId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 public class TowerConfiguration : IEntityTypeConfiguration<Tower>
 {
     public void Configure(EntityTypeBuilder<Tower> builder)
@@ -78,6 +93,30 @@ public class TowerConfiguration : IEntityTypeConfiguration<Tower>
         builder.Property(e => e.Address).HasMaxLength(500);
         builder.Property(e => e.Geom).HasColumnType("geometry");
         builder.HasIndex(e => e.Geom).HasMethod("gist");
+    }
+}
+
+public class SpanConfiguration : IEntityTypeConfiguration<Span>
+{
+    public void Configure(EntityTypeBuilder<Span> builder)
+    {
+        builder.ToTable("Spans");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.SpanCode).HasMaxLength(100);
+        builder.Property(e => e.Geom).HasColumnType("geometry(LineString,4326)");
+        builder.HasIndex(e => e.Geom).HasMethod("gist");
+        builder.HasOne(e => e.TransmissionLine)
+            .WithMany(l => l.Spans)
+            .HasForeignKey(e => e.TransmissionLineId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(e => e.FromTower)
+            .WithMany()
+            .HasForeignKey(e => e.FromTowerId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(e => e.ToTower)
+            .WithMany()
+            .HasForeignKey(e => e.ToTowerId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -149,6 +188,8 @@ public class InspectionMediaConfiguration : IEntityTypeConfiguration<InspectionM
     {
         builder.ToTable("InspectionMedia");
         builder.HasKey(e => e.Id);
+        builder.Property(e => e.MissionId).IsRequired(false);
+        builder.Property(e => e.Source).HasMaxLength(20).HasDefaultValue(InspectionMedia.SourceUavFlight).IsRequired();
         builder.Property(e => e.CaptureLocation).HasColumnType("geometry");
         builder.HasIndex(e => e.CaptureLocation).HasMethod("gist");
         builder.Property(e => e.MediaType).HasMaxLength(10);
@@ -192,6 +233,10 @@ public class DetectedAnomalyConfiguration : IEntityTypeConfiguration<DetectedAno
     {
         builder.ToTable("DetectedAnomalies");
         builder.HasKey(e => e.Id);
+        builder.Property(e => e.MediaId).IsRequired(false);
+        builder.Property(e => e.TargetAssetType).HasMaxLength(16);
+        builder.Property(e => e.Severity).HasMaxLength(20);
+        builder.Property(e => e.Description).HasMaxLength(500);
         builder.Property(e => e.BoundingBox).HasColumnType("jsonb");
         builder.Property(e => e.AnalystFeedback).HasColumnType("jsonb");
         builder.Property(e => e.AiDetectionId).HasMaxLength(128);
@@ -206,6 +251,7 @@ public class DetectedAnomalyConfiguration : IEntityTypeConfiguration<DetectedAno
         builder.HasOne(e => e.Media)
             .WithMany(m => m.DetectedAnomalies)
             .HasForeignKey(e => e.MediaId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasOne(e => e.AnalysisRun)
@@ -223,6 +269,21 @@ public class DetectedAnomalyConfiguration : IEntityTypeConfiguration<DetectedAno
             .HasForeignKey(e => e.TowerId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(e => e.Span)
+            .WithMany()
+            .HasForeignKey(e => e.SpanId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.SourceTicket)
+            .WithMany()
+            .HasForeignKey(e => e.SourceTicketId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.ReportedBy)
+            .WithMany()
+            .HasForeignKey(e => e.ReportedById)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(e => e.Category)
             .WithMany(c => c.DetectedAnomalies)
             .HasForeignKey(e => e.CategoryId)
@@ -232,6 +293,28 @@ public class DetectedAnomalyConfiguration : IEntityTypeConfiguration<DetectedAno
             .WithMany()
             .HasForeignKey(e => e.AnalystId)
             .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class AnomalyMediaConfiguration : IEntityTypeConfiguration<AnomalyMedia>
+{
+    public void Configure(EntityTypeBuilder<AnomalyMedia> builder)
+    {
+        builder.ToTable("AnomalyMedia");
+        builder.HasKey(e => e.Id);
+        builder.HasIndex(e => new { e.AnomalyId, e.MediaId })
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
+
+        builder.HasOne(e => e.Anomaly)
+            .WithMany(a => a.AnomalyMedia)
+            .HasForeignKey(e => e.AnomalyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(e => e.Media)
+            .WithMany(m => m.AnomalyMedia)
+            .HasForeignKey(e => e.MediaId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 

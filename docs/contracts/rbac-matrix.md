@@ -22,7 +22,8 @@
 | Chức năng | Luật | Nơi kiểm tra |
 |---|---|---|
 | Xem nhiệm vụ, defect, ảnh, `monitor/*` | R4; nhiệm vụ `STD-` cũ chỉ người upload xem, không vào dashboard/báo cáo | `MissionScope` (Ops), `IMissionAccessPolicy` + `AnomalyRepository` (AI) |
-| Duyệt defect, đổi cột, chạy lại AI | `SystemAdmin`; `Analyst` được giao + vùng. Từ chối cần lý do; đổi cột chỉ khi chờ duyệt; chạy lại chỉ sau `Failed` | `MissionLifecycleService`, `MissionAccessPolicy.CanReviewAsync` |
+| Duyệt defect, đổi cột/khoảng cột, chạy lại AI | `SystemAdmin`; `Analyst` được giao + vùng (báo lỗi hiện trường chỉ cần `Analyst` có vùng trực tiếp). Từ chối cần lý do; đổi tài sản (`Tower` XOR `Span`) chỉ khi chờ duyệt và bắt buộc đủ đúng 1 tài sản trước `Confirmed`; phê duyệt sinh 1 `MaintenanceTicket` `Open` (`TechnicianId = null`); chạy lại AI chỉ sau `Failed` | `MissionLifecycleService`, `MissionAccessPolicy`, `AssignAnomalyTowerCommand`, `ReviewMissionAiDetectionCommandHandler` |
+| Báo lỗi hiện trường (`/field-reports*`) | Tạo: `SystemAdmin`, `Inspector`, `Technician` trong `UserGeographicScopes` trực tiếp của `Tower`/`Span` (bắt buộc ≥1 ảnh/video, không GPS, không đẩy FastAPI; `Source = FieldReport`; `SourceTicketId` nếu có phải tồn tại & cùng vùng, không sửa phiếu cũ). Xem danh sách: 5 role theo vùng trực tiếp | `FieldReportsController`, `CreateFieldReportCommand`, `GetFieldReportsQuery`, `MissionAccessPolicy` |
 | Upload ảnh/video | `SystemAdmin`; `Inspector`/`Analyst` được giao + vùng; bắt buộc `missionId`; chỉ khi mission `InProgress`/`Suspended`/`Completed` | `UploadInspectionImageCommandHandler`, `MissionAccessPolicy.CanUploadAsync` |
 | Dữ liệu gốc UAV (CRUD) | `SystemAdmin`; `Manager` trong vùng. `Technician` chỉ BIST/FC | `UavManagementService` + `DroneRegionScope` |
 | Danh mục Drone | Drone thuộc vùng được gán | `DroneScope` |
@@ -47,7 +48,7 @@
 | Truy cập | `MISSION_ACCESS_DENIED`, `MISSION_DEFECT_ACCESS_DENIED`, `DRONE_ACCESS_DENIED`, `DRONE_TELEMETRY_ACCESS_DENIED`, `MISSION_TELEMETRY_ACCESS_DENIED`, `ASSESSMENT_ACCESS_DENIED`, `REGION_OUTSIDE_MANAGER_SCOPE`, `TICKET_REGION_SCOPE_REQUIRED`, `INSUFFICIENT_PERMISSIONS`, `UPLOAD_NOT_ALLOWED`, `DEFECT_REVIEW_DENIED` |
 | Check-in / bay | `CHECK_IN_INSPECTOR_ONLY`, `CHECK_IN_GPS_REQUIRED`, `CHECK_IN_TARGET_REQUIRED`, `CHECK_IN_TARGET_GEOMETRY_REQUIRED`, `CHECKIN_OUTSIDE_GEOFENCE`, `START_REQUIRES_CHECKED_IN_INSPECTOR`, `ASSESSMENT_EXPIRED`, `TARGET_PROGRESS_INSPECTOR_ONLY`, `SKIP_REASON_REQUIRED`, `INVALID_TARGET_STATUS` |
 | Nhân sự nhiệm vụ | `MISSING_REQUIRED_ROLE`, `INVALID_ASSIGNMENT_ROLE`, `DRONE_COUNT_MISMATCH`, `MF01_DRONE_IDS_NOT_ALLOWED` |
-| AI / defect | `MISSION_REQUIRED`, `MISSION_NOT_EXECUTING_OR_COMPLETED`, `MISSION_CANCELLED`, `REJECT_REASON_REQUIRED`, `ANOMALY_REVIEW_FINALIZED`, `AI_RUN_ACTIVE`, `AI_RETRY_ONLY_FAILED`, `MEDIA_REVIEW_NOT_REQUIRED`, `AI_TIMEOUT` |
+| AI / defect | `MISSION_REQUIRED`, `MISSION_NOT_EXECUTING_OR_COMPLETED`, `MISSION_CANCELLED`, `REJECT_REASON_REQUIRED`, `ANOMALY_REVIEW_FINALIZED`, `ANOMALY_SUPERSEDED`, `AI_RUN_ACTIVE`, `AI_RETRY_ONLY_FAILED`, `MEDIA_REVIEW_NOT_REQUIRED`, `AI_TIMEOUT`, `FIELD_REPORT_ROLE_REQUIRED`, `REGION_OUTSIDE_SCOPE`, `ASSET_XOR_REQUIRED`, `INVALID_TARGET_ASSET_TYPE`, `INVALID_DESCRIPTION_LENGTH`, `INVALID_SEVERITY`, `INVALID_CATEGORY`, `ASSET_INACTIVE`, `FILES_REQUIRED`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `INVALID_MEDIA_FILE`, `SOURCE_TICKET_REGION_MISMATCH` |
 | Bảo trì | `TICKET_WORK_REQUIRES_TECHNICIAN`, `TECHNICIAN_INACTIVE`, `TECHNICIAN_OUTSIDE_TICKET_REGION`, `REPAIR_PROOF_BEFORE_AFTER_REQUIRED`, `INVALID_PROOF_TYPE`, `REWORK_REASON_REQUIRED` |
 | Dữ liệu gốc | `RESOURCE_IN_ACTIVE_MISSION` (409), `DUPLICATE_LINE_CODE` (409), `DUPLICATE_TOWER_CODE` (409), `LINE_HAS_TOWERS` (409), `INVALID_VOLTAGE_LEVEL` (400), `TOWER_LINE_REGION_MISMATCH` (400), `INVALID_TOWER_REORDER_LIST` (400), `FC_ALREADY_PAIRED` (409), `METRICS_REQUIRED` |
 | Dự án & khóa cột | `PROJECT_REQUIRED` (400), `INVALID_PROJECT_DATES` (400), `PROJECT_SCOPE_REQUIRED` (400), `PROJECT_TOWER_REGION_MISMATCH` (400), `PROJECT_TOWER_INACTIVE` (400), `EARLY_CLOSE_REASON_REQUIRED` (400), `ASSESSMENT_PROJECT_REGION_MISMATCH` (400), `ASSESSMENT_OUTSIDE_PROJECT_DATES` (400), `TOWER_OUTSIDE_PROJECT_SCOPE` (400), `DUPLICATE_PROJECT_CODE` (409), `PROJECT_NOT_ACTIVE` (409), `PROJECT_HAS_ACTIVE_MISSIONS` (409), `PROJECT_DATE_RANGE_CONFLICT` (409), `PROJECT_REGION_LOCKED` (409), `INVALID_PROJECT_STATE` (409), `TOWER_LOCKED_IN_PROJECT` (409), `TOWER_HAS_INSPECTION_RESULT` (409), `TOWER_IN_ACTIVE_ASSESSMENT_OR_MISSION` (409), `MISSION_LOCKED_AFTER_DISPATCH` (409) |
@@ -70,6 +71,9 @@
 | GET | `/anomalies/{id}/tower-suggestions` | ✓ | ✓ |  | ✓ |  |
 | PUT | `/anomalies/{id}/validate` | ✓ |  |  | ✓ |  |
 | GET | `/anomalies/pending` | ✓ | ✓ |  | ✓ |  |
+| GET | `/defect-categories` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| GET | `/field-reports` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| POST | `/field-reports` | ✓ |  | ✓ |  | ✓ |
 | GET | `/missions/{missionId}/ai-analysis/detections` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PUT | `/missions/{missionId}/ai-analysis/detections/{detectionId}/review` | ✓ |  |  | ✓ |  |
 | POST | `/missions/{missionId}/ai-analysis/from-media/{mediaId}` | ✓ |  |  | ✓ |  |

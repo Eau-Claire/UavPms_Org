@@ -530,13 +530,13 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
             var hasMedia = await _db.InspectionMedia.AsNoTracking()
                 .AnyAsync(im => im.TowerId.HasValue && removedIds.Contains(im.TowerId.Value)
-                    && projectMissionIds.Contains(im.MissionId), ct);
+                    && im.MissionId.HasValue && projectMissionIds.Contains(im.MissionId.Value), ct);
             if (hasMedia)
                 throw new BusinessRuleException(ConflictErrorCodes.TowerHasInspectionResult, "Không thể bỏ cột đã có media kiểm tra trong dự án.");
 
             var hasAnomaly = await _db.DetectedAnomalies.AsNoTracking()
                 .AnyAsync(da => da.TowerId.HasValue && removedIds.Contains(da.TowerId.Value)
-                    && da.Media != null && projectMissionIds.Contains(da.Media.MissionId), ct);
+                    && da.Media != null && da.Media.MissionId.HasValue && projectMissionIds.Contains(da.Media.MissionId.Value), ct);
             if (hasAnomaly)
                 throw new BusinessRuleException(ConflictErrorCodes.TowerHasInspectionResult, "Không thể bỏ cột đã ghi nhận khuyết tật trong dự án.");
         }

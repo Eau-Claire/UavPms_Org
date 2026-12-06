@@ -36,18 +36,24 @@ public class AnomaliesController : ControllerBase
     }
 
     /// <summary>
-    /// Gán cột điện cho bất thường (bắt buộc trước khi xác nhận)
+    /// Gán tài sản Tower XOR Span cho bất thường (bắt buộc trước khi xác nhận)
     /// </summary>
     [HttpPut("{id:guid}/tower")]
-    // Đổi cột thủ công đi cùng quyền duyệt defect: Analyst và SystemAdmin (spec §4).
     [Authorize(Roles = UserRoles.AdminAnalyst)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> AssignTower(
         [FromRoute] Guid id,
         [FromBody] AssignAnomalyTowerRequest request,
         CancellationToken cancellationToken = default)
     {
-        var result = await _mediator.Send(new AssignAnomalyTowerCommand(id, request.TowerId), cancellationToken);
-        return Ok(new ApiResponse(true, "Tower assigned to anomaly.", result));
+        var result = await _mediator.Send(
+            new AssignAnomalyTowerCommand(id, request.TowerId, request.TargetAssetType, request.SpanId),
+            cancellationToken);
+        return Ok(new ApiResponse(true, "Asset assigned to anomaly.", result));
     }
 
     /// <summary>
@@ -55,6 +61,10 @@ public class AnomaliesController : ControllerBase
     /// </summary>
     [HttpGet("{id:guid}/tower-suggestions")]
     [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetTowerSuggestions(
         [FromRoute] Guid id,
         [FromQuery] double radiusMeters = 300,
@@ -70,6 +80,10 @@ public class AnomaliesController : ControllerBase
     /// </summary>
     [HttpGet("{id:guid}")]
     [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAnomalyById([FromRoute] Guid id, CancellationToken cancellationToken = default)
     {
         var a = await _anomalyRepository.GetByIdWithDetailAsync(id);
@@ -78,41 +92,16 @@ public class AnomaliesController : ControllerBase
             return NotFound(new ApiResponse(false, $"Anomaly with ID {id} was not found.", ErrorCode: "NOT_FOUND"));
         }
 
-        // Defect gắn với nhiệm vụ: chỉ người tham gia nhiệm vụ (hoặc Manager/Analyst của vùng) được xem.
-        if (!await _accessPolicy.CanViewAsync(a.Media?.Mission))
+        // Hỗ trợ cả defect nhiệm vụ (giữ CanViewAsync) lẫn báo lỗi hiện trường theo vùng trực tiếp.
+        var canView = a.ReportedById.HasValue && a.Media?.Mission == null
+            ? await _accessPolicy.CanAccessAnomalyAsync(a, requireReviewPermission: false)
+            : await _accessPolicy.CanViewAsync(a.Media?.Mission);
+        if (!canView)
         {
             throw new ForbiddenException("MISSION_DEFECT_ACCESS_DENIED");
         }
 
-        return Ok(new ApiResponse(true, "Anomaly retrieved successfully.", new
-        {
-            id = a.Id.ToString(),
-            mediaUrl = a.ImageUrl ?? a.CropUrl ?? a.Media?.FileUrl ?? string.Empty,
-            imageUrl = a.ImageUrl,
-            cropUrl = a.CropUrl,
-            latitude = a.Location?.Y,
-            longitude = a.Location?.X,
-            timestampSeconds = a.FrameTimeSeconds,
-            towerId = a.TowerId,
-            towerCode = a.Tower?.TowerCode ?? string.Empty,
-            missionId = a.Media?.MissionId,
-            missionCode = a.Media?.Mission?.MissionCode ?? string.Empty,
-            missionName = a.Media?.Mission?.Title ?? string.Empty,
-            categoryName = a.Category?.CategoryName ?? string.Empty,
-            categoryCode = a.Category?.CategoryCode ?? string.Empty,
-            boundingBox = a.BoundingBox,
-            confidenceScore = a.ConfidenceScore,
-            validationStatus = string.IsNullOrWhiteSpace(a.ValidationStatus) ? DetectedAnomaly.StatusInReview : a.ValidationStatus,
-            analystNotes = a.AnalystNotes,
-            aiModelName = a.GetAiSource(),
-            aiSource = a.GetAiSource(),
-            analysisRunId = a.AnalysisRunId,
-            supersededById = a.SupersededById,
-            createdAt = a.CreatedAt.ToString("o"),
-            severity = a.Category?.SeverityWeight ?? 0,
-            isEmergency = a.Category?.IsEmergencyClass == true,
-            priority = DefectPriority(a)
-        }));
+        return Ok(new ApiResponse(true, "Anomaly retrieved successfully.", MapAnomalyPayload(a)));
     }
 
     /// <summary>
@@ -120,6 +109,9 @@ public class AnomaliesController : ControllerBase
     /// </summary>
     [HttpGet]
     [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetAnomalies(
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 12,
@@ -144,61 +136,20 @@ public class AnomaliesController : ControllerBase
             {
                 allAnomalies = allAnomalies.Where(a =>
                     string.Equals(a.ValidationStatus, sStatus, StringComparison.OrdinalIgnoreCase) ||
-                    (sStatus == "confirmed" && (a.ValidationStatus == DetectedAnomaly.StatusConfirmed || a.ValidationStatus == "Confirmed")) ||
-                    (sStatus == "rejected" && (a.ValidationStatus == DetectedAnomaly.StatusRejected || a.ValidationStatus == "Rejected")) ||
-                    (sStatus == "resolved" && (a.ValidationStatus == "Resolved" || a.ValidationStatus == "resolved"))
+                    (sStatus == "confirmed" && a.ValidationStatus == DetectedAnomaly.StatusConfirmed) ||
+                    (sStatus == "rejected" && a.ValidationStatus == DetectedAnomaly.StatusRejected) ||
+                    (sStatus == "resolved" && a.ValidationStatus == DetectedAnomaly.StatusResolved)
                 ).ToList();
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLowerInvariant();
-            allAnomalies = allAnomalies.Where(a =>
-                (a.Category?.CategoryName != null && a.Category.CategoryName.ToLowerInvariant().Contains(s)) ||
-                (a.Category?.CategoryCode != null && a.Category.CategoryCode.ToLowerInvariant().Contains(s)) ||
-                (a.Tower?.TowerCode != null && a.Tower.TowerCode.ToLowerInvariant().Contains(s)) ||
-                (a.TowerId != null && a.TowerId.Value.ToString().Contains(s)) ||
-                (a.Media?.Mission?.MissionCode != null && a.Media.Mission.MissionCode.ToLowerInvariant().Contains(s)) ||
-                (a.Media?.Mission?.Title != null && a.Media.Mission.Title.ToLowerInvariant().Contains(s)) ||
-                a.Id.ToString().ToLowerInvariant().Contains(s)
-            ).ToList();
-        }
-
+        allAnomalies = FilterBySearch(allAnomalies, search);
         var totalCount = allAnomalies.Count;
         var totalPages = (int)Math.Ceiling((double)totalCount / pageSize);
         var pagedItems = allAnomalies
             .Skip((pageIndex - 1) * pageSize)
             .Take(pageSize)
-            .Select(a => new
-            {
-                id = a.Id.ToString(),
-                mediaUrl = a.ImageUrl ?? a.CropUrl ?? a.Media?.FileUrl ?? string.Empty,
-                imageUrl = a.ImageUrl,
-                cropUrl = a.CropUrl,
-                latitude = a.Location?.Y,
-                longitude = a.Location?.X,
-                timestampSeconds = a.FrameTimeSeconds,
-                towerId = a.TowerId,
-                towerCode = a.Tower?.TowerCode ?? string.Empty,
-                missionId = a.Media?.MissionId,
-                missionCode = a.Media?.Mission?.MissionCode ?? string.Empty,
-                missionName = a.Media?.Mission?.Title ?? string.Empty,
-                categoryName = a.Category?.CategoryName ?? string.Empty,
-                categoryCode = a.Category?.CategoryCode ?? string.Empty,
-                boundingBox = a.BoundingBox,
-                confidenceScore = a.ConfidenceScore,
-                validationStatus = string.IsNullOrWhiteSpace(a.ValidationStatus) ? DetectedAnomaly.StatusInReview : a.ValidationStatus,
-                analystNotes = a.AnalystNotes,
-                aiModelName = a.GetAiSource(),
-                aiSource = a.GetAiSource(),
-                analysisRunId = a.AnalysisRunId,
-                supersededById = a.SupersededById,
-                createdAt = a.CreatedAt.ToString("o"),
-                severity = a.Category?.SeverityWeight ?? 0,
-                isEmergency = a.Category?.IsEmergencyClass == true,
-                priority = DefectPriority(a)
-            })
+            .Select(MapAnomalyPayload)
             .ToList();
 
         return Ok(new ApiResponse(true, "Anomalies retrieved successfully.", new
@@ -216,6 +167,9 @@ public class AnomaliesController : ControllerBase
     /// </summary>
     [HttpGet("pending")]
     [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetPendingAnomalies(
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 12,
@@ -225,56 +179,15 @@ public class AnomaliesController : ControllerBase
         if (pageIndex < 1) pageIndex = 1;
         if (pageSize < 1) pageSize = 12;
 
-        // Analyst thấy defect chờ duyệt của nhiệm vụ được giao hoặc thuộc vùng của mình (lọc trong SQL).
         var anomalies = await _anomalyRepository.GetPendingWithDetailsAsync(await _accessPolicy.GetVisibilityAsync());
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLowerInvariant();
-            anomalies = anomalies.Where(a =>
-                (a.Category?.CategoryName != null && a.Category.CategoryName.ToLowerInvariant().Contains(s)) ||
-                (a.Category?.CategoryCode != null && a.Category.CategoryCode.ToLowerInvariant().Contains(s)) ||
-                (a.Tower?.TowerCode != null && a.Tower.TowerCode.ToLowerInvariant().Contains(s)) ||
-                (a.TowerId != null && a.TowerId.Value.ToString().Contains(s)) ||
-                (a.Media?.Mission?.MissionCode != null && a.Media.Mission.MissionCode.ToLowerInvariant().Contains(s)) ||
-                (a.Media?.Mission?.Title != null && a.Media.Mission.Title.ToLowerInvariant().Contains(s))
-            ).ToList();
-        }
+        anomalies = FilterBySearch(anomalies, search);
 
         var totalCount = anomalies.Count;
         var totalPages = (int)Math.Ceiling((double)totalCount / pageSize);
         var pagedItems = anomalies
             .Skip((pageIndex - 1) * pageSize)
             .Take(pageSize)
-            .Select(a => new
-            {
-                id = a.Id.ToString(),
-                mediaUrl = a.ImageUrl ?? a.CropUrl ?? a.Media?.FileUrl ?? string.Empty,
-                imageUrl = a.ImageUrl,
-                cropUrl = a.CropUrl,
-                latitude = a.Location?.Y,
-                longitude = a.Location?.X,
-                timestampSeconds = a.FrameTimeSeconds,
-                towerId = a.TowerId,
-                towerCode = a.Tower?.TowerCode ?? string.Empty,
-                missionId = a.Media?.MissionId,
-                missionCode = a.Media?.Mission?.MissionCode ?? string.Empty,
-                missionName = a.Media?.Mission?.Title ?? string.Empty,
-                categoryName = a.Category?.CategoryName ?? string.Empty,
-                categoryCode = a.Category?.CategoryCode ?? string.Empty,
-                boundingBox = a.BoundingBox,
-                confidenceScore = a.ConfidenceScore,
-                validationStatus = string.IsNullOrWhiteSpace(a.ValidationStatus) ? DetectedAnomaly.StatusInReview : a.ValidationStatus,
-                analystNotes = a.AnalystNotes,
-                aiModelName = a.GetAiSource(),
-                aiSource = a.GetAiSource(),
-                analysisRunId = a.AnalysisRunId,
-                supersededById = a.SupersededById,
-                createdAt = a.CreatedAt.ToString("o"),
-                severity = a.Category?.SeverityWeight ?? 0,
-                isEmergency = a.Category?.IsEmergencyClass == true,
-                priority = DefectPriority(a)
-            })
+            .Select(MapAnomalyPayload)
             .ToList();
 
         return Ok(new ApiResponse(true, "Pending anomalies retrieved successfully.", new
@@ -291,8 +204,12 @@ public class AnomaliesController : ControllerBase
     /// Thẩm định anomaly (Xác nhận Confirmed hoặc Bác bỏ Rejected) — chuẩn hóa cùng một luồng với ReviewMissionAiDetection
     /// </summary>
     [HttpPut("{id:guid}/validate")]
-    // Duyệt defect: Analyst và SystemAdmin (spec §4).
     [Authorize(Roles = UserRoles.AdminAnalyst)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ValidateAnomaly(
         [FromRoute] Guid id,
         [FromBody] AnomalyValidateRequestDto request,
@@ -308,7 +225,9 @@ public class AnomaliesController : ControllerBase
                 Notes = request.AnalystNotes,
                 AnalystFeedbackJson = request.AnalystFeedbackJson,
                 OverrideSeverity = request.OverrideSeverity,
-                TowerId = request.TowerId
+                TargetAssetType = request.TargetAssetType,
+                TowerId = request.TowerId,
+                SpanId = request.SpanId
             }, cancellationToken);
 
             return Ok(new ApiResponse(true, "Anomaly validated successfully.", result));
@@ -319,17 +238,98 @@ public class AnomaliesController : ControllerBase
         }
     }
 
-    // Mức ưu tiên hiển thị của sự cố, cùng luật với phiếu bảo trì tự sinh khi xác nhận (khẩn → Emergency, còn lại → High).
+    private static IReadOnlyList<DetectedAnomaly> FilterBySearch(IReadOnlyList<DetectedAnomaly> items, string? search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return items;
+
+        var s = search.Trim().ToLowerInvariant();
+        return items.Where(a =>
+            (a.Category?.CategoryName != null && a.Category.CategoryName.ToLowerInvariant().Contains(s)) ||
+            (a.Category?.CategoryCode != null && a.Category.CategoryCode.ToLowerInvariant().Contains(s)) ||
+            (a.Tower?.TowerCode != null && a.Tower.TowerCode.ToLowerInvariant().Contains(s)) ||
+            (a.Span?.SpanCode != null && a.Span.SpanCode.ToLowerInvariant().Contains(s)) ||
+            (a.TowerId != null && a.TowerId.Value.ToString().Contains(s)) ||
+            (a.Media?.Mission?.MissionCode != null && a.Media.Mission.MissionCode.ToLowerInvariant().Contains(s)) ||
+            (a.Media?.Mission?.Title != null && a.Media.Mission.Title.ToLowerInvariant().Contains(s)) ||
+            (a.Description != null && a.Description.ToLowerInvariant().Contains(s)) ||
+            a.Id.ToString().ToLowerInvariant().Contains(s)
+        ).ToList();
+    }
+
+    private static object MapAnomalyPayload(DetectedAnomaly a)
+    {
+        var mediaItems = a.AnomalyMedia
+            .Where(am => !am.IsDeleted && am.Media != null)
+            .OrderBy(am => am.DisplayOrder)
+            .Select(am => new
+            {
+                mediaId = am.MediaId,
+                fileUrl = am.Media!.FileUrl,
+                mediaType = am.Media.MediaType,
+                source = am.Media.Source,
+                displayOrder = am.DisplayOrder
+            })
+            .ToList();
+
+        var primaryMediaUrl = a.ImageUrl
+            ?? a.CropUrl
+            ?? a.Media?.FileUrl
+            ?? mediaItems.FirstOrDefault()?.fileUrl
+            ?? string.Empty;
+
+        return new
+        {
+            id = a.Id.ToString(),
+            mediaUrl = primaryMediaUrl,
+            imageUrl = a.ImageUrl,
+            cropUrl = a.CropUrl,
+            latitude = a.Location?.Y,
+            longitude = a.Location?.X,
+            timestampSeconds = a.FrameTimeSeconds,
+            targetAssetType = a.TargetAssetType ?? (a.SpanId.HasValue ? DetectedAnomaly.AssetTypeSpan : (a.TowerId.HasValue ? DetectedAnomaly.AssetTypeTower : null)),
+            towerId = a.TowerId,
+            towerCode = a.Tower?.TowerCode ?? string.Empty,
+            spanId = a.SpanId,
+            spanCode = a.Span?.SpanCode ?? string.Empty,
+            sourceTicketId = a.SourceTicketId,
+            reportedById = a.ReportedById,
+            reportedByName = a.ReportedBy?.FullName,
+            description = a.Description,
+            missionId = a.Media?.MissionId,
+            missionCode = a.Media?.Mission?.MissionCode ?? string.Empty,
+            missionName = a.Media?.Mission?.Title ?? string.Empty,
+            categoryName = a.Category?.CategoryName ?? string.Empty,
+            categoryCode = a.Category?.CategoryCode ?? string.Empty,
+            boundingBox = a.BoundingBox,
+            confidenceScore = a.ConfidenceScore,
+            validationStatus = string.IsNullOrWhiteSpace(a.ValidationStatus) ? DetectedAnomaly.StatusInReview : a.ValidationStatus,
+            analystNotes = a.AnalystNotes,
+            aiModelName = a.GetAiSource(),
+            aiSource = a.GetAiSource(),
+            analysisRunId = a.AnalysisRunId,
+            supersededById = a.SupersededById,
+            createdAt = a.CreatedAt.ToString("o"),
+            severity = a.Category?.SeverityWeight ?? 0,
+            severityLevel = a.Severity,
+            isEmergency = a.IsEmergencySeverity(),
+            priority = DefectPriority(a),
+            mediaItems
+        };
+    }
+
     private static string DefectPriority(DetectedAnomaly anomaly) =>
         anomaly.IsEmergencySeverity() ? MaintenanceTicket.PriorityEmergency : MaintenanceTicket.PriorityHigh;
 }
 
-public record AssignAnomalyTowerRequest(Guid TowerId);
+public record AssignAnomalyTowerRequest(Guid? TowerId = null, string? TargetAssetType = null, Guid? SpanId = null);
 
 public record AnomalyValidateRequestDto(
     string Status,
     string? AnalystNotes = null,
     string? AnalystFeedbackJson = null,
     string? OverrideSeverity = null,
-    Guid? TowerId = null
+    Guid? TowerId = null,
+    string? TargetAssetType = null,
+    Guid? SpanId = null
 );

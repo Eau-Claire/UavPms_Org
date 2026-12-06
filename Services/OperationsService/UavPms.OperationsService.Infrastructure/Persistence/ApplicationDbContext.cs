@@ -40,6 +40,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<InspectionMedia> InspectionMedia => Set<InspectionMedia>();
     public DbSet<DefectCategory> DefectCategories => Set<DefectCategory>();
     public DbSet<DetectedAnomaly> DetectedAnomalies => Set<DetectedAnomaly>();
+    public DbSet<AnomalyMedia> AnomalyMedia => Set<AnomalyMedia>();
     public DbSet<EmergencyAlert> EmergencyAlerts => Set<EmergencyAlert>();
     public DbSet<AlertEscalation> AlertEscalations => Set<AlertEscalation>();
     public DbSet<IncidentReport> IncidentReports => Set<IncidentReport>();

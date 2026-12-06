@@ -42,8 +42,9 @@ public class GetAIAnalysisByIdQueryHandler
         var media = await _mediaRepository.GetByIdAsync(entity.MediaId, false, cancellationToken)
             ?? throw new KeyNotFoundException($"InspectionMedia with ID '{entity.MediaId}' was not found.");
 
-        var mission = await _missionRepository.GetByIdAsync(media.MissionId, false, cancellationToken)
-            ?? throw new KeyNotFoundException($"Mission with ID '{media.MissionId}' was not found.");
+        var missionId = media.MissionId ?? throw new KeyNotFoundException($"Mission for media '{media.Id}' was not found.");
+        var mission = await _missionRepository.GetByIdAsync(missionId, false, cancellationToken)
+            ?? throw new KeyNotFoundException($"Mission with ID '{missionId}' was not found.");
         // Kết quả phân tích thuộc nhiệm vụ: cùng quyền xem defect (spec §4).
         if (!await _accessPolicy.CanViewAsync(mission))
             throw new ForbiddenException("MISSION_DEFECT_ACCESS_DENIED");
@@ -54,7 +55,7 @@ public class GetAIAnalysisByIdQueryHandler
             UploadedBy = entity.RequestedBy,
             RequestedBy = entity.RequestedBy,
             MediaId = entity.MediaId,
-            MissionId = media.MissionId,
+            MissionId = missionId,
             TowerId = media.TowerId,
             UavId = entity.UavId,
             ExecutionLocation = entity.ExecutionLocation,

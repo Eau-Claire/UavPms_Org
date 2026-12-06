@@ -349,8 +349,11 @@ public sealed class Be203FieldReportGate5Tests
                 .ToListAsync();
             notifications.Select(n => n.UserId).Should().BeEquivalentTo(new[] { w.AnalystA1, w.AnalystA2 });
 
-            var outboxCount = await dbAfter.OutboxMessages
-                .CountAsync(m => m.MessageType == "NotificationPushEvent" && m.Payload.Contains(anomalyId.ToString()));
+            var pushPayloads = await dbAfter.OutboxMessages
+                .Where(m => m.MessageType == "NotificationPushEvent")
+                .Select(m => m.Payload)
+                .ToListAsync();
+            var outboxCount = pushPayloads.Count(p => p.Contains(anomalyId.ToString()));
             outboxCount.Should().Be(2);
 
             // Kiểm tra InspectionMedia có MissionId = NULL và Source = 'FieldReport'

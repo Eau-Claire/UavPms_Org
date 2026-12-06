@@ -588,15 +588,23 @@ public class BottomUpModularIntegrationTests
 
         await using (var db = scope.CreateContext())
         {
-            // Configure custom Emergency SLA = 2 days in SystemSettings
-            db.SystemSettings.Add(new SystemSetting
+            // Configure custom Emergency SLA = 2 days in SystemSettings (upsert in case migration seeded default)
+            var existingSla = await db.SystemSettings.FirstOrDefaultAsync(s => s.Key == SettingKeys.MaintenanceEmergencySlaDays);
+            if (existingSla != null)
             {
-                Id = Guid.NewGuid(),
-                Key = SettingKeys.MaintenanceEmergencySlaDays,
-                Value = "2",
-                Category = "MAINTENANCE",
-                DataType = "int"
-            });
+                existingSla.Value = "2";
+            }
+            else
+            {
+                db.SystemSettings.Add(new SystemSetting
+                {
+                    Id = Guid.NewGuid(),
+                    Key = SettingKeys.MaintenanceEmergencySlaDays,
+                    Value = "2",
+                    Category = "MAINTENANCE",
+                    DataType = "int"
+                });
+            }
 
             var category = new DefectCategory
             {
@@ -745,6 +753,13 @@ public class BottomUpModularIntegrationTests
         {
             var resolvedAnomaly = await db.DetectedAnomalies.SingleAsync(a => a.Id == anomalyId);
             resolvedAnomaly.ValidationStatus.Should().Be("Resolved");
+
+            var slaSetting = await db.SystemSettings.FirstOrDefaultAsync(s => s.Key == SettingKeys.MaintenanceEmergencySlaDays);
+            if (slaSetting != null)
+            {
+                slaSetting.Value = "1";
+                await db.SaveChangesAsync();
+            }
         }
     }
 

@@ -111,7 +111,8 @@ INSERT INTO "DefectCategories" ("CategoryCode", "CategoryName", "SeverityWeight"
 -- Codes sent by the server AI bridge (bridge/categories.json): bird_nest -> BIRD_NEST;
 -- insulator_broken, insulator_flashover, foreign_object, broken_strand -> BROKEN_INSULATOR
 ('BIRD_NEST', 'Tổ chim', 0.6, false, 'Tổ chim trên cột hoặc chuỗi cách điện'),
-('BROKEN_INSULATOR', 'Bát cách điện vỡ', 0.9, true, 'Hư hỏng cách điện/dây dẫn do AI phát hiện (vỡ, phóng điện, vật lạ, đứt sợi)')
+('BROKEN_INSULATOR', 'Bát cách điện vỡ', 0.9, true, 'Hư hỏng cách điện/dây dẫn do AI phát hiện (vỡ, phóng điện, vật lạ, đứt sợi)'),
+('OTHER', 'Khuyết tật khác', 0.6, false, 'Khuyết tật khác do hiện trường hoặc thủ công ghi nhận')
 ON CONFLICT ("CategoryCode") DO NOTHING;
 
 -- Synchronize Region column aliases

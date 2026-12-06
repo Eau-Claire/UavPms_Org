@@ -43,9 +43,10 @@ Physical names are PascalCase (EF default). "Audit" = `CreatedAt, CreatedBy, Upd
 | `MissionAssignments` | Rename `AssignedByUserId` → `AssignedById` (FK `Users`) |
 | `MissionCommunicationLogs` | Drop `SenderName`, `SenderRole` (derive from `SenderId → Users`; `SenderId IS NULL` = system) |
 | `IncidentReports` | Drop `AssetId`, `FileUrl`. Keep `TowerId` (nullable) |
-| `InspectionMedia` | Drop `AssetId`, `AiSource`. Keep `TowerId` (nullable). Add `Checksum varchar(64)` (unique when not null), `FileSizeBytes bigint`, `WidthPx int`, `HeightPx int`, `DurationSeconds double`, `Fps double` |
+| `InspectionMedia` | Drop `AssetId`, `AiSource`. Keep `TowerId` (nullable). Add `Checksum varchar(64)` (unique when not null), `FileSizeBytes bigint`, `WidthPx int`, `HeightPx int`, `DurationSeconds double`, `Fps double`. **V3 (`BE-REQ-203`)**: `MissionId` nullable (`uuid NULL`); thêm `Source varchar(30)` (`UavFlight`\|`FieldReport`\|`ManualFrame`, CHECK `CK_InspectionMedia_Source`) |
 | `AIAnalysisRuns` (was `AIAnalysisRequests`) | Columns: `Id, MediaId (NOT NULL), ExecutionLocation ('Edge'/'Cloud'), UavId (NULL, FK UAVs), RequestedBy (NULL, FK Users; was UploadedBy), AnalysisType (string), ModelName, ModelVersion, Status (string: Pending/Processing/Completed/Failed), SourceEventId (unique), BatchId, ErrorMessage (was Notes), StartedAt, CompletedAt` + audit. Dropped: `FileUrl, MediaType, MissionId, AssetId, Result` |
-| `DetectedAnomalies` | Add `AnalysisRunId uuid NULL` (FK `AIAnalysisRuns`, NULL = manual), `SupersededById uuid NULL` (self FK). `TowerId` becomes **uuid NULL FK `Towers`** (was varchar). Rename `Timestamp` → `FrameTimeSeconds`. `Gps jsonb` → `Location geometry(Point,4326)`. Drop `AssetId`, `AiSource`, `VideoDuration`, `VideoFps`, `VideoWidth`, `VideoHeight`. Unique `(AnalysisRunId, AiDetectionId)`. CHECK `ValidationStatus <> 'Confirmed' OR TowerId IS NOT NULL` (NOT VALID for legacy rows) |
+| `DetectedAnomalies` | Add `AnalysisRunId uuid NULL` (FK `AIAnalysisRuns`, NULL = manual), `SupersededById uuid NULL` (self FK). `TowerId` becomes **uuid NULL FK `Towers`** (was varchar). Rename `Timestamp` → `FrameTimeSeconds`. `Gps jsonb` → `Location geometry(Point,4326)`. Drop `AssetId`, `AiSource`, `VideoDuration`, `VideoFps`, `VideoWidth`, `VideoHeight`. Unique `(AnalysisRunId, AiDetectionId)`. **V3 (`BE-REQ-203`, supersede `FR-012`)**: `MediaId` nullable (`uuid NULL`), thêm `TargetAssetType varchar(16) NULL` (`Tower`\|`Span`), `SpanId uuid NULL` (FK `Spans`), `SourceTicketId uuid NULL` (FK `MaintenanceTickets`), `ReportedById uuid NULL` (FK `Users`), `Severity varchar(20) NULL` (`Normal`\|`Emergency`), `Description varchar(500) NULL`; CHECK `CK_DetectedAnomalies_AssetXor` (tối đa 1 `TowerId`/`SpanId`), `CK_DetectedAnomalies_TargetAssetType`, `CK_DetectedAnomalies_Severity`, `CK_DetectedAnomalies_ConfirmedRequiresAsset` (`ValidationStatus <> 'Confirmed'` hoặc đủ đúng 1 tài sản `Tower`/`Span` khớp `TargetAssetType`) |
+| `AnomalyMedia` (V3 `BE-REQ-203`) | Bảng liên kết nhiều ảnh/video cho báo lỗi hiện trường: `Id, AnomalyId (FK DetectedAnomalies CASCADE), MediaId (FK InspectionMedia CASCADE)` + audit. Partial unique `UX_AnomalyMedia_AnomalyId_MediaId (AnomalyId, MediaId) WHERE NOT IsDeleted` |
 | `EmergencyAlerts` | Drop `AssetId`, `TowerId`, `MissionId`, `DeliveryLatencySeconds`. Rename `ReviewedByUserId` → `ReviewedById`. Partial unique `UX_EmergencyAlerts_ActivePerAnomaly (AnomalyId) WHERE Status = 'Active' AND NOT IsDeleted` |
 | `AlertEscalations` | CHECK `CK_AlertEscalations_DifferentUsers` (`EscalatedBy <> EscalatedTo`, NOT VALID if legacy rows violate it) |
 | `MaintenanceTickets` | Drop `AssetId`, `TowerId` (tower = `Anomaly.TowerId`). `TechnicianId` **NULL** = not assigned yet (migration `MakeMaintenanceTicketTechnicianNullable`) |
@@ -64,7 +65,7 @@ Column lengths: the 48 server-controlled columns listed in `Persistence/Configur
 | Identity, RBAC & Audit | 7 | Users, Roles, UserRoles, RefreshTokens, TrustedDevices, UserGeographicScopes, AuditLogs |
 | Assets & Pre-Mission | 10 (+1) | Regions, Towers, UAVs, DroneFlightControllers, DroneTechnicalInspections, DroneTechnicalMetrics, PreMissionAssessments, PreMissionAssessmentTowers, PreMissionAssessmentPersonnel, PreMissionAssessmentDrones, (+ `DroneTelemetry` **RAM-only: never written**) |
 | Missions | 8 | Missions, MissionAssignments, MissionTargets, MissionPriorityDefects, MissionCheckIns, MissionFlightLogs, MissionCommunicationLogs, ResourceBookings |
-| AI Inspection & Review | 4 | InspectionMedia, AIAnalysisRuns, DefectCategories, DetectedAnomalies |
+| AI Inspection & Review | 5 | InspectionMedia, AIAnalysisRuns, DefectCategories, DetectedAnomalies, AnomalyMedia |
 | Maintenance, Reports & System | 8 | MaintenanceTickets, MaintenanceProofs, MaterialLogs, Reports, ReportMissions, Notifications, SystemSettings, OutboxMessages |
 
 System tables (not counted): `__EFMigrationsHistory`, `spatial_ref_sys`, Hangfire schema.
@@ -88,8 +89,8 @@ Drops happen **only** via an OperationsService EF Core migration applied by GitH
 - Cloud AI: create run `Pending` (`ExecutionLocation = 'Cloud'`, `RequestedBy` = user or NULL), set
   `StartedAt` when processing, `CompletedAt` + `Status` on callback, anomalies get `AnalysisRunId`.
 - "AI source" shown in APIs is derived: `run.ExecutionLocation`/`run.ModelName`, or `"Manual"` when `AnalysisRunId IS NULL`.
-- Anomaly must have `TowerId` before it can be `Confirmed`.
-- Maintenance ticket tower = `ticket.Anomaly.TowerId`.
+- Anomaly must have `TowerId` or `SpanId` (XOR) matching `TargetAssetType` before it can be `Confirmed`.
+- Maintenance ticket asset = `ticket.Anomaly.TowerId` or `ticket.Anomaly.SpanId`.
 - Tickets auto-created on anomaly approval are always `Open` with `TechnicianId = NULL`, `AssignedAt = NULL`;
   Manager/SystemAdmin assign an Active Technician of the ticket region (BRL-09, 2026-12-01). An unassigned ticket cannot move to `InProgress`.
 - Reports have no stored files; PDF/Excel are generated on download from `DateFrom/DateTo/RegionId/ReportMissions` (or read from `Snapshot` if status is `Approved` for audit immutability).
