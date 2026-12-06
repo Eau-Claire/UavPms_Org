@@ -129,7 +129,10 @@ public static class AssessmentMappingExtensions
             reqInsp,
             reqAna,
             reqTech,
-            requiredDrones
+            requiredDrones,
+            entity.ProjectId,
+            entity.Project?.ProjectCode,
+            entity.Project?.Name
         );
     }
 

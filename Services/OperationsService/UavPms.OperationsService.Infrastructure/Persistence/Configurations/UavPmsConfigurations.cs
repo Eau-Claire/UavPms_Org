@@ -242,6 +242,8 @@ public class MissionConfiguration : IEntityTypeConfiguration<Mission>
         builder.Property(e => e.Boundary).HasColumnType("geometry(Geometry,4326)");
         builder.Property(e => e.Version).IsConcurrencyToken();
         builder.HasIndex(e => e.RegionId);
+        builder.HasIndex(e => new { e.ProjectId, e.Status })
+            .HasDatabaseName("IX_Missions_ProjectId_Status");
         builder.HasIndex(e => e.ScheduleId);
         builder.HasIndex(e => e.PreMissionAssessmentId).IsUnique().HasFilter("\"PreMissionAssessmentId\" IS NOT NULL AND NOT \"IsDeleted\"");
         builder.HasIndex(e => e.IdempotencyKey).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL AND NOT \"IsDeleted\"");
@@ -267,6 +269,11 @@ public class MissionConfiguration : IEntityTypeConfiguration<Mission>
         builder.HasOne(e => e.Uav)
             .WithMany(u => u.Missions)
             .HasForeignKey(e => e.UavId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(e => e.Project)
+            .WithMany(p => p.Missions)
+            .HasForeignKey(e => e.ProjectId)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(e => e.Region).WithMany().HasForeignKey(e => e.RegionId).OnDelete(DeleteBehavior.Restrict);
@@ -337,8 +344,15 @@ public class PreMissionAssessmentConfiguration : IEntityTypeConfiguration<PreMis
         builder.Property(x => x.ProposedBoundary).HasColumnType("geometry(Geometry,4326)");
         builder.HasIndex(x => x.ProposedBoundary).HasMethod("gist");
         builder.Property(x => x.Version).IsConcurrencyToken();
+        builder.HasIndex(x => x.ProjectId)
+            .HasDatabaseName("IX_PreMissionAssessments_ProjectId");
         builder.HasIndex(x => new { x.ManagerId, x.Status });
         builder.HasIndex(x => x.IdempotencyKey).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL AND NOT \"IsDeleted\"");
+        builder.HasOne(x => x.Project)
+            .WithMany(p => p.Assessments)
+            .HasForeignKey(x => x.ProjectId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Region).WithMany().HasForeignKey(x => x.RegionId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Manager).WithMany().HasForeignKey(x => x.ManagerId).OnDelete(DeleteBehavior.Restrict);
     }

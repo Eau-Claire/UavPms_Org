@@ -109,17 +109,19 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
     {
         var regionA = await SeedRegionOnlyAsync("202F2");
         var regionB = await SeedRegionOnlyAsync("202F2B");
+        var admin = await _world.SeedUserAsync([UserRoles.SystemAdmin]);
+        var adminClient = _world.Client(admin, UserRoles.SystemAdmin);
         var manager = await _world.SeedUserAsync([UserRoles.Manager], regionA);
         var client = _world.Client(manager, UserRoles.Manager);
 
         var lineA = await CreateLineOrThrowAsync(client, regionA, "LN-F2-A");
-        var lineB = await CreateLineOrThrowAsync(client, regionB, "LN-F2-B");
+        var lineB = await CreateLineOrThrowAsync(adminClient, regionB, "LN-F2-B");
         var t1 = await CreateTowerOrThrowAsync(client, regionA, lineA, "T1", 1, 10.770, 106.700);
         var t2 = await CreateTowerOrThrowAsync(client, regionA, lineA, "T2", 2, 10.771, 106.701);
         var t3 = await CreateTowerOrThrowAsync(client, regionA, lineA, "T3", 3, 10.772, 106.702);
         var t4 = await CreateTowerOrThrowAsync(client, regionA, lineA, "T4", 4, 10.773, 106.703);
         var tInactive = await CreateTowerOrThrowAsync(client, regionA, lineA, "T-OFF", 5, 10.774, 106.704, isActive: false);
-        var tOtherRegion = await CreateTowerOrThrowAsync(client, regionB, lineB, "T-B1", 1, 10.880, 106.880);
+        var tOtherRegion = await CreateTowerOrThrowAsync(adminClient, regionB, lineB, "T-B1", 1, 10.880, 106.880);
 
         var projectId = await CreateAndActivateProjectAsync(client, regionA, "PRJ-F2-01", [t1, t2, t3]);
 
@@ -393,11 +395,12 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         var t3 = await CreateTowerOrThrowAsync(managerClient, region, line, "T3", 3, 10.772, 106.702);
         var t4 = await CreateTowerOrThrowAsync(managerClient, region, line, "T4", 4, 10.773, 106.703);
 
-        var projectId = await CreateAndActivateProjectAsync(managerClient, region, "PRJ-F7", [t1, t2, t3, t4]);
+        var projectId = await CreateAndActivateProjectAsync(managerClient, region, "PRJ-F7", [t1, t2, t3, t4],
+            startDate: DateTime.UtcNow.AddHours(-1));
 
         // M1 bay [T1, T2]: T1 Inspected, T2 Skipped, rồi Complete
         var a1 = await CreateReadyAssessmentAsync(managerClient, region, projectId, [t1, t2],
-            DateTime.UtcNow.AddDays(1), DateTime.UtcNow.AddDays(1).AddHours(3));
+            DateTime.UtcNow.AddMinutes(5), DateTime.UtcNow.AddHours(3));
         var m1 = await CreateMissionFromAssessmentAsync(managerClient, a1, "M1 Complete", inspector, analyst, technician, drone, saveAsDraft: false);
 
         (await Be101World.PostJsonAsync(inspectorClient, $"/api/v1/missions/{m1}/assignments/accept", null)).StatusCode.Should().Be(HttpStatusCode.OK);

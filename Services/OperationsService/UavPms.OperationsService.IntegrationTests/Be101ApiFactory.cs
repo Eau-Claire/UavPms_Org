@@ -76,7 +76,7 @@ public sealed class Be101World : IDisposable
 
     public Be101ApiFactory Factory { get; } = new();
 
-    public sealed record RegionSeed(Guid RegionId, List<Guid> TowerIds);
+    public sealed record RegionSeed(Guid RegionId, List<Guid> TowerIds, Guid? ProjectId = null);
 
     public HttpClient Client(Guid userId, params string[] roles)
     {
@@ -130,10 +130,41 @@ public sealed class Be101World : IDisposable
                     Geom = new Point(105.85, 21.03 + i * 0.001) { SRID = 4326 }
                 })
                 .ToList();
+            var fixtureManager = new User
+            {
+                Id = Guid.NewGuid(),
+                FullName = $"Fixture Mgr {tag}",
+                Email = $"prj-mgr-{tag}@gate5.test",
+                Phone = string.Empty,
+                Status = "Inactive",
+                IsEmailVerified = true
+            };
+            var project = new InspectionProject
+            {
+                Id = Guid.NewGuid(),
+                ProjectCode = $"PRJ-{tag}",
+                Name = $"Project {tag}",
+                RegionId = region.Id,
+                ManagerId = fixtureManager.Id,
+                Status = InspectionProjectStatus.Active,
+                StartDate = DateTime.UtcNow.AddDays(-1),
+                EndDate = DateTime.UtcNow.AddDays(30)
+            };
+            foreach (var tower in towers)
+            {
+                project.Towers.Add(new InspectionProjectTower
+                {
+                    Id = Guid.NewGuid(),
+                    ProjectId = project.Id,
+                    TowerId = tower.Id
+                });
+            }
             db.Regions.Add(region);
             db.Towers.AddRange(towers);
+            db.Users.Add(fixtureManager);
+            db.InspectionProjects.Add(project);
             await db.SaveChangesAsync();
-            return new RegionSeed(region.Id, towers.Select(t => t.Id).ToList());
+            return new RegionSeed(region.Id, towers.Select(t => t.Id).ToList(), project.Id);
         });
 
     /// <summary>Người dùng hoạt động trong DB (đủ role) và scope theo các vùng truyền vào; SystemAdmin thường không có scope.</summary>
@@ -270,11 +301,13 @@ public sealed class Be101World : IDisposable
         int? technicianCount = 1,
         IEnumerable<Guid>? droneIds = null,
         string? idempotencyKey = null,
-        int? maxDronesLimit = 1)
+        int? maxDronesLimit = 1,
+        Guid? projectId = null)
     {
         var payload = new Dictionary<string, object?>
         {
             ["regionId"] = region.RegionId,
+            ["projectId"] = projectId ?? region.ProjectId,
             ["plannedStart"] = DateTime.UtcNow.AddDays(1),
             ["plannedEnd"] = DateTime.UtcNow.AddDays(1).AddHours(4),
             ["towerIds"] = region.TowerIds,

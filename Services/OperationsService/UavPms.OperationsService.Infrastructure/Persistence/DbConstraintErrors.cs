@@ -91,6 +91,8 @@ public static class DbConstraintErrors
             return new BusinessRuleException(ConflictErrorCodes.DuplicateTowerCode, "TowerCode already exists in this transmission line.", exception);
         if (constraint.Contains("UX_Spans_ActivePair", StringComparison.OrdinalIgnoreCase))
             return new BusinessRuleException("CONCURRENCY_CONFLICT", "Active span pair conflict; please retry.", exception);
+        if (constraint.Contains("UX_InspectionProjects_ProjectCode", StringComparison.OrdinalIgnoreCase))
+            return new BusinessRuleException(ConflictErrorCodes.DuplicateProjectCode, "ProjectCode already exists.", exception);
 
         return new BusinessRuleException("DUPLICATE_RESOURCE", "The record already exists.", exception);
     }

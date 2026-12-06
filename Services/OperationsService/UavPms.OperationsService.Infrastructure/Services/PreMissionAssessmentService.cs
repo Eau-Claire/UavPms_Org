@@ -3,10 +3,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using NetTopologySuite;
 using NetTopologySuite.Geometries;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Features.Assessments.DTOs;
 using UavPms.OperationsService.Application.Features.Assessments.Policies;
+using UavPms.OperationsService.Application.Features.Projects;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -59,7 +61,8 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         int requiredInspectors = 1,
         int requiredAnalysts = 1,
         int requiredTechnicians = 1,
-        int maxDronesLimit = 1)
+        int maxDronesLimit = 1,
+        Guid? projectId = null)
     {
         await RequireManager(ct);
 
@@ -73,6 +76,10 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             towerIds.Count != towerIds.Distinct().Count())
             throw new BusinessRuleException("INVALID_PROPOSED_SCOPE", "Cần chọn ít nhất một cột điện và không được trùng lặp.");
 
+        // Q2 = A: API V3 bắt buộc gắn với Dự án Active (DB giữ ProjectId nullable cho legacy).
+        if (!projectId.HasValue || projectId.Value == Guid.Empty)
+            throw new BusinessRuleException("PROJECT_REQUIRED", "Bắt buộc chọn dự án (projectId) khi tạo hồ sơ tiền nhiệm vụ.");
+
         // BR-08: times are stored in UTC. A value without an offset is taken as UTC, one with an offset is converted.
         plannedStart = ToUtc(plannedStart);
         plannedEnd = ToUtc(plannedEnd);
@@ -82,7 +89,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         {
             var existing = await FindByIdempotencyKeyAsync(idempotencyKey, ct);
             if (existing != null)
-                return await ReplayIdempotentCreateAsync(existing, regionId, plannedStart, plannedEnd, towerIds, boundaryWkt, new AssessmentHeadcount(requiredInspectors, requiredAnalysts, requiredTechnicians), maxDronesLimit, ct);
+                return await ReplayIdempotentCreateAsync(existing, projectId.Value, regionId, plannedStart, plannedEnd, towerIds, boundaryWkt, new AssessmentHeadcount(requiredInspectors, requiredAnalysts, requiredTechnicians), maxDronesLimit, ct);
         }
 
         EnsureValidPlannedTime(plannedStart, plannedEnd);
@@ -94,6 +101,9 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         if (!_current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase) &&
             !await _db.UserGeographicScopes.AnyAsync(x => x.UserId == _current.UserId && x.RegionId == regionId, ct))
             throw new ForbiddenException("REGION_MANAGEMENT_SCOPE_REQUIRED");
+
+        var project = await EnsureAssessmentProjectConstraintsAsync(
+            projectId.Value, regionId, plannedStart, plannedEnd, towerIds, ct);
 
         var canonicalAssets = await _db.Towers
             .Where(x => towerIds.Contains(x.Id) &&
@@ -121,6 +131,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
         var assessment = new PreMissionAssessment
         {
+            ProjectId = project.Id,
             ManagerId = _current.UserId,
             RegionId = regionId,
             PlannedStart = plannedStart,
@@ -157,7 +168,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             if (existing == null)
                 throw new BusinessRuleException("IDEMPOTENCY_CONFLICT", "An assessment with the same idempotency key is currently being processed.");
 
-            return await ReplayIdempotentCreateAsync(existing, regionId, plannedStart, plannedEnd, towerIds, boundaryWkt, new AssessmentHeadcount(requiredInspectors, requiredAnalysts, requiredTechnicians), maxDronesLimit, ct);
+            return await ReplayIdempotentCreateAsync(existing, projectId.Value, regionId, plannedStart, plannedEnd, towerIds, boundaryWkt, new AssessmentHeadcount(requiredInspectors, requiredAnalysts, requiredTechnicians), maxDronesLimit, ct);
         }
 
         try
@@ -185,6 +196,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
     private Task<PreMissionAssessment?> FindByIdempotencyKeyAsync(string idempotencyKey, CancellationToken ct) =>
         _db.PreMissionAssessments
+            .Include(a => a.Project)
             .Include(a => a.Manager)
             .Include(a => a.Mission)
             .Include(x => x.Towers).ThenInclude(a => a.Tower)
@@ -201,6 +213,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
     /// </summary>
     private async Task<PreMissionAssessment> ReplayIdempotentCreateAsync(
         PreMissionAssessment existing,
+        Guid projectId,
         Guid regionId,
         DateTime plannedStart,
         DateTime plannedEnd,
@@ -216,7 +229,8 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         var boundary = string.IsNullOrWhiteSpace(boundaryWkt) ? null : SiteFeasibilityPolicy.ParseBoundary(boundaryWkt);
         var sameBoundary = (boundary == null && existing.ProposedBoundary == null) ||
                            (boundary != null && existing.ProposedBoundary != null && boundary.EqualsTopologically(existing.ProposedBoundary));
-        var samePayload = existing.RegionId == regionId &&
+        var samePayload = existing.ProjectId == projectId &&
+                          existing.RegionId == regionId &&
                           SameInstant(existing.PlannedStart, plannedStart) &&
                           SameInstant(existing.PlannedEnd, plannedEnd) &&
                           existing.Towers.Select(t => t.TowerId).ToHashSet().SetEquals(towerIds) &&
@@ -328,6 +342,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         await RequireAssessmentReader(ct);
 
         var assessment = await _db.PreMissionAssessments
+            .Include(a => a.Project)
             .Include(a => a.Manager)
             .Include(a => a.Mission)
             .Include(x => x.Towers).ThenInclude(a => a.Tower)
@@ -390,6 +405,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         }
 
         var query = visible
+            .Include(a => a.Project)
             .Include(a => a.Manager)
             .Include(a => a.Mission)
             .Include(x => x.Towers).ThenInclude(t => t.Tower)
@@ -493,6 +509,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         await RequireManager(ct);
 
         var assessment = await _db.PreMissionAssessments
+            .Include(a => a.Project)
             .Include(a => a.Manager)
             .Include(a => a.Mission)
             .Include(x => x.Towers)
@@ -537,6 +554,12 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
         // Step 1: Site Feasibility
         var towerIds = assessment.Towers.OrderBy(x => x.Sequence).Select(x => x.TowerId).ToList();
+
+        if (assessment.ProjectId.HasValue)
+        {
+            await EnsureAssessmentProjectConstraintsAsync(
+                assessment.ProjectId.Value, assessment.RegionId, assessment.PlannedStart, assessment.PlannedEnd, towerIds, ct);
+        }
         var towers = await _db.Towers
             .Where(x => towerIds.Contains(x.Id) &&
                         (x.RegionId == assessment.RegionId || x.Region!.ParentId == assessment.RegionId))
@@ -805,6 +828,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
     private async Task<PreMissionAssessment> LoadAssessmentForMissionAsync(Guid assessmentId, CancellationToken ct) =>
         await _db.PreMissionAssessments
+            .Include(a => a.Project)
             .Include(a => a.Mission)
             .Include(x => x.Towers)
             .Include(x => x.PersonnelCandidates)
@@ -835,13 +859,24 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
     /// vì lịch, tài khoản và UAV có thể đã đổi từ lúc lưu nháp.
     /// </summary>
     private async Task<DispatchPlan> ValidateDispatchAsync(
-        PreMissionAssessment assessment, CreateMissionFromAssessmentRequest request, Guid? excludeMissionId, CancellationToken ct)
+        PreMissionAssessment assessment, CreateMissionFromAssessmentRequest request, Guid? excludeMissionId, CancellationToken ct,
+        IReadOnlyCollection<Guid>? targetTowerIds = null)
     {
         if (request.Personnel == null || request.Personnel.Count == 0)
             throw new BusinessRuleException("PERSONNEL_ASSIGNMENT_REQUIRED");
 
         if (request.DroneIds == null || request.DroneIds.Count == 0)
             throw new BusinessRuleException("DRONE_ASSIGNMENT_REQUIRED");
+
+        var effectiveTargetIds = (targetTowerIds is { Count: > 0 }
+            ? targetTowerIds
+            : assessment.Towers.Select(t => t.TowerId).ToList());
+        if (assessment.ProjectId.HasValue)
+        {
+            await EnsureAssessmentProjectConstraintsAsync(
+                assessment.ProjectId.Value, assessment.RegionId, assessment.PlannedStart, assessment.PlannedEnd, effectiveTargetIds, ct);
+            await EnsureProjectTowerLockAvailableAsync(assessment.ProjectId.Value, effectiveTargetIds, excludeMissionId, ct);
+        }
 
         // BR-26/BR-28: each person once, exactly one UAV (a mission flies one UAV and books only it), and at least
         // one required member so the mission can ever be accepted (BR-30).
@@ -977,6 +1012,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             Title = request.Title,
             Description = request.Description ?? string.Empty,
             ManagerId = _current.UserId,
+            ProjectId = assessment.ProjectId,
             RegionId = assessment.RegionId,
             PlannedStart = assessment.PlannedStart,
             PlannedEnd = assessment.PlannedEnd,
@@ -1098,6 +1134,9 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             Notify(p.UserId, mission, "MISSION_DISPATCH", p.Role);
         }
 
+        // Snapshot bất biến các Span active kề cột mục tiêu tại thời điểm Dispatch (BE-REQ-202 FR-006).
+        await SnapshotAdjacentMissionSpansAsync(mission, ct);
+
         await SaveTranslatingConstraintsAsync(ct);
 
         if (_notifier != null)
@@ -1140,6 +1179,17 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
     /// </summary>
     private async Task<Mission> SaveDraftMissionAsync(PreMissionAssessment assessment, CreateMissionFromAssessmentRequest request, CancellationToken ct)
     {
+        if (assessment.ProjectId.HasValue)
+        {
+            await EnsureAssessmentProjectConstraintsAsync(
+                assessment.ProjectId.Value,
+                assessment.RegionId,
+                assessment.PlannedStart,
+                assessment.PlannedEnd,
+                assessment.Towers.Select(t => t.TowerId).ToList(),
+                ct);
+        }
+
         var personnel = request.Personnel ?? new List<MissionPersonnelAssignmentRequest>();
         var droneIds = request.DroneIds ?? new List<Guid>();
         ValidateSelectionShape(assessment, personnel, droneIds);
@@ -1203,7 +1253,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         await RequireManager(ct);
         var (mission, assessment) = await LoadDraftAsync(missionId, ct);
         await EnsureManagerHasAssessmentAccessAsync(assessment, ct);
-        return ToDraftDto(mission, assessment.Id);
+        return ToDraftDto(mission, assessment);
     }
 
     public async Task<DraftMissionDto> UpdateDraftMissionAsync(Guid missionId, UpdateDraftMissionRequest request, CancellationToken ct)
@@ -1232,7 +1282,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
         Audit(mission.Id, "MISSION_DRAFT_UPDATED", "{}", "{}", "Missions");
         await SaveTranslatingConstraintsAsync(ct);
-        return ToDraftDto(mission, assessment.Id);
+        return ToDraftDto(mission, assessment);
     }
 
     public async Task<Mission> DispatchDraftMissionAsync(Guid missionId, DispatchDraftMissionRequest? request, CancellationToken ct)
@@ -1247,7 +1297,8 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
         // Kiểm tra lại toàn bộ như lúc tạo thẳng; trượt thì ném lỗi trước khi ghi gì, nháp giữ nguyên để sửa tiếp.
         var dispatchRequest = DraftAsRequest(mission, assessment.Id, request?.ConfirmationDeadline);
-        var plan = await ValidateDispatchAsync(assessment, dispatchRequest, mission.Id, ct);
+        var targetIds = mission.MissionTargets.Where(t => !t.IsDeleted).Select(t => t.TowerId).ToList();
+        var plan = await ValidateDispatchAsync(assessment, dispatchRequest, mission.Id, ct, targetIds);
 
         // Booking Draft chỉ ghi lựa chọn; khi gửi xác nhận thay bằng booking Active khóa lịch thật.
         _db.ResourceBookings.RemoveRange(DraftDroneBookings(mission));
@@ -1257,7 +1308,9 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
     private async Task<(Mission Mission, PreMissionAssessment Assessment)> LoadDraftAsync(Guid missionId, CancellationToken ct)
     {
         var mission = await _db.Missions
+            .Include(m => m.Project)
             .Include(m => m.Assignments)
+            .Include(m => m.MissionTargets)
             .Include(m => m.ResourceBookings)
             .Include(m => m.PriorityDefects).ThenInclude(p => p.Category)
             .SingleOrDefaultAsync(m => m.Id == missionId, ct)
@@ -1309,10 +1362,10 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         confirmationDeadline ?? mission.ConfirmationDeadline,
         mission.ManagerInstructions);
 
-    private static DraftMissionDto ToDraftDto(Mission mission, Guid assessmentId) => new(
+    private static DraftMissionDto ToDraftDto(Mission mission, PreMissionAssessment assessment) => new(
         mission.Id,
         mission.MissionCode,
-        assessmentId,
+        assessment.Id,
         mission.Title,
         mission.Description,
         DraftPersonnel(mission),
@@ -1323,13 +1376,17 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         mission.TriggerReason,
         mission.IsImmediate,
         mission.ConfirmationDeadline,
-        mission.ManagerInstructions);
+        mission.ManagerInstructions,
+        mission.ProjectId ?? assessment.ProjectId,
+        mission.Project?.ProjectCode ?? assessment.Project?.ProjectCode,
+        mission.Project?.Name ?? assessment.Project?.Name);
 
     public async Task<PreMissionAssessment> MarkCompletedAsync(Guid assessmentId, Guid? missionId, CancellationToken ct)
     {
         await RequireManager(ct);
 
         var assessment = await _db.PreMissionAssessments
+            .Include(a => a.Project)
             .Include(a => a.Manager)
             .Include(a => a.Mission)
             .Include(x => x.Towers)
@@ -1552,6 +1609,121 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         {
             var entityNames = string.Join(", ", ex.Entries.Select(e => $"{e.Metadata.ClrType.Name} ({e.State})"));
             throw new BusinessRuleException("ASSESSMENT_CONCURRENCY_CONFLICT", $"{entityNames}: {ex.Message}");
+        }
+    }
+
+    private async Task<InspectionProject> EnsureAssessmentProjectConstraintsAsync(
+        Guid projectId,
+        Guid regionId,
+        DateTime plannedStart,
+        DateTime plannedEnd,
+        IReadOnlyCollection<Guid> towerIds,
+        CancellationToken ct)
+    {
+        var project = await _db.InspectionProjects.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == projectId, ct)
+            ?? throw new NotFoundException("InspectionProject", projectId);
+
+        if (project.Status != InspectionProjectStatus.Active)
+            throw new BusinessRuleException(ConflictErrorCodes.ProjectNotActive, "Chỉ dự án ở trạng thái Active mới được tạo hoặc điều phối MF01.");
+
+        if (project.RegionId != regionId)
+            throw new BusinessRuleException("ASSESSMENT_PROJECT_REGION_MISMATCH", "Khu vực hồ sơ MF01 phải khớp với khu vực của dự án.");
+
+        if (plannedStart < project.StartDate || plannedEnd > project.EndDate)
+            throw new BusinessRuleException("ASSESSMENT_OUTSIDE_PROJECT_DATES", "Khung thời gian MF01/nhiệm vụ phải nằm trong khung ngày của dự án.");
+
+        var scopeTowerIds = await _db.InspectionProjectTowers.AsNoTracking()
+            .Where(pt => pt.ProjectId == projectId)
+            .Select(pt => pt.TowerId)
+            .ToListAsync(ct);
+        var scopeSet = scopeTowerIds.ToHashSet();
+        if (towerIds.Any(id => !scopeSet.Contains(id)))
+            throw new BusinessRuleException("TOWER_OUTSIDE_PROJECT_SCOPE", "Toàn bộ cột điện của MF01/nhiệm vụ phải thuộc phạm vi hiện tại của dự án.");
+
+        return project;
+    }
+
+    private async Task EnsureProjectTowerLockAvailableAsync(
+        Guid projectId,
+        IReadOnlyCollection<Guid> targetTowerIds,
+        Guid? excludeMissionId,
+        CancellationToken ct)
+    {
+        if (targetTowerIds.Count == 0)
+            return;
+
+        // Kiểm tra toàn DB xem có cột nào đang bị Mission đã điều phối khác CÙNG dự án giữ hay không.
+        var lockedTowers = await _db.MissionTargets.AsNoTracking()
+            .Where(mt => targetTowerIds.Contains(mt.TowerId)
+                && mt.Mission != null && !mt.Mission.IsDeleted
+                && (!excludeMissionId.HasValue || mt.MissionId != excludeMissionId.Value)
+                && mt.Mission.ProjectId == projectId
+                && mt.Mission.Status != MissionStatus.Draft
+                && mt.Mission.Status != MissionStatus.Completed
+                && mt.Mission.Status != MissionStatus.Cancelled)
+            .Select(mt => mt.Tower != null ? mt.Tower.TowerCode : mt.TowerId.ToString())
+            .Distinct()
+            .ToListAsync(ct);
+
+        if (lockedTowers.Count > 0)
+        {
+            throw new BusinessRuleException(
+                ConflictErrorCodes.TowerLockedInProject,
+                $"Cột đang bị nhiệm vụ đã điều phối khác trong cùng dự án giữ: {string.Join(", ", lockedTowers)}.");
+        }
+    }
+
+    private async Task SnapshotAdjacentMissionSpansAsync(Mission mission, CancellationToken ct)
+    {
+        var targetTowerIds = mission.MissionTargets
+            .Where(t => !t.IsDeleted)
+            .Select(t => t.TowerId)
+            .Distinct()
+            .ToList();
+        if (targetTowerIds.Count == 0)
+            return;
+
+        var candidateSpans = await _db.Spans.AsNoTracking()
+            .Include(s => s.FromTower)
+            .Include(s => s.ToTower)
+            .Where(s => s.IsActive && (targetTowerIds.Contains(s.FromTowerId) || targetTowerIds.Contains(s.ToTowerId)))
+            .ToListAsync(ct);
+
+        var adjacentSpans = ProjectRules.SelectAdjacentActiveSpans(candidateSpans, targetTowerIds);
+        if (adjacentSpans.Count == 0)
+            return;
+
+        var factory = NtsGeometryServices.Instance.CreateGeometryFactory(4326);
+        foreach (var span in adjacentSpans)
+        {
+            if (mission.MissionSpans.Any(ms => ms.SpanId == span.Id))
+                continue;
+
+            var coords = span.Geom?.Coordinates.Select(c => new Coordinate(c.X, c.Y)).ToArray();
+            if (coords is not { Length: >= 2 } && span.FromTower?.Geom != null && span.ToTower?.Geom != null)
+            {
+                coords =
+                [
+                    new Coordinate(span.FromTower.Geom.Coordinate.X, span.FromTower.Geom.Coordinate.Y),
+                    new Coordinate(span.ToTower.Geom.Coordinate.X, span.ToTower.Geom.Coordinate.Y)
+                ];
+            }
+
+            var snapshotGeom = factory.CreateLineString(coords ?? []);
+            snapshotGeom.SRID = 4326;
+
+            var missionSpan = new MissionSpan
+            {
+                Id = Guid.NewGuid(),
+                MissionId = mission.Id,
+                SpanId = span.Id,
+                SnapshotGeom = snapshotGeom,
+                SpanCodeSnapshot = span.SpanCode,
+                SequenceOrder = span.SequenceOrder
+            };
+            mission.MissionSpans.Add(missionSpan);
+            _db.MissionSpans.Add(missionSpan);
         }
     }
 }

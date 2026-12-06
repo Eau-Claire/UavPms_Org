@@ -71,6 +71,9 @@ public class UpdateMissionCommandHandler : IRequestHandler<UpdateMissionCommand,
             Id = misison.Id,
             MissionCode = misison.MissionCode,
             Title = misison.Title,
+            ProjectId = misison.ProjectId,
+            ProjectCode = misison.Project?.ProjectCode,
+            ProjectName = misison.Project?.Name,
             PreMissionAssessmentId = misison.PreMissionAssessmentId,
             PreMissionAssessmentCode = misison.PreMissionAssessmentId is Guid assessmentId
                 ? AssessmentMappingExtensions.AssessmentCode(assessmentId)

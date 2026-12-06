@@ -29,13 +29,14 @@ public class GenericRepository<T> : IGenericRepository<T> where T : class
             object query = typeof(T) == typeof(Tower) ? access.ApplyToTowers(_context.Towers)
                 : typeof(T) == typeof(TransmissionLine) ? access.ApplyToTransmissionLines(_context.TransmissionLines)
                 : typeof(T) == typeof(Span) ? access.ApplyToSpans(_context.Spans)
+                : typeof(T) == typeof(InspectionProject) ? access.ApplyToProjects(_context.InspectionProjects)
                 : typeof(T) == typeof(Region) ? access.ApplyToRegions(_context.Regions)
                 : _context.Set<T>();
             return (IQueryable<T>)query;
         }
     }
 
-    public async Task<T?> GetByIdAsync(Guid id, bool track = true) =>
+    public virtual async Task<T?> GetByIdAsync(Guid id, bool track = true) =>
         await (track ? ReadQuery : ReadQuery.AsNoTracking()).FirstOrDefaultAsync(e => EF.Property<Guid>(e, "Id") == id);
 
     public async Task<IReadOnlyList<T>> GetAllAsync(bool track = false) =>

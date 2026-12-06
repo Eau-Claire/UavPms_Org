@@ -13,6 +13,11 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
     {
     }
 
+    public override async Task<Mission?> GetByIdAsync(Guid id, bool track = true) =>
+        await (track ? ReadQuery : ReadQuery.AsNoTracking())
+            .Include(m => m.Project)
+            .FirstOrDefaultAsync(m => m.Id == id);
+
     public async Task<(IReadOnlyList<Mission> Items, int TotalCount)> GetMissionsPagedAsync(
         int page,
         int pageSize,
@@ -26,6 +31,7 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
         var query = MissionScope.Operational(_context, _context.CurrentUser)
             .Include(m => m.Assignments.Where(a => a.Status == MissionAssignmentStatus.Active)).ThenInclude(a => a.User)
             .Include(m => m.PriorityDefects).ThenInclude(p => p.Category)
+            .Include(m => m.Project)
             .Include(m => m.Region)
             .Include(m => m.Manager)
             .AsQueryable();
@@ -97,6 +103,7 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
             .Include(m => m.PriorityDefects).ThenInclude(p => p.Category)
             .Include(m => m.Manager)
             .Include(m => m.Uav)
+            .Include(m => m.Project)
             .Include(m => m.Region)
             .Include(m => m.Assignments.Where(a => a.Status == MissionAssignmentStatus.Active)).ThenInclude(a => a.User)
             .Where(m => m.Assignments.Any(a => a.UserId == userId && a.Status == MissionAssignmentStatus.Active) || m.ManagerId == userId)
@@ -111,12 +118,14 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
             .Include(m => m.PriorityDefects).ThenInclude(p => p.Category)
             .Include(m => m.Manager)
             .Include(m => m.Uav)
+            .Include(m => m.Project)
             .Include(m => m.Region)
             .Include(m => m.Schedule)
             .Include(m => m.Assignments).ThenInclude(a => a.User)
             .Include(m => m.CheckIns)
             .Include(m => m.MissionTargets)
                 .ThenInclude(t => t.Tower)
+            .Include(m => m.MissionSpans.Where(s => !s.IsDeleted))
             .FirstOrDefaultAsync(m => m.Id == id);
     }
 

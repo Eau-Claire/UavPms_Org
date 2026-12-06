@@ -14,7 +14,8 @@ public record CreateAssessmentRequest(
     int? InspectorCount = null,
     int? AnalystCount = null,
     int? TechnicianCount = null,
-    int? MaxDronesLimit = null
+    int? MaxDronesLimit = null,
+    Guid? ProjectId = null
 )
 {
     [JsonExtensionData]
@@ -99,7 +100,10 @@ public record DraftMissionDto(
     string? EmergencyReason,
     bool IsImmediate,
     DateTime? ConfirmationDeadline,
-    string? ManagerInstructions
+    string? ManagerInstructions,
+    Guid? ProjectId = null,
+    string? ProjectCode = null,
+    string? ProjectName = null
 );
 
 public record DroneMetricSubmitDto(
@@ -217,7 +221,10 @@ public record PreMissionAssessmentDto(
     int InspectorCount = 1,
     int AnalystCount = 1,
     int TechnicianCount = 1,
-    int MaxDronesLimit = 1
+    int MaxDronesLimit = 1,
+    Guid? ProjectId = null,
+    string? ProjectCode = null,
+    string? ProjectName = null
 )
 {
     public Guid? CompletedMissionId => ConsumedByMissionId;

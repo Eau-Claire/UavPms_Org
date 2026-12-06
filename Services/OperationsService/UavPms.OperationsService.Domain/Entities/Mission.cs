@@ -22,6 +22,7 @@ public class Mission : BaseEntity
     public DateTime? StartedAt { get; set; }
     public DateTime? EndedAt { get; set; }
     public string Description { get; set; } = string.Empty;
+    public Guid? ProjectId { get; set; }
     public Guid? RegionId { get; set; }
     public Guid? ScheduleId { get; set; }
     public MissionType MissionType { get; set; } = MissionType.AdHoc;
@@ -45,6 +46,7 @@ public class Mission : BaseEntity
     public virtual User? Manager { get; set; }
     public virtual User? AssignedToUser { get; set; }
     public virtual Uav? Uav { get; set; }
+    public virtual InspectionProject? Project { get; set; }
     public virtual Region? Region { get; set; }
     public virtual InspectionSchedule? Schedule { get; set; }
     public virtual PreMissionAssessment? PreMissionAssessment { get; set; }
@@ -55,6 +57,7 @@ public class Mission : BaseEntity
 
     public virtual ICollection<MissionPriorityDefect> PriorityDefects { get; set; } = new List<MissionPriorityDefect>();
     public virtual ICollection<MissionTarget> MissionTargets { get; set; } = new List<MissionTarget>();
+    public virtual ICollection<MissionSpan> MissionSpans { get; set; } = new List<MissionSpan>();
     public virtual ICollection<MissionFlightLog> MissionFlightLogs { get; set; } = new List<MissionFlightLog>();
     public virtual ICollection<InspectionMedia> InspectionMedias { get; set; } = new List<InspectionMedia>();
     public virtual ICollection<IncidentReport> IncidentReports { get; set; } = new List<IncidentReport>();

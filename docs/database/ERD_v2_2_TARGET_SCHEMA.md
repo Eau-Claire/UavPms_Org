@@ -31,10 +31,13 @@ Physical names are PascalCase (EF default). "Audit" = `CreatedAt, CreatedBy, Upd
 | `DroneTechnicalInspections` | Rename `TechnicianUserId` → `TechnicianId` |
 | `DroneTechnicalMetrics` | Drop `Critical` (use `Severity = 'Critical'`) |
 | `InspectionSchedules` | Drop `CreatedByUserId` (use audit `CreatedBy`). CHECK `CK_InspectionSchedules_RecurrenceRule` (non-blank RRULE) |
-| `PreMissionAssessments` | Drop `ConsumedByMissionId` (use `Missions.PreMissionAssessmentId`) |
+| `InspectionProjects` (V3 `BE-REQ-202`) | Tầng Dự án kiểm tra (1 Region): `Id, ProjectCode varchar(50), Name varchar(200), Description text, RegionId (FK Regions RESTRICT), ManagerId (FK Users RESTRICT), Status varchar(30) ('Draft'/'Active'/'Completed'/'Cancelled'), StartDate timestamptz, EndDate timestamptz, EarlyCloseReason varchar(500) NULL, ClosedAt timestamptz NULL, ClosedById (FK Users RESTRICT) NULL, Version uint` + audit. Partial unique `UX_InspectionProjects_ProjectCode (ProjectCode) WHERE NOT IsDeleted` |
+| `InspectionProjectTowers` (V3 `BE-REQ-202`) | Phạm vi cột của Dự án: `Id, ProjectId (FK InspectionProjects CASCADE), TowerId (FK Towers RESTRICT), IsInspected bool DEFAULT false, LastConfirmedAt timestamptz NULL` + audit. Partial unique `UX_InspectionProjectTowers_ProjectId_TowerId (ProjectId, TowerId) WHERE NOT IsDeleted` |
+| `PreMissionAssessments` | Drop `ConsumedByMissionId` (use `Missions.PreMissionAssessmentId`). **V3 (`BE-REQ-202`)**: Add `ProjectId uuid NULL` (`Q2=A`, FK `InspectionProjects` RESTRICT; nullable cho dữ liệu legacy, bắt buộc qua API V3) |
 | `PreMissionAssessmentTowers` (new) | `Id, AssessmentId, TowerId, Sequence` + audit. Unique `(AssessmentId, TowerId)` |
 | `PreMissionAssessmentPersonnel` / `PreMissionAssessmentDrones` | Drop `IsEligible` |
-| `Missions` | Drop `InspectorId`, `ScheduledStartAt`, `EmergencyReason`, `PriorityDefectsJson`, `IsOverdueNotified`. Add `OverdueNotifiedAt timestamptz NULL` |
+| `Missions` | Drop `InspectorId`, `ScheduledStartAt`, `EmergencyReason`, `PriorityDefectsJson`, `IsOverdueNotified`. Add `OverdueNotifiedAt timestamptz NULL`. **V3 (`BE-REQ-202`)**: Add `ProjectId uuid NULL` (`Q2=A`, FK `InspectionProjects` RESTRICT, kế thừa từ MF01) |
+| `MissionSpans` (V3 `BE-REQ-202`) | Snapshot bất biến khoảng cột kề lúc Dispatch: `Id, MissionId (FK Missions CASCADE), SpanId (FK Spans RESTRICT), SpanCodeSnapshot varchar(100), SequenceOrder int, SnapshotGeom geometry(LineString,4326)` + audit. Unique `UX_MissionSpans_MissionId_SpanId (MissionId, SpanId) WHERE NOT IsDeleted`, GIST `IX_MissionSpans_SnapshotGeom` |
 | `MissionPriorityDefects` (new) | PK `(MissionId, CategoryId)`, no audit columns |
 | `MissionTargets` | `AssetId` → `TowerId` (FK `Towers`). Unique `(MissionId, TowerId)` |
 | `MissionAssignments` | Rename `AssignedByUserId` → `AssignedById` (FK `Users`) |

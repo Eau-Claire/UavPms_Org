@@ -71,6 +71,10 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task ConfirmAssetsAsync(Guid missionId, string boundaryWkt, IReadOnlyCollection<Guid> towerIds, CancellationToken ct)
     {
         var mission = await ManagedMission(missionId, ct); RequirePreExecution(mission);
+        // Q3 = A (BE-REQ-005 FR-006): sau Dispatch (rời Draft) khóa cứng targets để giữ nguyên cột khóa & snapshot MissionSpans.
+        if (mission.Status != MissionStatus.Draft)
+            throw new BusinessRuleException(ConflictErrorCodes.MissionLockedAfterDispatch,
+                "Không thể sửa danh sách cột mục tiêu sau khi nhiệm vụ đã được điều phối.");
         if (towerIds.Count == 0) throw new BusinessRuleException("MISSION_TARGET_REQUIRED");
         var distinct = towerIds.Distinct().ToArray(); if (distinct.Length != towerIds.Count) throw new BusinessRuleException("DUPLICATE_TOWER");
         var regionId = mission.RegionId ?? throw new BusinessRuleException("MISSION_REGION_REQUIRED");
@@ -673,6 +677,28 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         // BR-45: the UAV becomes Idle (unless another In Progress mission flies it) and every Active booking is released.
         await MissionResourceGuard.ReleaseUavAsync(_db, m.UavId, m.Id, ct);
         await MissionResourceGuard.EndActiveBookingsAsync(_db, m.Id, ResourceBookingStatus.Released, ct);
+
+        // Q1 = A: đồng bộ trạng thái cột đã xác nhận kiểm tra sang InspectionProjectTowers khi đóng Mission.
+        if (m.ProjectId.HasValue)
+        {
+            var inspectedTowerIds = m.MissionTargets
+                .Where(t => !t.IsDeleted && t.InspectionStatus == MissionTargetInspectionStatus.Inspected)
+                .Select(t => t.TowerId)
+                .Distinct()
+                .ToList();
+            if (inspectedTowerIds.Count > 0)
+            {
+                var projectTowers = await _db.InspectionProjectTowers
+                    .Where(pt => pt.ProjectId == m.ProjectId.Value && inspectedTowerIds.Contains(pt.TowerId))
+                    .ToListAsync(ct);
+                var confirmedAt = m.EndedAt ?? DateTime.UtcNow;
+                foreach (var pt in projectTowers)
+                {
+                    pt.IsInspected = true;
+                    pt.LastConfirmedAt ??= confirmedAt;
+                }
+            }
+        }
 
         // Tự lưu MissionFlightLog từ telemetry tích lũy trên RAM nếu chưa có flight log upload tay.
         await TrySaveFlightLogFromTelemetryAsync(m, ct);

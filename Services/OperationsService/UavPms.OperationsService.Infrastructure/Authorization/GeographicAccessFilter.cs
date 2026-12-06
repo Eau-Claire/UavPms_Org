@@ -74,6 +74,14 @@ public sealed class GeographicAccessFilter
         return lines.Where(line => regionIds.Contains(line.RegionId));
     }
 
+    public IQueryable<InspectionProject> ApplyToProjects(IQueryable<InspectionProject> projects)
+    {
+        if (IsSystemAdmin) return projects;
+        if (IsAnonymous) return projects.Where(_ => false);
+        var regionIds = ScopedRegionIds(_currentUser!.UserId);
+        return projects.Where(project => regionIds.Contains(project.RegionId));
+    }
+
     public IQueryable<Span> ApplyToSpans(IQueryable<Span> spans)
     {
         if (IsSystemAdmin) return spans;

@@ -26,6 +26,36 @@ public static class ConflictErrorCodes
     /// <summary>Tuyến vẫn còn cột điện chưa xóa nên không thể xóa hoặc đổi vùng.</summary>
     public const string LineHasTowers = "LINE_HAS_TOWERS";
 
+    /// <summary>Mã dự án đã tồn tại trên bản ghi chưa xóa mềm.</summary>
+    public const string DuplicateProjectCode = "DUPLICATE_PROJECT_CODE";
+
+    /// <summary>Dự án chưa ở trạng thái Active nên không thể tạo MF01 hoặc Mission.</summary>
+    public const string ProjectNotActive = "PROJECT_NOT_ACTIVE";
+
+    /// <summary>Không thể đóng/hủy dự án khi còn nhiệm vụ đã điều phối chưa kết thúc.</summary>
+    public const string ProjectHasActiveMissions = "PROJECT_HAS_ACTIVE_MISSIONS";
+
+    /// <summary>Thu hẹp khung ngày dự án làm MF01 hoặc nhiệm vụ hiệu lực vượt khung.</summary>
+    public const string ProjectDateRangeConflict = "PROJECT_DATE_RANGE_CONFLICT";
+
+    /// <summary>Không thể đổi vùng dự án khi đã kích hoạt hoặc đã có cột/MF01/nhiệm vụ.</summary>
+    public const string ProjectRegionLocked = "PROJECT_REGION_LOCKED";
+
+    /// <summary>Trạng thái dự án không hợp lệ cho thao tác hiện tại.</summary>
+    public const string InvalidProjectState = "INVALID_PROJECT_STATE";
+
+    /// <summary>Cột đang bị nhiệm vụ đã điều phối khác trong cùng dự án giữ.</summary>
+    public const string TowerLockedInProject = "TOWER_LOCKED_IN_PROJECT";
+
+    /// <summary>Không thể bỏ cột đã có kết quả kiểm tra hoặc media/anomaly trong dự án.</summary>
+    public const string TowerHasInspectionResult = "TOWER_HAS_INSPECTION_RESULT";
+
+    /// <summary>Không thể bỏ cột đang nằm trong MF01 hoặc nhiệm vụ hiệu lực của dự án.</summary>
+    public const string TowerInActiveAssessmentOrMission = "TOWER_IN_ACTIVE_ASSESSMENT_OR_MISSION";
+
+    /// <summary>Nhiệm vụ đã điều phối không được phép sửa danh sách cột mục tiêu (BE-REQ-005 FR-006).</summary>
+    public const string MissionLockedAfterDispatch = "MISSION_LOCKED_AFTER_DISPATCH";
+
     private static readonly HashSet<string> Codes = new(StringComparer.Ordinal)
     {
         "INVALID_MISSION_STATE",
@@ -56,7 +86,17 @@ public static class ConflictErrorCodes
         AssessmentDraftExists,
         DuplicateLineCode,
         DuplicateTowerCode,
-        LineHasTowers
+        LineHasTowers,
+        DuplicateProjectCode,
+        ProjectNotActive,
+        ProjectHasActiveMissions,
+        ProjectDateRangeConflict,
+        ProjectRegionLocked,
+        InvalidProjectState,
+        TowerLockedInProject,
+        TowerHasInspectionResult,
+        TowerInActiveAssessmentOrMission,
+        MissionLockedAfterDispatch
     };
 
     public static bool IsConflict(string? code)

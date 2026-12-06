@@ -24,6 +24,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<TransmissionLine> TransmissionLines => Set<TransmissionLine>();
     public DbSet<Tower> Towers => Set<Tower>();
     public DbSet<Span> Spans => Set<Span>();
+    public DbSet<InspectionProject> InspectionProjects => Set<InspectionProject>();
+    public DbSet<InspectionProjectTower> InspectionProjectTowers => Set<InspectionProjectTower>();
     public DbSet<Uav> Uavs => Set<Uav>();
     public DbSet<Mission> Missions => Set<Mission>();
     public DbSet<MissionCommunicationLog> MissionCommunicationLogs => Set<MissionCommunicationLog>();
@@ -33,6 +35,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<ResourceBooking> ResourceBookings => Set<ResourceBooking>();
     public DbSet<MissionPriorityDefect> MissionPriorityDefects => Set<MissionPriorityDefect>();
     public DbSet<MissionTarget> MissionTargets => Set<MissionTarget>();
+    public DbSet<MissionSpan> MissionSpans => Set<MissionSpan>();
     public DbSet<MissionFlightLog> MissionFlightLogs => Set<MissionFlightLog>();
     public DbSet<InspectionMedia> InspectionMedia => Set<InspectionMedia>();
     public DbSet<DefectCategory> DefectCategories => Set<DefectCategory>();

@@ -181,9 +181,28 @@ public class BottomUpModularIntegrationTests
         Guid assessmentId;
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
+            var project = new InspectionProject
+            {
+                Id = Guid.NewGuid(),
+                ProjectCode = $"PRJ-{tag}-L1",
+                Name = $"Project {tag} L1",
+                RegionId = regionId,
+                ManagerId = managerId,
+                Status = InspectionProjectStatus.Active,
+                StartDate = DateTime.UtcNow.AddDays(-1),
+                EndDate = plannedEnd.AddDays(5),
+                Towers = new List<InspectionProjectTower>
+                {
+                    new() { Id = Guid.NewGuid(), TowerId = tower1Id },
+                    new() { Id = Guid.NewGuid(), TowerId = tower2Id }
+                }
+            };
+            db.InspectionProjects.Add(project);
+            await db.SaveChangesAsync();
+
             var assessmentService = new PreMissionAssessmentService(db, UserContext(managerId, UserRoles.Manager));
             var assessment = await assessmentService.CreateAsync(
-                regionId, plannedStart, plannedEnd, new[] { tower1Id, tower2Id }, CancellationToken.None);
+                regionId, plannedStart, plannedEnd, new[] { tower1Id, tower2Id }, null, null, CancellationToken.None, projectId: project.Id);
 
             assessmentId = assessment.Id;
             assessment.Status.Should().Be(PreMissionAssessmentStatus.NotReady);
@@ -282,9 +301,27 @@ public class BottomUpModularIntegrationTests
         Guid assessmentId;
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
+            var project = new InspectionProject
+            {
+                Id = Guid.NewGuid(),
+                ProjectCode = $"PRJ-{tag}-L2",
+                Name = $"Project {tag} L2",
+                RegionId = regionId,
+                ManagerId = managerId,
+                Status = InspectionProjectStatus.Active,
+                StartDate = DateTime.UtcNow.AddDays(-1),
+                EndDate = plannedEnd.AddDays(5),
+                Towers = new List<InspectionProjectTower>
+                {
+                    new() { Id = Guid.NewGuid(), TowerId = towerId }
+                }
+            };
+            db.InspectionProjects.Add(project);
+            await db.SaveChangesAsync();
+
             var assessmentService = new PreMissionAssessmentService(db, UserContext(managerId, UserRoles.Manager));
             var assessment = await assessmentService.CreateAsync(
-                regionId, plannedStart, plannedEnd, new[] { towerId }, CancellationToken.None);
+                regionId, plannedStart, plannedEnd, new[] { towerId }, null, null, CancellationToken.None, projectId: project.Id);
             assessment.Status.Should().Be(PreMissionAssessmentStatus.Ready);
             assessmentId = assessment.Id;
         }

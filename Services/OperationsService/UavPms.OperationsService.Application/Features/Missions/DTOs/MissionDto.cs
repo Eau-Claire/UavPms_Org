@@ -1,3 +1,6 @@
+using UavPms.OperationsService.Application.Features.Spans.DTOs;
+using UavPms.OperationsService.Domain.Entities;
+
 namespace UavPms.OperationsService.Application.Features.Missions.DTOs;
 
 public class MissionDto
@@ -13,6 +16,9 @@ public class MissionDto
     public string InspectorEmail { get; set; } = string.Empty;
     public Guid? UavId { get; set; }
     public DateTime? ScheduledStartAt { get; set; }
+    public Guid? ProjectId { get; set; }
+    public string? ProjectCode { get; set; }
+    public string? ProjectName { get; set; }
     public Guid? RegionId { get; set; }
     public string? RegionName { get; set; }
     public Guid? ScheduleId { get; set; }
@@ -38,6 +44,7 @@ public class MissionDto
     public Guid? ManagerId { get; set; }
     public string ManagerEmail { get; set; } = string.Empty;
     public List<MissionTargetDto> Targets { get; set; } = new();
+    public List<MissionSpanDto> Spans { get; set; } = new();
     public string? AssignedToUsername { get; set; }
     public Guid? DroneId { get; set; }
     public DateTime? ConfirmationDeadline { get; set; }
@@ -57,4 +64,26 @@ public class MissionTargetDto
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public Guid? RegionId { get; set; }
+}
+
+public record MissionSpanDto(
+    Guid Id,
+    Guid SpanId,
+    string SpanCode,
+    int SequenceOrder,
+    SpanGeometryDto Geometry)
+{
+    public static MissionSpanDto From(MissionSpan span)
+    {
+        var coords = span.SnapshotGeom?.Coordinates
+            .Select(c => new[] { c.X, c.Y })
+            .ToArray() ?? [];
+
+        return new MissionSpanDto(
+            span.Id,
+            span.SpanId,
+            span.SpanCodeSnapshot,
+            span.SequenceOrder,
+            new SpanGeometryDto("LineString", coords));
+    }
 }
