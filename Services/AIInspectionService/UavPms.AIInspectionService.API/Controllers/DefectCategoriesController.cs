@@ -30,7 +30,10 @@ public class DefectCategoriesController : ControllerBase
     [HttpGet]
     [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetDefectCategories(CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(new GetDefectCategoriesQuery(), cancellationToken);

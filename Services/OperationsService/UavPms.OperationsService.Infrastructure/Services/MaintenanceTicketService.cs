@@ -715,8 +715,9 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                         a.Status == MissionAssignmentStatus.Active && !a.IsDeleted &&
                         a.MissionId == t.Anomaly!.Media!.MissionId)) || (isManager && (
                 (t.Anomaly!.TowerId != null && regionIds.Contains(t.Anomaly.Tower!.RegionId)) ||
-                (t.Anomaly!.TowerId == null && t.Anomaly.Media!.Mission!.RegionId != null
-                    && regionIds.Contains(t.Anomaly.Media.Mission.RegionId.Value)))));
+                (t.Anomaly!.Span != null && t.Anomaly.Span.TransmissionLine != null && regionIds.Contains(t.Anomaly.Span.TransmissionLine.RegionId)) ||
+                (t.Anomaly!.TowerId == null && t.Anomaly!.SpanId == null && t.Anomaly.Media != null && t.Anomaly.Media.Mission != null
+                    && t.Anomaly.Media.Mission.RegionId != null && regionIds.Contains(t.Anomaly.Media.Mission.RegionId.Value)))));
         }
 
         if (!string.IsNullOrWhiteSpace(status))
@@ -842,11 +843,15 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         throw new ForbiddenException("TICKET_WORK_REQUIRES_TECHNICIAN");
     }
 
-    /// <summary>Vùng của phiếu: theo cột điện của defect; defect chưa gắn cột thì theo vùng của nhiệm vụ.</summary>
+    /// <summary>Vùng của phiếu: theo cột điện / khoảng cột của defect; defect chưa gắn tài sản thì theo vùng của nhiệm vụ.</summary>
     private Task<Guid?> AnomalyRegionIdAsync(Guid anomalyId, CancellationToken ct) =>
         _db.DetectedAnomalies
             .Where(a => a.Id == anomalyId)
-            .Select(a => a.Tower != null ? (Guid?)a.Tower.RegionId : a.Media!.Mission!.RegionId)
+            .Select(a => a.Tower != null
+                ? (Guid?)a.Tower.RegionId
+                : (a.Span != null && a.Span.TransmissionLine != null
+                    ? (Guid?)a.Span.TransmissionLine.RegionId
+                    : (a.Media != null && a.Media.Mission != null ? a.Media.Mission.RegionId : null)))
             .FirstOrDefaultAsync(ct);
 
     /// <summary>Manager chỉ thao tác phiếu trong vùng của mình, kể cả phiếu mình phụ trách (spec §4 v2.1).</summary>

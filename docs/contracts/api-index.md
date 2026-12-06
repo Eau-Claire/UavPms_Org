@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **145 path / 186 operation.** Thiếu response schema 200: **142/186**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **157/186**.
+> **145 path / 186 operation.** Thiếu response schema 200: **142/186**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **155/186**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)

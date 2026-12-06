@@ -24,6 +24,7 @@ public class AssignAnomalyTowerCommandHandler : IRequestHandler<AssignAnomalyTow
     private readonly IAnomalyRepository _anomalyRepository;
     private readonly IGenericRepository<Tower> _towerRepository;
     private readonly IGenericRepository<Span>? _spanRepository;
+    private readonly IGenericRepository<TransmissionLine>? _lineRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMissionAccessPolicy _accessPolicy;
 
@@ -33,13 +34,15 @@ public class AssignAnomalyTowerCommandHandler : IRequestHandler<AssignAnomalyTow
         IGenericRepository<Tower> towerRepository,
         IUnitOfWork unitOfWork,
         IMissionAccessPolicy accessPolicy,
-        IGenericRepository<Span>? spanRepository = null)
+        IGenericRepository<Span>? spanRepository = null,
+        IGenericRepository<TransmissionLine>? lineRepository = null)
     {
         _anomalyRepository = anomalyRepository;
         _towerRepository = towerRepository;
         _unitOfWork = unitOfWork;
         _accessPolicy = accessPolicy;
         _spanRepository = spanRepository;
+        _lineRepository = lineRepository;
     }
 
     public async Task<AnomalyTowerAssignmentDto> Handle(AssignAnomalyTowerCommand request, CancellationToken cancellationToken)
@@ -72,6 +75,7 @@ public class AssignAnomalyTowerCommandHandler : IRequestHandler<AssignAnomalyTow
                 throw new NotFoundException(nameof(Tower), assetId);
             if (!tower.IsActive)
                 throw new BusinessRuleException("ASSET_INACTIVE", "Target tower is inactive.");
+            await EnsureTargetRegionAllowedAsync(anomaly, tower.RegionId);
 
             if (await LocationFollowsTowerAsync(anomaly, cancellationToken))
             {
@@ -99,6 +103,17 @@ public class AssignAnomalyTowerCommandHandler : IRequestHandler<AssignAnomalyTow
         if (!span.IsActive)
             throw new BusinessRuleException("ASSET_INACTIVE", "Target span is inactive.");
 
+        var spanRegionId = span.TransmissionLine?.RegionId;
+        if (!spanRegionId.HasValue && _lineRepository != null)
+        {
+            var line = await _lineRepository.GetByIdAsync(span.TransmissionLineId, false, cancellationToken);
+            if (line == null || line.IsDeleted)
+                throw new NotFoundException(nameof(TransmissionLine), span.TransmissionLineId);
+            spanRegionId = line.RegionId;
+        }
+        if (spanRegionId.HasValue)
+            await EnsureTargetRegionAllowedAsync(anomaly, spanRegionId.Value);
+
         anomaly.TargetAssetType = DetectedAnomaly.AssetTypeSpan;
         anomaly.TowerId = null;
         anomaly.SpanId = span.Id;
@@ -109,6 +124,20 @@ public class AssignAnomalyTowerCommandHandler : IRequestHandler<AssignAnomalyTow
         return new AnomalyTowerAssignmentDto(
             anomaly.Id, null, null, anomaly.ValidationStatus, anomaly.Location?.Y, anomaly.Location?.X,
             DetectedAnomaly.AssetTypeSpan, span.Id, span.SpanCode);
+    }
+
+    private async Task EnsureTargetRegionAllowedAsync(DetectedAnomaly anomaly, Guid targetRegionId)
+    {
+        // Chống gắn chéo tài sản ngoài vùng trực tiếp của Analyst hoặc khác vùng với nhiệm vụ gốc.
+        if (!await _accessPolicy.IsInDirectRegionAsync(targetRegionId))
+            throw new ForbiddenException("REGION_OUTSIDE_SCOPE");
+
+        if (anomaly.Media?.Mission?.RegionId is Guid missionRegionId &&
+            missionRegionId != Guid.Empty &&
+            targetRegionId != missionRegionId)
+        {
+            throw new BusinessRuleException("ASSET_REGION_MISMATCH", "Target asset must belong to the mission's region.");
+        }
     }
 
     private static (string AssetType, Guid AssetId) ResolveRequestedAsset(AssignAnomalyTowerCommand request)

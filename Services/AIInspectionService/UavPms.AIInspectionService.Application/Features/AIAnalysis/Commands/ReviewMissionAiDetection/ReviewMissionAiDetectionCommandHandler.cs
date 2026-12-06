@@ -36,6 +36,8 @@ public class ReviewMissionAiDetectionCommandHandler
     private readonly IGenericRepository<Notification>? _notificationRepository;
     private readonly IGenericRepository<Span>? _spanRepository;
     private readonly IUserRepository? _userRepository;
+    private readonly IGenericRepository<Tower>? _towerRepository;
+    private readonly IGenericRepository<TransmissionLine>? _lineRepository;
 
     [ActivatorUtilitiesConstructor]
     public ReviewMissionAiDetectionCommandHandler(
@@ -51,7 +53,9 @@ public class ReviewMissionAiDetectionCommandHandler
         ISystemSettingService? systemSettingService = null,
         IGenericRepository<Notification>? notificationRepository = null,
         IGenericRepository<Span>? spanRepository = null,
-        IUserRepository? userRepository = null)
+        IUserRepository? userRepository = null,
+        IGenericRepository<Tower>? towerRepository = null,
+        IGenericRepository<TransmissionLine>? lineRepository = null)
     {
         _anomalyRepository = anomalyRepository;
         _unitOfWork = unitOfWork;
@@ -66,6 +70,8 @@ public class ReviewMissionAiDetectionCommandHandler
         _notificationRepository = notificationRepository;
         _spanRepository = spanRepository;
         _userRepository = userRepository;
+        _towerRepository = towerRepository;
+        _lineRepository = lineRepository;
     }
 
     public ReviewMissionAiDetectionCommandHandler(
@@ -119,7 +125,7 @@ public class ReviewMissionAiDetectionCommandHandler
 
         if (isApproved)
         {
-            await ApplyAndValidateAssetXorAsync(anomaly, request, cancellationToken);
+            var resolvedRegionId = await ApplyAndValidateAssetXorAsync(anomaly, request, cancellationToken);
             anomaly.Confirm(_currentUser.UserId, request.Notes, request.AnalystFeedbackJson);
 
             var isEmergency = anomaly.IsEmergencySeverity(request.OverrideSeverity);
@@ -132,7 +138,7 @@ public class ReviewMissionAiDetectionCommandHandler
 
             if (isOperational && _ticketRepository != null)
             {
-                createdTaskId = await EnsureOpenMaintenanceTicketAsync(anomaly, request, isEmergency, now, cancellationToken);
+                createdTaskId = await EnsureOpenMaintenanceTicketAsync(anomaly, request, isEmergency, resolvedRegionId, now, cancellationToken);
             }
 
             if (publishConfirmed && _outboxRepository != null)
@@ -166,7 +172,7 @@ public class ReviewMissionAiDetectionCommandHandler
         return dto;
     }
 
-    private async Task ApplyAndValidateAssetXorAsync(
+    private async Task<Guid?> ApplyAndValidateAssetXorAsync(
         DetectedAnomaly anomaly,
         ReviewMissionAiDetectionCommand request,
         CancellationToken ct)
@@ -176,24 +182,20 @@ public class ReviewMissionAiDetectionCommandHandler
 
         if (request.SpanId.HasValue)
         {
-            if (_spanRepository != null)
-            {
-                var span = await _spanRepository.GetByIdAsync(request.SpanId.Value, false, ct);
-                if (span == null || span.IsDeleted)
-                    throw new NotFoundException(nameof(Span), request.SpanId.Value);
-            }
+            var regionId = await ValidateSpanAssetAsync(anomaly, request.SpanId.Value, ct);
             anomaly.SpanId = request.SpanId;
             anomaly.TowerId = null;
             anomaly.TargetAssetType = DetectedAnomaly.AssetTypeSpan;
-            return;
+            return regionId;
         }
 
         if (request.TowerId.HasValue)
         {
+            var regionId = await ValidateTowerAssetAsync(anomaly, request.TowerId.Value, ct);
             anomaly.TowerId = request.TowerId;
             anomaly.SpanId = null;
             anomaly.TargetAssetType = DetectedAnomaly.AssetTypeTower;
-            return;
+            return regionId;
         }
 
         if (!anomaly.TowerId.HasValue && !anomaly.SpanId.HasValue)
@@ -202,7 +204,7 @@ public class ReviewMissionAiDetectionCommandHandler
             {
                 anomaly.TowerId = anomaly.Media.TowerId;
                 anomaly.TargetAssetType = DetectedAnomaly.AssetTypeTower;
-                return;
+                return await ValidateTowerAssetAsync(anomaly, anomaly.TowerId.Value, ct);
             }
 
             throw new BusinessRuleException("TOWER_REQUIRED", "The detection must be linked to a tower or span before it can be confirmed.");
@@ -212,12 +214,82 @@ public class ReviewMissionAiDetectionCommandHandler
             throw new BusinessRuleException("ASSET_XOR_REQUIRED", "An anomaly cannot link to both a tower and a span.");
 
         anomaly.TargetAssetType = anomaly.TowerId.HasValue ? DetectedAnomaly.AssetTypeTower : DetectedAnomaly.AssetTypeSpan;
+        return anomaly.TowerId.HasValue
+            ? anomaly.Tower?.RegionId ?? await ResolveTowerRegionAsync(anomaly.TowerId.Value, ct)
+            : anomaly.Span?.TransmissionLine?.RegionId ?? await ResolveSpanRegionAsync(anomaly.SpanId!.Value, ct);
+    }
+
+    private async Task<Guid?> ValidateTowerAssetAsync(DetectedAnomaly anomaly, Guid towerId, CancellationToken ct)
+    {
+        if (_towerRepository == null)
+            return anomaly.Tower?.Id == towerId ? anomaly.Tower.RegionId : null;
+
+        var tower = await _towerRepository.GetByIdAsync(towerId, false, ct);
+        if (tower == null || tower.IsDeleted)
+            throw new KeyNotFoundException($"Tower '{towerId}' was not found.");
+        if (!tower.IsActive)
+            throw new BusinessRuleException("ASSET_INACTIVE", "Target tower is inactive.");
+
+        await EnsureTargetRegionAllowedAsync(anomaly, tower.RegionId);
+        return tower.RegionId;
+    }
+
+    private async Task<Guid?> ValidateSpanAssetAsync(DetectedAnomaly anomaly, Guid spanId, CancellationToken ct)
+    {
+        if (_spanRepository == null)
+            return anomaly.Span?.Id == spanId ? anomaly.Span.TransmissionLine?.RegionId : null;
+
+        var span = await _spanRepository.GetByIdAsync(spanId, false, ct);
+        if (span == null || span.IsDeleted)
+            throw new KeyNotFoundException($"Span '{spanId}' was not found.");
+        if (!span.IsActive)
+            throw new BusinessRuleException("ASSET_INACTIVE", "Target span is inactive.");
+
+        var regionId = span.TransmissionLine?.RegionId ?? await ResolveSpanRegionAsync(span.Id, ct, span.TransmissionLineId);
+        if (regionId.HasValue)
+            await EnsureTargetRegionAllowedAsync(anomaly, regionId.Value);
+
+        return regionId;
+    }
+
+    private async Task EnsureTargetRegionAllowedAsync(DetectedAnomaly anomaly, Guid targetRegionId)
+    {
+        if (!await _accessPolicy.IsInDirectRegionAsync(targetRegionId))
+            throw new ForbiddenException("REGION_OUTSIDE_SCOPE");
+
+        if (anomaly.Media?.Mission?.RegionId is Guid missionRegionId &&
+            missionRegionId != Guid.Empty &&
+            targetRegionId != missionRegionId)
+        {
+            throw new BusinessRuleException("ASSET_REGION_MISMATCH", "Target asset must belong to the mission's region.");
+        }
+    }
+
+    private async Task<Guid?> ResolveTowerRegionAsync(Guid towerId, CancellationToken ct) =>
+        _towerRepository == null ? null : (await _towerRepository.GetByIdAsync(towerId, false, ct))?.RegionId;
+
+    private async Task<Guid?> ResolveSpanRegionAsync(Guid spanId, CancellationToken ct, Guid? knownLineId = null)
+    {
+        if (_lineRepository == null)
+            return null;
+
+        var lineId = knownLineId;
+        if (!lineId.HasValue && _spanRepository != null)
+            lineId = (await _spanRepository.GetByIdAsync(spanId, false, ct))?.TransmissionLineId;
+        if (!lineId.HasValue)
+            return null;
+
+        var line = await _lineRepository.GetByIdAsync(lineId.Value, false, ct);
+        if (line == null || line.IsDeleted)
+            throw new KeyNotFoundException($"TransmissionLine '{lineId}' was not found.");
+        return line.RegionId;
     }
 
     private async Task<string> EnsureOpenMaintenanceTicketAsync(
         DetectedAnomaly anomaly,
         ReviewMissionAiDetectionCommand request,
         bool isEmergency,
+        Guid? resolvedRegionId,
         DateTime now,
         CancellationToken ct)
     {
@@ -234,7 +306,7 @@ public class ReviewMissionAiDetectionCommandHandler
             ? await _missionRepository.GetByIdAsync(missionId, false, ct)
             : null;
 
-        var managerId = await ResolveTicketManagerIdAsync(mission, anomaly, ct);
+        var managerId = await ResolveTicketManagerIdAsync(mission, anomaly, resolvedRegionId, ct);
         var priority = ResolveTicketPriority(anomaly, request.OverrideSeverity, isEmergency);
 
         var defaultSlaDays = isEmergency ? FieldReportRules.DefaultEmergencySlaDays : FieldReportRules.DefaultStandardSlaDays;
@@ -265,12 +337,12 @@ public class ReviewMissionAiDetectionCommandHandler
         return ticket.Id.ToString();
     }
 
-    private async Task<Guid> ResolveTicketManagerIdAsync(Mission? mission, DetectedAnomaly anomaly, CancellationToken ct)
+    private async Task<Guid> ResolveTicketManagerIdAsync(Mission? mission, DetectedAnomaly anomaly, Guid? resolvedRegionId, CancellationToken ct)
     {
         if (mission != null)
             return mission.ManagerId;
 
-        var regionId = anomaly.Tower?.RegionId ?? anomaly.Span?.TransmissionLine?.RegionId;
+        var regionId = resolvedRegionId ?? anomaly.Tower?.RegionId ?? anomaly.Span?.TransmissionLine?.RegionId;
         if (regionId.HasValue && _userRepository != null)
         {
             var managers = await _userRepository.GetActiveUserIdsByRoleInRegionAsync(regionId.Value, UserRoles.Manager, ct);
