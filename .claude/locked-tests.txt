@@ -124,3 +124,5 @@ Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysi
 # 2026-12-06 Human Owner duyệt sửa hẹp HC01 trong Be201TowerSpanGate5Tests.cs: loại thư mục/project *Tests* khỏi phạm vi quét static C-01 (giữ nguyên danh sách domain bản đồ cấm và mọi assertion; file vẫn khóa)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be201TowerSpanGate5Tests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Towers/Be201TopologyUnitTests.cs
+# BE-REQ-201 FIX 1 (2026-12-06, JUDGE B-01/NB-01): RED 3/3 fail (legacy RegionCode header bỏ qua V3 + region scope và tạo Tower.TransmissionLineId=null; placeholder SequenceOrder=0 gây 409 giả khi chèn cột giữa tuyến có cột đầu trong mission mở)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be201ImportScopeRegressionTests.cs
