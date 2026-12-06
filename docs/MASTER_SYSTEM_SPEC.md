@@ -202,13 +202,13 @@ flowchart LR
    - **Cập nhật Realtime (Không cần F5)**:
      - Ngay khi Check-in thành công (`MissionCheckIns` + checklist → `Ready`), BE phát **1 sự kiện SignalR** lên `/hubs/notifications` cho nhóm `mission_{id}` (và `Manager` tạo nhiệm vụ); FE tự cập nhật ngay giao diện (kèm polling dự phòng nhẹ khi ở trạng thái `Confirmed`/`Preparing`).
 4. **Bay thực tế & Telemetry Realtime (MF03)**:
-   - **Luồng dữ liệu**: Phần cứng UAV / Mission Planner → **MQTT** (topic `drone/+/telemetry`, TLS) → OperationsService giữ trạng thái trên RAM (offline > 30s) → FE nhận telemetry (kênh MQTT cho FE theo `docs/contracts/realtime-events.md` §2, JSON `camelCase`, có xác thực) → FE hiển thị vị trí UAV + pin + độ cao trên bản đồ Local-only GIS.
+   - **Luồng dữ liệu**: Phần cứng UAV / Mission Planner → **MQTT** (topic `drone/+/telemetry`, TLS) → OperationsService giữ trạng thái trên RAM (offline > 30s) → FE nối thẳng broker MQTT qua **WSS** (theo `docs/contracts/realtime-events.md` §2; broker ACL chỉ cho đọc topic của nhiệm vụ user được xem, credential ngắn hạn, không nhúng secret trong bundle FE; broker không giới hạn được quyền → chuyển qua BE) → FE hiển thị vị trí UAV + pin + độ cao trên bản đồ Local-only GIS.
    - **Quy tắc cứng MF03**:
      - Độ trễ (**delay**) đầu–cuối cho phép **≤ `10 giây`**.
      - **KHÔNG dùng script giả lập**.
      - **KHÔNG lưu lịch sử hay ghi xuống Database PostgreSQL ở BE** (chỉ trung chuyển trên RAM; cấm ghi bảng `DroneTelemetry`).
      - **Vòng đời kết nối**: FE chỉ kết nối khi ở màn tổng quan và nhiệm vụ có trạng thái thật `InProgress`; ngắt kết nối và xóa dữ liệu bộ nhớ khi rời màn hoặc nhiệm vụ `Completed`.
-     - **SignalR không dùng cho telemetry**; `/hubs/telemetry` còn trong code là legacy chờ gỡ (`docs/contracts/HANDOFF.md`).
+     - **SignalR không dùng cho telemetry**; `/hubs/telemetry` còn trong code là legacy, chỉ gỡ sau khi kiểm thử xong luồng WSS (`docs/contracts/HANDOFF.md` D-02).
 5. **Kết thúc / Hủy Mission**: Khi `Inspector`/`SystemAdmin` hoàn thành (`Completed`) hoặc `Manager`/`SystemAdmin` hủy (`Cancelled`) → BE tự động cập nhật `UAVs` về `Available` và giải phóng `ResourceBookings`.
 
 ---
@@ -235,7 +235,7 @@ flowchart LR
 
 #### 4B. Luồng Standalone Test Độc lập (`MissionId = NULL`, `TowerId = NULL`)
 - Chỉ dành cho **`Analyst`** và **`SystemAdmin`** để tải ảnh/video test độc lập.
-- **Hiện trạng BE (v2.1)**: chưa lưu `MissionId = NULL`; file standalone được gom vào **nhiệm vụ tạm mã `STD-` của chính người upload** (mỗi người một nhiệm vụ, không bao giờ gắn vào nhiệm vụ thật hay nhiệm vụ người khác). Nhiệm vụ `STD-` chỉ người upload xem, không vào dashboard/báo cáo, duyệt không sinh cảnh báo hay phiếu bảo trì. Chuyển hẳn sang `MissionId = NULL` là việc còn lại (xem `docs/RBAC_PERMISSIONS.md` §6).
+- **Hiện trạng (từ 30/11)**: đã loại khỏi giao diện vận hành; URL cũ `/ai-analysis`, `/ai-analysis/upload` chuyển về `/missions`. Chỉ kiểm tra và thẩm định ảnh trong Nhiệm vụ. Nhiệm vụ `STD-` cũ (nếu còn) chỉ người upload xem, không vào dashboard/báo cáo, không sinh phiếu bảo trì. Các quy tắc dưới đây giữ làm tham chiếu nếu mở lại.
 - Tách biệt 100% khỏi danh sách vận hành (`WHERE MissionId IS NOT NULL`), không sinh `MaintenanceTicket`, không tính vào Dashboard/Reports, không dùng lại checksum chéo với ảnh Mission thật, có Hangfire dọn file S3 quá hạn theo `SystemSettings`.
 
 ---
