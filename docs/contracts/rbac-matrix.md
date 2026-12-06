@@ -9,10 +9,10 @@
 | # | Luật |
 |---|---|
 | R1 | Đúng 5 role: `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician`. Multi-role = hợp quyền. Cấm tạo role mới; tạo user thiếu role → `400` (không tự gán `SystemAdmin`). |
-| R2 | `SystemAdmin` toàn quyền mọi endpoint nghiệp vụ, **bỏ qua** `UserGeographicScopes`. |
+| R2 | `SystemAdmin` toàn quyền mọi endpoint nghiệp vụ, **bỏ qua** `UserGeographicScopes`. **Ngoại lệ (chốt 2026-12-06, HANDOFF D-07):** thao tác sửa chữa phiếu bảo trì chỉ dành cho `Technician` được giao phiếu: bắt đầu (`Assigned`/`Open`→`InProgress`), gửi nghiệm thu (→`PendingVerification`), tải ảnh minh chứng, ghi vật tư. `SystemAdmin`/`Manager` nhận `403 TICKET_WORK_REQUIRES_TECHNICIAN`; vẫn được gán, gia hạn, trả làm lại, đóng, hủy. |
 | R3 | Vùng = **chỉ vùng gán trực tiếp**; gán vùng cha **không** kéo vùng con. User chưa có vùng → danh sách rỗng, dashboard = 0 (không phải lỗi). |
 | R4 | Nhiệm vụ: `Manager` thấy nhiệm vụ trong vùng (người tạo/phụ trách mất vùng thì mất quyền). `Inspector`/`Analyst`/`Technician` cần **assignment Active đúng vai trò VÀ vùng của nhiệm vụ**. Nhiệm vụ không vùng: chỉ `SystemAdmin`. |
-| R5 | Thấy Drone trong danh mục **không** cấp quyền telemetry. Telemetry: `SystemAdmin`; `Manager` trong vùng; `Inspector` được giao + vùng. `Analyst`/`Technician` → `403`. |
+| R5 | Thấy Drone trong danh mục **không** cấp quyền telemetry. Telemetry: `SystemAdmin`; `Manager` trong vùng; `Inspector` được giao + vùng. `Analyst`/`Technician` → `403`. Luồng FE nối thẳng broker MQTT (WSS): quyền này phải được **broker ACL** cưỡng chế theo topic của mission user được xem (HANDOFF D-02). |
 | R6 | Lọc trong SQL (`IQueryable`), không tải hết rồi lọc RAM. Kiểm ownership tại nơi đọc/ghi; quyền lấy từ JWT đã xác thực. |
 | R7 | Lỗi quyền: HTTP `403` `{ "success": false, "errorCode": "FORBIDDEN", "message": "<MÃ_CỤ_THỂ>" }`. Lỗi nghiệp vụ: HTTP `400`/`409`, mã ở `errorCode`. |
 | R8 | Endpoint `—` ở §4: không dùng JWT. `/auth/*` công khai; `/notifications/realtime/*` là đường dự phòng **nội bộ** (OperationsService → NotificationService), FE không gọi. |
@@ -35,7 +35,7 @@
 | Báo cáo | Theo vùng được gán (không vùng: chỉ Admin); `Inspector` không xem | `ReportRepository` |
 | Gán vùng cho user | `SystemAdmin` tùy ý; `Manager` chỉ vùng của chính mình | `SetUserGeographicScopesCommandHandler` |
 | Cột điện / bản đồ | Vùng được gán, hoặc cột của nhiệm vụ/phiếu đang được giao | `GeographicAccessFilter` |
-| Telemetry (REST + realtime) | R5; mất vùng/assignment/tài khoản không Active → ngắt trong ≤ 30 s | `DroneTelemetryService`, `TelemetryAccessRevalidator` |
+| Telemetry (REST + realtime) | R5; mất vùng/assignment/tài khoản không Active → ngắt trong ≤ 30 s. Kênh WSS trực tiếp: token broker ngắn hạn + ACL theo topic | `DroneTelemetryService`, `TelemetryAccessRevalidator`; broker ACL |
 | SignalR `/hubs/notifications` | `mission_{id}`: Admin, Manager phụ trách, mọi thành viên được giao Active. `assessment_{id}` / `assessments_region_{regionId}`: Admin hoặc Manager/Inspector có vùng. `maintenance_{id}`: bên liên quan phiếu + Admin; `maintenance`: chỉ Admin | `NotificationHub`, `RealtimeNotificationService` |
 
 ## 3. Mã lỗi quyền & nghiệp vụ (FE map sang câu tiếng Việt)

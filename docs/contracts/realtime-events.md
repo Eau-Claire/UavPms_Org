@@ -53,11 +53,12 @@ Dự trữ (chưa phát): `NotificationUpdated`, `NotificationDeleted`, `UnreadC
 | Độ trễ | ≤ **10 giây** từ thiết bị tới màn hình |
 | Offline | Không có gói > `Mqtt:OfflineTimeoutSeconds` (30 s) → coi là mất tín hiệu |
 | Vòng đời FE | **Chỉ kết nối** khi đang ở màn tổng quan nhiệm vụ **và** mission có trạng thái thật `InProgress`. **Ngắt + xóa cache bộ nhớ** khi rời màn hoặc mission `Completed` (hoặc `Cancelled`/`Suspended`) |
+| Kênh FE (chốt demo 2026-12-06) | FE nối **thẳng** broker qua **WSS**, subscribe `drone/{droneCode}/telemetry` (không qua BE/SignalR). Điều kiện: broker ACL chỉ cho đọc topic của mission user được xem; credential ngắn hạn, **không** nhúng secret trong bundle FE (biến build không giấu được). Broker không giới hạn được quyền → chuyển sang BE bridge |
 | Quyền | `rbac-matrix.md` R5: Admin; Manager trong vùng; Inspector được giao + vùng. Mất quyền → ngắt ≤ 30 s |
 | REST đọc nhanh | `GET /drones/{droneCode}/telemetry/latest` (từ RAM; `404` = chưa có tín hiệu từ lúc service khởi động) |
 | Không còn | `GET /missions/{id}/telemetry` (đã gỡ); lịch sử bay xem ở flight log |
 
 ### Delta hiện trạng code (xem `HANDOFF.md`)
 
-- Code vẫn còn SignalR **`/hubs/telemetry`** (`TelemetryHub`: `TelemetryUpdated`, `DroneOnline`, `DroneOffline`) + route Ocelot → **legacy theo C-04**, không thêm tính năng mới, chờ gỡ khi kênh MQTT cho FE (WebSocket broker) được chốt.
+- Code vẫn còn SignalR **`/hubs/telemetry`** (`TelemetryHub`: `TelemetryUpdated`, `DroneOnline`, `DroneOffline`) + route Ocelot → **legacy theo C-04**, không thêm tính năng mới. **Chưa gỡ** tới khi kiểm thử xong luồng WSS + broker ACL (HANDOFF D-02).
 - `DroneTelemetryDto` đang `snake_case` (`api-index.md` W-11) — giữ nguyên đến đợt đổi tên có HANDOFF.

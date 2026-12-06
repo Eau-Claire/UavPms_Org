@@ -10,7 +10,7 @@ paths:
 # BE RBAC & Geographic Scope
 
 1. Đúng 5 role `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician` (hằng `UserRoles.*`). Cấm role mới; tạo user thiếu role → `400`, không tự gán `SystemAdmin`.
-2. `SystemAdmin` **bỏ qua** `UserGeographicScopes` ở mọi truy vấn. Ngoại lệ hiện có phải ghi trong `rbac-matrix.md` (xem `HANDOFF.md` D-07).
+2. `SystemAdmin` **bỏ qua** `UserGeographicScopes` ở mọi truy vấn. Ngoại lệ duy nhất (R2): sửa chữa phiếu bảo trì chỉ Technician được giao → Admin `403`; không mở thêm quyền.
 3. Vùng = **chỉ vùng gán trực tiếp**; không kế thừa vùng con. User không vùng → rỗng.
 4. Inspector/Analyst/Technician cần **assignment Active đúng vai trò VÀ vùng**; Manager theo vùng (không ngoại lệ người tạo).
 5. Kiểm authority + ownership tại server từ claim JWT đã xác thực; từ chối bằng `ForbiddenException("<MÃ_CỤ_THỂ>")`. Thiếu claim → từ chối.
