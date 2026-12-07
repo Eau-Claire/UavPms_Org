@@ -88,14 +88,12 @@ public class TicketWorkByTechnicianTests
     }
 
     [Fact]
-    public async Task SystemAdmin_CannotUploadProofOrMaterials()
+    public async Task SystemAdmin_CannotUploadProof()
     {
         var s = await SeedAsync(TicketStatus.InProgress);
         var admin = s.As(Guid.NewGuid(), UserRoles.SystemAdmin);
         var proof = () => admin.UploadProofAsync(s.TicketId, null!, null);
-        var material = () => admin.LogMaterialAsync(s.TicketId, new LogMaterialRequest { ComponentName = "Dây", Unit = "m", QuantityUsed = 1 });
         await proof.Should().ThrowAsync<ForbiddenException>();
-        await material.Should().ThrowAsync<BusinessRuleException>().WithMessage("*ENDPOINT_GONE*");
     }
 
     [Fact]

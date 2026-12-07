@@ -140,13 +140,6 @@ public class MaintenanceAssignmentTests
                 VerificationNotes = "Đã nghiệm thu đạt yêu cầu kỹ thuật"
             })).Status.Should().Be("Closed");
 
-            // Khai báo vật tư đã ngừng nhận mới ở V3 (410 ENDPOINT_GONE, supersede FR-014).
-            var technician = new MaintenanceTicketService(db, Current(technicianId, UserRoles.Technician));
-            var lateMaterial = () => technician.LogMaterialAsync(ticketId, new LogMaterialRequest { ComponentName = "Insulator", Unit = "pcs", QuantityUsed = 1 });
-            await lateMaterial.Should().ThrowAsync<BusinessRuleException>().WithMessage("*ENDPOINT_GONE*");
-            var managerMaterial = () => manager.LogMaterialAsync(ticketId, new LogMaterialRequest { ComponentName = "Insulator", Unit = "pcs", QuantityUsed = 1 });
-            await managerMaterial.Should().ThrowAsync<BusinessRuleException>().WithMessage("*ENDPOINT_GONE*");
-
             var list = await manager.GetTicketsAsync(0, 50, "Closed", null);
             var row = list.Items.Single(t => t.Id == ticketId);
             row.TowerId.Should().NotBeNull();

@@ -163,3 +163,4 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be207GisAss
 # - Cập nhật hẹp DeleteInUseGuardTests.cs (IsActive=false / Unavailable, giữ 100% assert 409 RESOURCE_IN_ACTIVE_MISSION)
 # - BE-REQ-208 RED (2026-12-07, CI=true PostgreSQL): Be208 9/10 FAIL, Be201 2/2 FAIL, DeleteInUseGuard 4/10 FAIL (15 fail đúng lý do)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be208NoDeleteDeactivateReactivateGate5Tests.cs
+# 2026-12-07 (BE-REQ-204b): BE-REQ-204b gỡ API vật tư theo Human Owner 2026-12-07 (supersede BE-REQ-204 FR-001 410) — cập nhật hẹp Be204MaintenanceV3Gate5Tests.cs (410 -> 404, bỏ materialLogs), TicketRealtimeProgressTests.cs (gỡ case LogMaterialAsync), TicketWorkByTechnicianTests.cs (bỏ LogMaterialAsync, giữ UploadProofAsync 403); 3 file vẫn khóa

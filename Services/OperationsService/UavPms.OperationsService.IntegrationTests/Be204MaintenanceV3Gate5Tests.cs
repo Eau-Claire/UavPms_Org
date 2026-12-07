@@ -25,7 +25,7 @@ namespace UavPms.OperationsService.IntegrationTests;
 
 /// <summary>
 /// BE-REQ-204 Gate 5 Integration Tests (HTTP + JWT + PostgreSQL/PostGIS thật).
-/// Phủ FR-001..FR-007 &amp; HC-01..HC-04: 410 Gone /materials + giữ read-only MaterialLogs,
+/// Phủ FR-001..FR-007 &amp; HC-01..HC-04: 404 NotFound /materials (gỡ API ở BE-REQ-204b) + bỏ materialLogs khỏi DTO (giữ bảng MaterialLogs),
 /// điều kiện tạo phiếu &amp; tự điền MissionId/ProjectId, ActualStartedAt bất biến, D-07 + Before/After + trường kỹ thuật,
 /// VerificationNotes khi đóng, MaintenanceTicketReworks nhiều vòng, Cancel bảo toàn anomaly &amp; phân trang 1-based DESC.
 /// </summary>
@@ -251,7 +251,7 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
     }
 
     [Fact]
-    public async Task FR001_MaterialsEndpoint_Returns410Gone_AndPreservesReadOnlyMaterialLogs()
+    public async Task FR001_MaterialsEndpoint_Returns404NotFound_AndOmitsMaterialLogsFromDto()
     {
         if (!_pg.Available) return;
         var w = await SeedWorldAsync();
@@ -262,21 +262,17 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
             quantityUsed = 1,
             unit = "cuộn"
         });
-        unauthResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        unauthResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var techResp = await Client(w.TechnicianAId, UserRoles.Technician).PostAsJsonAsync(
             $"/api/v1/maintenance/tickets/{w.OpenTicketId}/materials",
             new { componentName = "Dây tiếp địa", quantityUsed = 1, unit = "cuộn" });
-        techResp.StatusCode.Should().Be(HttpStatusCode.Gone);
-        var techJson = await techResp.Content.ReadFromJsonAsync<JsonElement>();
-        techJson.GetProperty("success").GetBoolean().Should().BeFalse();
-        techJson.GetProperty("errorCode").GetString().Should().Be("ENDPOINT_GONE");
+        techResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var detailResp = await Client(w.ManagerAId, UserRoles.Manager).GetAsync($"/api/v1/maintenance/tickets/{w.OpenTicketId}");
         detailResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var detailJson = await detailResp.Content.ReadFromJsonAsync<JsonElement>();
-        var materials = detailJson.GetProperty("data").GetProperty("materialLogs").EnumerateArray().ToList();
-        materials.Should().ContainSingle(m => m.GetProperty("id").GetGuid() == w.MaterialLogId);
+        detailJson.GetProperty("data").TryGetProperty("materialLogs", out _).Should().BeFalse();
     }
 
     [Fact]
