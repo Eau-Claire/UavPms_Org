@@ -56,6 +56,18 @@ public static class ConflictErrorCodes
     /// <summary>Nhiệm vụ đã điều phối không được phép sửa danh sách cột mục tiêu (BE-REQ-005 FR-006).</summary>
     public const string MissionLockedAfterDispatch = "MISSION_LOCKED_AFTER_DISPATCH";
 
+    /// <summary>Media còn anomaly chưa bị từ chối nên không thể đánh dấu Clean (BE-REQ-205 Q3).</summary>
+    public const string MediaHasUnrejectedAnomalies = "MEDIA_HAS_UNREJECTED_ANOMALIES";
+
+    /// <summary>Media đã khóa cứng Clean nên không thể thêm lỗi Manual (BE-REQ-205 Q3).</summary>
+    public const string MediaLockedClean = "MEDIA_LOCKED_CLEAN";
+
+    /// <summary>Hoàn tất Mission yêu cầu >= 1 media hoàn tất AI hoặc đã được Analyst thẩm định (BE-REQ-205 FR-008).</summary>
+    public const string MissionCompleteRequiresMediaOrReview = "MISSION_COMPLETE_REQUIRES_MEDIA_OR_REVIEW";
+
+    /// <summary>Nhiệm vụ đã hủy nên chặn thao tác thẩm định / cắt frame / hoàn tất.</summary>
+    public const string MissionCancelled = "MISSION_CANCELLED";
+
     private static readonly HashSet<string> Codes = new(StringComparer.Ordinal)
     {
         "INVALID_MISSION_STATE",
@@ -96,7 +108,11 @@ public static class ConflictErrorCodes
         TowerLockedInProject,
         TowerHasInspectionResult,
         TowerInActiveAssessmentOrMission,
-        MissionLockedAfterDispatch
+        MissionLockedAfterDispatch,
+        MediaHasUnrejectedAnomalies,
+        MediaLockedClean,
+        MissionCompleteRequiresMediaOrReview,
+        MissionCancelled
     };
 
     public static bool IsConflict(string? code)

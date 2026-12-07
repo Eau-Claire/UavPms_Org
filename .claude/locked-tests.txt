@@ -148,3 +148,7 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/B
 # 2026-12-07 (a): Be005WorkflowRulesTests.cs: superseded by BE-REQ-204 FR-014 (bổ sung V3 technical fields khi gửi PendingVerification, giữ 100% assertion Before/After & ReworkReason)
 # 2026-12-07 (a): MaintenanceNotificationRecipientsTests.cs: superseded by BE-REQ-204 FR-014 (bổ sung V3 technical fields & VerificationNotes trong setup, giữ 100% assertion thông báo)
 # 2026-12-07 (b): TicketRealtimeProgressTests.cs: superseded by BE-REQ-204 FR-014 (TechnicianLogsMaterial assert ENDPOINT_GONE không phát realtime event; bổ sung Before proof, V3 technical fields & VerificationNotes trong setup)
+# BE-REQ-205 RED (2026-12-07): Unit 14/14 FAIL (NotImplementedException ở InspectionMediaStates stub); AI Gate 5 4/4 FAIL (thiếu 6 cột AiProcessingStatus/ReviewStatus/ParentMediaId/TimestampSeconds/ReviewedById/ReviewedAt và route /mark-clean, /captured-frames, /manual-anomalies trả 404); Operations Gate 5 2/2 FAIL (POST /complete trả 200 khi 0 media thay vì 409, thiếu cột AiProcessingStatus trên InspectionMedia)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/MediaReview/Be205AnalystMediaRulesUnitTests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be205AnalystIndependentAiGate5Tests.cs
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be205MissionCompleteAndMediaListGate5Tests.cs
