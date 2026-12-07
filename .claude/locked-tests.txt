@@ -153,3 +153,5 @@ Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/MediaRevi
 Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be205AnalystIndependentAiGate5Tests.cs
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be205MissionCompleteAndMediaListGate5Tests.cs
 # 2026-12-07 (b): Be202InspectionProjectGate5Tests.cs: superseded by BE-REQ-205 FR-006 (bổ sung FR-008: seed 1 InspectionMedia Completed ở FR007 trước /complete, giữ 100% assertion; file vẫn khóa)
+# BE-REQ-205 FIX 1 (2026-12-07, JUDGE L9): RED 1/1 fail (hủy Mission InProgress không truyền reason trả 200 thay vì 400 CANCEL_REASON_REQUIRED)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be205CancelInProgressRegressionTests.cs

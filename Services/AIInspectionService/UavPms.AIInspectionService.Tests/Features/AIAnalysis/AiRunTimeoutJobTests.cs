@@ -77,6 +77,54 @@ public class AiRunTimeoutJobTests
         (await db.AIAnalysisRuns.SingleAsync(r => r.Id == run)).Status.Should().Be(AIAnalysisStatus.Queued);
     }
 
+    [Fact]
+    public async Task L8_LegacyQueuedMediaWithoutAiRun_IsUntouched_WhileTimedOutRunMarksMediaFailed()
+    {
+        await using var db = CreateContext();
+        var legacyMedia = new InspectionMedia
+        {
+            Id = Guid.NewGuid(),
+            MissionId = Guid.NewGuid(),
+            MediaType = "Image",
+            FileUrl = "uav-media/legacy-queued.jpg",
+            AiProcessingStatus = "Queued",
+            ReviewStatus = "Pending",
+            ValidationStatus = "PendingReview"
+        };
+        var stuckMedia = new InspectionMedia
+        {
+            Id = Guid.NewGuid(),
+            MissionId = Guid.NewGuid(),
+            MediaType = "Image",
+            FileUrl = "uav-media/stuck-run.jpg",
+            AiProcessingStatus = "Processing",
+            ReviewStatus = "Pending",
+            ValidationStatus = "Processing"
+        };
+        var stuckRun = new AIAnalysisRun
+        {
+            Id = Guid.NewGuid(),
+            MediaId = stuckMedia.Id,
+            Status = AIAnalysisStatus.Processing,
+            RequestedBy = Guid.NewGuid(),
+            CreatedAt = Now.AddHours(-1),
+            StartedAt = Now.AddMinutes(-45)
+        };
+        db.InspectionMedia.AddRange(legacyMedia, stuckMedia);
+        db.AIAnalysisRuns.Add(stuckRun);
+        await SaveKeepingCreatedAtAsync(db);
+
+        (await AiRunTimeoutJob.SweepAsync(db, Now, CancellationToken.None)).Should().Be(1);
+
+        var reloadedLegacy = await db.InspectionMedia.AsNoTracking().SingleAsync(m => m.Id == legacyMedia.Id);
+        reloadedLegacy.AiProcessingStatus.Should().Be("Queued");
+        reloadedLegacy.ValidationStatus.Should().Be("PendingReview");
+
+        var reloadedStuck = await db.InspectionMedia.AsNoTracking().SingleAsync(m => m.Id == stuckMedia.Id);
+        reloadedStuck.AiProcessingStatus.Should().Be("Failed");
+        reloadedStuck.ValidationStatus.Should().Be("Failed");
+    }
+
     private static ApplicationDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options,
             Mock.Of<ICurrentUserServices>());

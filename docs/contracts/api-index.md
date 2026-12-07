@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **148 path / 189 operation.** Thiếu response schema 200: **130/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **148/189**.
+> **148 path / 189 operation.** Thiếu response schema 200: **129/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **146/189**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -106,7 +106,7 @@
 | POST | `/missions/{id}/assignments/accept` | Mission | — | — |  |
 | POST | `/missions/{id}/assignments/postpone` | Mission | operations_PostponeAssignmentRequest | — | W-10 |
 | POST | `/missions/{id}/assignments/reassign` | Mission | operations_ReassignAssignmentRequest | — | W-06 |
-| POST | `/missions/{id}/cancel` | Mission | operations_CancelMissionRequest | — |  |
+| POST | `/missions/{id}/cancel` | Mission | operations_CancelMissionRequest | operations_ApiResponse |  |
 | POST | `/missions/{id}/check-in` | Mission | operations_MissionCheckInRequest | — |  |
 | GET | `/missions/{id}/communications` | Mission | — | — |  |
 | POST | `/missions/{id}/communications` | Mission | operations_SendCommunicationRequest | — |  |

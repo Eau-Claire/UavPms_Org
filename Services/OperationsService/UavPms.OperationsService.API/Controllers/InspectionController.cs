@@ -80,6 +80,7 @@ public class InspectionController : ControllerBase
     [HttpGet("mission/{missionId:guid}")]
     [Authorize(Roles = UserRoles.AdminManagerInspectorAnalyst)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
