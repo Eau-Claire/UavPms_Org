@@ -1,0 +1,175 @@
+name: EF Core Migration Apply (C3)
+
+# Chỉ chạy tay, sau một lần "EF Core Migration Rehearsal" (ef-core-migrations.yml) thành công.
+# Không build lại SQL: chỉ apply đúng migration.sql đã rehearsal, theo thứ tự
+#   kiểm run + manifest + checksum -> kiểm lịch sử DB = from_migration -> pg_dump có timestamp
+#   -> apply -> SELECT kiểm lịch sử sau apply.
+# Rollback: pg_restore bản backup in trong log (bên trong container uavpms-db).
+
+on:
+  workflow_dispatch:
+    inputs:
+      rehearsal_run_id:
+        description: Run ID of a successful "EF Core Migration Rehearsal" run
+        required: true
+        type: string
+      confirmation:
+        description: Type APPLY_OPERATIONS_MIGRATIONS to confirm
+        required: true
+        type: string
+
+permissions: { contents: read, actions: read }
+
+concurrency: { group: production-operations-database-update, cancel-in-progress: false }
+
+env:
+  DB_CONTAINER: uavpms-db
+  DB_USER: uavpms
+  DB_NAME: uavpms
+
+jobs:
+  apply:
+    name: Apply rehearsed OperationsService migrations
+    if: ${{ inputs.confirmation == 'APPLY_OPERATIONS_MIGRATIONS' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: production
+    steps:
+      - name: Verify rehearsal run
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.rehearsal_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::Invalid rehearsal run ID."; exit 1; }
+          info="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
+          # Chỉ nhận run rehearsal thành công, chạy tay, trong chính repo này.
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            (.path | split("@")[0]) == ".github/workflows/ef-core-migrations.yml"
+            and .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success"
+            and .repository.full_name == $repo' <<<"$info" >/dev/null ||
+            { echo "::error::Run is not a successful EF Core Migration Rehearsal of this repository."; exit 1; }
+          echo "attempt=$(jq -r '.run_attempt' <<<"$info")" >>"$GITHUB_OUTPUT"
+
+      - name: Download rehearsed artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ef-migration-${{ inputs.rehearsal_run_id }}-${{ steps.run.outputs.attempt }}
+          run-id: ${{ inputs.rehearsal_run_id }}
+          github-token: ${{ github.token }}
+          path: c3-artifact
+
+      - name: Verify manifest, checksum and approved SHA
+        id: manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          sql=c3-artifact/migration.sql
+          manifest=c3-artifact/manifest.json
+          [[ -f "$sql" && ! -L "$sql" && -f "$manifest" && ! -L "$manifest" ]] || fail "Artifact files are missing."
+          git_sha="$(jq -er '.git_sha | select(test("^[0-9a-f]{40}$"))' "$manifest")" || fail "Invalid git_sha."
+          digest="$(jq -er '.sql_sha256 | select(test("^[0-9a-f]{64}$"))' "$manifest")" || fail "Invalid digest."
+          id_re='^[0-9]{14}_[A-Za-z][A-Za-z0-9_]{0,134}$'
+          from="$(jq -er '.from_migration' "$manifest")" && to="$(jq -er '.to_migration' "$manifest")" || fail "Invalid range."
+          [[ "$to" =~ $id_re ]] && { [[ "$from" == 0 ]] || [[ "$from" =~ $id_re ]]; } || fail "Invalid migration ID."
+          [[ "$(sha256sum -- "$sql" | cut -d' ' -f1)" == "$digest" ]] || fail "SQL checksum mismatch."
+          # SHA đã rehearsal phải nằm trong lịch sử main.
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$git_sha...main" --jq '.status')" || fail "Could not compare SHA with main."
+          [[ "$status" == ahead || "$status" == identical ]] || fail "Rehearsed SHA is not in main history."
+          # Danh sách migration mà SQL sẽ ghi vào lịch sử, để kiểm sau apply.
+          grep -oE "VALUES \('[0-9]{14}_[A-Za-z0-9_]+', '" "$sql" | sed -E "s/^VALUES \('([^']+)'.*/\1/" | LC_ALL=C sort -u >c3-artifact/expected_ids
+          [[ -s c3-artifact/expected_ids ]] || fail "SQL contains no migration history entries."
+          [[ "$(tail -n 1 c3-artifact/expected_ids)" == "$to" ]] || fail "Last migration in SQL does not match to_migration."
+          echo "Range: $from -> $to"; echo "Migrations in SQL:"; cat c3-artifact/expected_ids
+          { echo "from=$from"; echo "to=$to"; echo "digest=$digest"; } >>"$GITHUB_OUTPUT"
+
+      - name: Copy artifact to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          source: c3-artifact/migration.sql,c3-artifact/expected_ids
+          target: /tmp/uavpms-c3-${{ github.run_id }}
+          strip_components: 1
+
+      - name: Backup, apply and verify over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          STAGE: /tmp/uavpms-c3-${{ github.run_id }}
+          FROM_MIGRATION: ${{ steps.manifest.outputs.from }}
+          TO_MIGRATION: ${{ steps.manifest.outputs.to }}
+          DIGEST: ${{ steps.manifest.outputs.digest }}
+          DB_CONTAINER: ${{ env.DB_CONTAINER }}
+          DB_USER: ${{ env.DB_USER }}
+          DB_NAME: ${{ env.DB_NAME }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          timeout: 30s
+          command_timeout: 30m
+          envs: DEPLOY_PATH,STAGE,FROM_MIGRATION,TO_MIGRATION,DIGEST,DB_CONTAINER,DB_USER,DB_NAME
+          script: |
+            bash -s <<'C3_SCRIPT'
+            set +x
+            set -euo pipefail
+            fail() { echo "ERROR: $1"; rm -rf -- "$STAGE"; exit 1; }
+            SQL="$STAGE/migration.sql"
+            test -n "${DEPLOY_PATH:-}" || fail "DEPLOY_PATH is not configured."
+            test -s "$SQL" || fail "migration.sql not found on server."
+            [ "$(sha256sum -- "$SQL" | cut -d' ' -f1)" = "$DIGEST" ] || fail "SQL checksum mismatch on server."
+            [ "$(docker inspect "$DB_CONTAINER" --format '{{.State.Status}}')" = running ] || fail "$DB_CONTAINER is not running."
+            psql_q() { docker exec -i "$DB_CONTAINER" psql -X -qAt -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" "$@"; }
+
+            echo "========== PREFLIGHT (SELECT only) =========="
+            current="$(psql_q -c "SELECT coalesce(max(\"MigrationId\"), '0') FROM \"__EFMigrationsHistory\";")" ||
+              fail "Could not read migration history."
+            echo "Current migration: $current | release range: $FROM_MIGRATION -> $TO_MIGRATION"
+            SKIP_APPLY=false
+            if [ "$current" = "$TO_MIGRATION" ]; then
+              echo "Target already applied; only verifying."
+              SKIP_APPLY=true
+            elif [ "$current" != "$FROM_MIGRATION" ]; then
+              fail "Database is at $current, expected $FROM_MIGRATION. Re-run the rehearsal with the right from_migration."
+            fi
+
+            if [ "$SKIP_APPLY" = false ]; then
+              echo "========== BACKUP =========="
+              STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+              BACKUP_DIR="$DEPLOY_PATH/backups"
+              BACKUP="$BACKUP_DIR/${DB_NAME}_before_c3_${TO_MIGRATION%%_*}_${STAMP}.dump"
+              mkdir -p "$BACKUP_DIR"
+              docker exec "$DB_CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" -Fc -f "/tmp/c3_backup_${STAMP}.dump" || fail "pg_dump failed."
+              # Bản dump phải đọc được trước khi đụng vào schema.
+              docker exec "$DB_CONTAINER" pg_restore --list "/tmp/c3_backup_${STAMP}.dump" >/dev/null || fail "Backup is not readable."
+              docker cp "$DB_CONTAINER:/tmp/c3_backup_${STAMP}.dump" "$BACKUP"
+              docker exec "$DB_CONTAINER" rm -f "/tmp/c3_backup_${STAMP}.dump"
+              test -s "$BACKUP" || fail "Backup file is empty."
+              echo "Backup written to $BACKUP ($(du -h "$BACKUP" | cut -f1), $(stat -c %s "$BACKUP") bytes)"
+
+              echo "========== APPLY =========="
+              docker cp "$SQL" "$DB_CONTAINER:/tmp/c3_migration_${STAMP}.sql"
+              STATUS=0
+              docker exec "$DB_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" \
+                -f "/tmp/c3_migration_${STAMP}.sql" >/dev/null || STATUS=$?
+              docker exec "$DB_CONTAINER" rm -f "/tmp/c3_migration_${STAMP}.sql"
+              [ "$STATUS" -eq 0 ] || fail "Migration apply failed (exit $STATUS). Restore from $BACKUP if needed."
+            fi
+
+            echo "========== VERIFY (SELECT only) =========="
+            psql_q -c 'SELECT "MigrationId" FROM "__EFMigrationsHistory";' | LC_ALL=C sort >"$STAGE/actual_ids"
+            missing="$(LC_ALL=C comm -23 "$STAGE/expected_ids" "$STAGE/actual_ids")"
+            [ -z "$missing" ] || fail "Missing after apply: $missing"
+            [ "$(tail -n 1 "$STAGE/actual_ids")" = "$TO_MIGRATION" ] || fail "Latest migration is not $TO_MIGRATION."
+            echo "All $(wc -l <"$STAGE/expected_ids") migrations of the release are recorded. Latest five:"
+            psql_q -c 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId" DESC LIMIT 5;'
+            rm -rf -- "$STAGE"
+            C3_SCRIPT
