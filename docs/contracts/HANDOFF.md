@@ -9,7 +9,7 @@
 |---|---|
 | Spec | `MASTER_SYSTEM_SPEC.md` (v2.2 + **V3 đã chốt `2026-12-06`** — supersede `FR-012..015`, bổ sung `FR-008` của `BE-REQ-005`) + `constitution.md` **v3.0 đã áp** |
 | Branch BE | `spec/v3-scope` (BE-REQ-201..204 đã JUDGE; **BE-REQ-205 xong pha CODE/VERIFY** chờ JUDGE; migrations `AddTransmissionLinesAndSpans`, `AddInspectionProjectsAndMissionSpans`, `AddFieldReportsAndAnomalyMedia`, `AddMaintenanceTicketV3FieldsAndReworks`, `AddAnalystIndependentAiMediaStates` chờ apply qua GitHub Actions); code nền tại `feat/pr1-drone-bist-premission` |
-| OpenAPI | `openapi.json` cập nhật **2026-12-07** (`BE-REQ-203` field reports; `BE-REQ-204` `/materials` `410 Gone`; `BE-REQ-205` mở rộng `GET /inspections/mission/{missionId}` & 3 route Analyst `/mark-clean`, `/captured-frames`, `/manual-anomalies`, `/complete` `409`) |
+| OpenAPI | `openapi.json` cập nhật **2026-12-07** (`BE-REQ-203` field reports; `BE-REQ-204b` gỡ `/materials`, `materialLogs`/`materials` DTO & `MaintenanceMaterialLogged`; `BE-REQ-205` mở rộng `GET /inspections/mission/{missionId}` & 3 route Analyst `/mark-clean`, `/captured-frames`, `/manual-anomalies`, `/complete` `409`) |
 | Contract index | `api-index.md` sinh bởi `node scripts/sync/generate-api-index.mjs` — 12 cảnh báo route trùng/legacy (W-01..W-12) |
 | File đồng bộ sang FE | `.specify/memory/constitution.md`, `docs/MASTER_SYSTEM_SPEC.md`, `docs/contracts/{openapi.json,api-index.md,rbac-matrix.md,realtime-events.md,HANDOFF.md}` |
 
@@ -37,6 +37,7 @@
 | D-19 | FE | V3 (`BE-REQ-207`): BE đã code: GIS trả `targetAssetType`/`spanId`/`anchor*`, span có `openAnomalyCount`/`maxSeverity` — FE dùng `anchor*`, không dùng GPS thô | FE cập nhật bản đồ dùng `anchorLatitude`/`anchorLongitude` & tô màu span theo `openAnomalyCount`/`maxSeverity` (`double?`) |
 | D-20 | FE | V3 (`BE-REQ-207`): BE đã code: `RegionDto` (`GET /regions`, `GET /regions/{id}`) thêm `parentId` và `type` (`City`/`Province`/`Ward`) | FE đọc `parentId`/`type` từ `GET /regions` để dựng cây khu vực |
 | D-21 | FE | V3 (`BE-REQ-208` đã xong pha `CODE`/`VERIFY`): Không xóa tài sản (`Region`/`Tower`/`Line`/`Drone`) — ngừng/kích hoạt lại (`PATCH /regions/{id}/status` chỉ `SystemAdmin`, `409 REGION_HAS_ACTIVE_ASSETS` / `RESOURCE_IN_ACTIVE_MISSION`; `PUT` `towers`/`lines`/`drones` (`Unavailable`); `DELETE` cũ không đặt `IsDeleted`, trả `200` + cảnh báo `deprecated`; bật cột khôi phục `Span` cũ giữ `Id`; `includeInactive` trên list `regions`/`towers`/`lines`/`drones`, chi tiết `GET /{id}` vẫn `200`) | FE dùng `PATCH /regions/{id}/status`, `PUT` trạng thái & `includeInactive` theo `openapi.json` + `api-index.md` + `rbac-matrix.md` sau khi BE merge |
+| D-23 | FE | V3 (`BE-REQ-204b`): gỡ hẳn `POST /maintenance/tickets/{id}/materials`, bỏ `materialLogs` trên ticket DTO, bỏ `materials` trên tower history DTO và bỏ event `MaintenanceMaterialLogged` (giữ nguyên bảng DB `MaterialLogs`, không migration) | FE bỏ `logMaterial`/`normalizeMaterial`/`LogMaterialRequest`/`MaterialLog`/`materials` (làm trong `FE-REQ-204`) |
 
 D-01 đóng 2026-12-06 (export lại). Quyết định Human Owner 2026-12-06: D-02, D-05, D-07, SEC-01. Đồng bộ FE: branch riêng, đúng pha SDD, trộn có chọn lọc (không ghi đè cả bộ).
 

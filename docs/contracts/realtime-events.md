@@ -32,7 +32,7 @@
 | `AiAnalysisStatusChanged` | Run AI `Pending` / `Completed` / `Failed` (gửi người upload) | `requestId, batchId, missionId, mediaId, mediaType, status, savedDetections, errorCode, errorMessage, createdAt, completedAt` | `Completed` → gọi lại detections; `Failed` → hiện `errorMessage` |
 | `MissionLifecycleEvent` | Đổi trạng thái mission, `CHECKED_IN`, `TARGET_PROGRESS`, `OVERDUE` | `missionId, type, status, …` | Tải lại màn mission (không toast riêng) |
 | `AssessmentRealtimeEvent` | Đổi hồ sơ MF01 | `assessmentId, regionId, type, status` | Tải lại danh sách/chi tiết |
-| `MaintenanceTicketEvent` | `MaintenanceTicketCreated\|Assigned\|StatusChanged\|MaintenanceProofUploaded\|MaintenanceMaterialLogged\|MaintenanceDueDateChanged\|MaintenanceTicketClosed` | `ticketId, ticketCode, type, status, missionId, managerId, technicianId, timestamp` | Gọi `GET /maintenance/tickets/{id}` |
+| `MaintenanceTicketEvent` | `MaintenanceTicketCreated\|Assigned\|StatusChanged\|MaintenanceProofUploaded\|MaintenanceDueDateChanged\|MaintenanceTicketClosed` | `ticketId, ticketCode, type, status, missionId, managerId, technicianId, timestamp` | Gọi `GET /maintenance/tickets/{id}` |
 
 Dự trữ (chưa phát): `NotificationUpdated`, `NotificationDeleted`, `UnreadCountChanged`.
 

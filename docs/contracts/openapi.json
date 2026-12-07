@@ -2783,66 +2783,6 @@
         }
       }
     },
-    "/api/v1/maintenance/tickets/{id}/materials": {
-      "post": {
-        "tags": [
-          "MaintenanceTicket"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Gone",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/maintenance/tickets/{id}/close": {
       "put": {
         "tags": [
@@ -14569,32 +14509,6 @@
           "EmergencyInspection"
         ],
         "type": "string"
-      },
-      "operations_LogMaterialRequest": {
-        "type": "object",
-        "properties": {
-          "componentName": {
-            "type": "string",
-            "nullable": true
-          },
-          "componentCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "quantityUsed": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "unit": {
-            "type": "string",
-            "nullable": true
-          },
-          "fieldObservations": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
       },
       "operations_MarkAssessmentCompletedRequest": {
         "type": "object",

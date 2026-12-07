@@ -23,7 +23,6 @@ public class MaintenanceTicketRepository : GenericRepository<MaintenanceTicket>,
                 .ThenInclude(a => a.Category)
             .Include(t => t.Manager)
             .Include(t => t.Technician)
-            .Include(t => t.MaterialLogs)
             .Include(t => t.MaintenanceProofs)
             .FirstOrDefaultAsync(t => t.Id == id);
     }
@@ -39,7 +38,6 @@ public class MaintenanceTicketRepository : GenericRepository<MaintenanceTicket>,
                 .ThenInclude(a => a.Category)
             .Include(t => t.Manager)
             .Include(t => t.Technician)
-            .Include(t => t.MaterialLogs)
             .Include(t => t.MaintenanceProofs)
             .FirstOrDefaultAsync(t => t.TicketCode == ticketCode);
     }
@@ -80,7 +78,6 @@ public class MaintenanceTicketRepository : GenericRepository<MaintenanceTicket>,
             .Include(t => t.Anomaly!)
                 .ThenInclude(a => a.Category)
             .Include(t => t.MaintenanceProofs)
-            .Include(t => t.MaterialLogs)
             .OrderByDescending(t => t.CreatedAt).ThenBy(t => t.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .AsSplitQuery()

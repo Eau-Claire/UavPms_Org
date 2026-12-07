@@ -128,20 +128,6 @@ public class MaintenanceTicketController : ControllerBase
     }
 
     /// <summary>
-    /// [V3 Deprecated] Khai báo vật tư đã ngừng nhận mới (410 Gone); giữ nguyên dữ liệu cũ ở GET chi tiết phiếu.
-    /// </summary>
-    [HttpPost("{id:guid}/materials")]
-    [Authorize]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status410Gone)]
-    public IActionResult LogMaterial([FromRoute] Guid id)
-    {
-        return StatusCode(
-            StatusCodes.Status410Gone,
-            new ApiResponse(false, "Material logging endpoint has been retired in V3; historical MaterialLogs remain read-only on ticket details.", ErrorCode: "ENDPOINT_GONE"));
-    }
-
-    /// <summary>
     /// Nghiệm thu và đóng phiếu bảo trì (Chỉ dành cho Manager hoặc Admin; bắt buộc verificationNotes)
     /// </summary>
     [HttpPut("{id:guid}/close")]

@@ -33,7 +33,7 @@
 | Check-in | Chỉ `Inspector` được giao; GPS ≤ `Mission:CheckInGeofenceRadiusMeters` (50 m) quanh cột `sequence = 1` | `MissionLifecycleService.CheckInAsync` |
 | Bay (`start`) | Chỉ từ `Ready`; `Inspector` đã check-in hoặc `SystemAdmin` | `MissionLifecycleService` |
 | Tiến độ từng cột | `SystemAdmin`; `Inspector` được giao đã Accept; chỉ khi `InProgress`; bỏ qua cần lý do 5–500 ký tự | `RecordTargetProgressAsync` |
-| Phiếu bảo trì | Admin tất cả; `Manager` phiếu trong vùng (`Tower`/`Span`/`Mission`: create chỉ khi `Confirmed` & chưa có phiếu mở, assign, due-date, trả làm lại bắt buộc `reworkReason` → `MaintenanceTicketReworks`, đóng bắt buộc `verificationNotes`, hủy bắt buộc `cancelReason` giữ nguyên `DetectedAnomaly`); `Technician` phiếu được giao **hoặc** phiếu `Open` của mission mình. Start (`StartedAt` bất biến)/proof/gửi nghiệm thu (`≥1 Before` + `≥1 After` + `RootCause`/`CorrectiveAction`/`ExecutionMethod`/`ActualCompletedAt`): **chỉ Technician được giao** (`D-07`, Admin/Manager → `403`). `POST /materials` → **`410 Gone`** (giữ `MaterialLogs` read-only) | `MaintenanceTicketService`, `MaintenanceTicketController` |
+| Phiếu bảo trì | Admin tất cả; `Manager` phiếu trong vùng (`Tower`/`Span`/`Mission`: create chỉ khi `Confirmed` & chưa có phiếu mở, assign, due-date, trả làm lại bắt buộc `reworkReason` → `MaintenanceTicketReworks`, đóng bắt buộc `verificationNotes`, hủy bắt buộc `cancelReason` giữ nguyên `DetectedAnomaly`); `Technician` phiếu được giao **hoặc** phiếu `Open` của mission mình. Start (`StartedAt` bất biến)/proof/gửi nghiệm thu (`≥1 Before` + `≥1 After` + `RootCause`/`CorrectiveAction`/`ExecutionMethod`/`ActualCompletedAt`): **chỉ Technician được giao** (`D-07`, Admin/Manager → `403`). `POST /materials` đã gỡ hẳn ở V3 (`BE-REQ-204b`) | `MaintenanceTicketService`, `MaintenanceTicketController` |
 | Báo cáo | Theo vùng được gán (không vùng: chỉ Admin); `Inspector` không xem | `ReportRepository` |
 | Gán vùng cho user | `SystemAdmin` tùy ý; `Manager` chỉ vùng của chính mình | `SetUserGeographicScopesCommandHandler` |
 | Tuyến dây & khoảng cột (`/lines*`, `/spans*`) | Đọc: 5 role theo vùng trực tiếp (ngoài vùng `404`). Ghi/reorder: `SystemAdmin`, `Manager` theo vùng trực tiếp (`403 REGION_OUTSIDE_MANAGER_SCOPE`; 3 role thực thi `403`) | `GeographicAccessFilter`, `RegionScopeAuthorizer`, `TransmissionLineController`, `SpanController` |
@@ -157,7 +157,6 @@
 | PUT | `/maintenance/tickets/{id}/assign` | ✓ | ✓ |  |  |  |
 | PUT | `/maintenance/tickets/{id}/close` | ✓ | ✓ |  |  |  |
 | PUT | `/maintenance/tickets/{id}/due-date` | ✓ | ✓ |  |  |  |
-| POST | `/maintenance/tickets/{id}/materials` | 410 | 410 | 410 | 410 | 410 |
 | POST | `/maintenance/tickets/{id}/proof` |  |  |  |  | ✓ |
 | PUT | `/maintenance/tickets/{id}/status` | ✓ | ✓ |  |  | ✓ |
 | GET | `/maintenance/tickets/my` |  |  |  |  | ✓ |

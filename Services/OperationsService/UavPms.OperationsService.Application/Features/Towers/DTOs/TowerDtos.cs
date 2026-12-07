@@ -115,9 +115,6 @@ public record TowerMaintenanceDto(
     DateTime? DueDate,
     DateTime? StartedAt,
     DateTime? ResolvedAt,
-    IReadOnlyList<TowerMaintenanceProofDto> Proofs,
-    IReadOnlyList<TowerMaterialLogDto> Materials);
+    IReadOnlyList<TowerMaintenanceProofDto> Proofs);
 
 public record TowerMaintenanceProofDto(Guid Id, string ProofType, string FileUrl, string TechnicianNotes, DateTime UploadedAt);
-
-public record TowerMaterialLogDto(Guid Id, string ComponentCode, string ComponentName, int QuantityUsed, string Unit, DateTime LoggedAt);

@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **149 path / 190 operation.** Thiếu response schema 200: **126/190**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **143/190**.
+> **148 path / 189 operation.** Thiếu response schema 200: **125/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **142/189**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -88,7 +88,6 @@
 | PUT | `/maintenance/tickets/{id}/assign` | MaintenanceTicket | operations_AssignTechnicianRequest | operations_ApiResponse |  |
 | PUT | `/maintenance/tickets/{id}/close` | MaintenanceTicket | operations_CloseMaintenanceTicketRequest | operations_ApiResponse |  |
 | PUT | `/maintenance/tickets/{id}/due-date` | MaintenanceTicket | operations_ExtendTicketDueDateRequest | operations_ApiResponse |  |
-| POST | `/maintenance/tickets/{id}/materials` | MaintenanceTicket | — | — |  |
 | POST | `/maintenance/tickets/{id}/proof` | MaintenanceTicket | multipart(file, technicianNotes, proofType) | operations_ApiResponse |  |
 | PUT | `/maintenance/tickets/{id}/status` | MaintenanceTicket | operations_UpdateTicketStatusRequest | operations_ApiResponse |  |
 | GET | `/maintenance/tickets/my` | MaintenanceTicket | — | operations_ApiResponse |  |

@@ -187,9 +187,7 @@ public class GetTowerHistoryQueryHandler : IRequestHandler<GetTowerHistoryQuery,
                 t.StartedAt,
                 t.ResolvedAt,
                 t.MaintenanceProofs.Where(p => !p.IsDeleted)
-                    .Select(p => new TowerMaintenanceProofDto(p.Id, p.ProofType, p.FileUrl, p.TechnicianNotes, p.UploadedAt)).ToList(),
-                t.MaterialLogs.Where(m => !m.IsDeleted)
-                    .Select(m => new TowerMaterialLogDto(m.Id, m.ComponentCode, m.ComponentName, m.QuantityUsed, m.Unit, m.LoggedAt)).ToList()))
+                    .Select(p => new TowerMaintenanceProofDto(p.Id, p.ProofType, p.FileUrl, p.TechnicianNotes, p.UploadedAt)).ToList()))
                 .ToList(),
             stats,
             Pagination(request, anomalyTotal),

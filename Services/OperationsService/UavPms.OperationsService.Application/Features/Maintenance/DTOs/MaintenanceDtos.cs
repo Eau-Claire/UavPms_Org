@@ -47,15 +47,6 @@ public class CloseMaintenanceTicketRequest
     public string? VerificationNotes { get; set; }
 }
 
-public class LogMaterialRequest
-{
-    public string ComponentName { get; set; } = string.Empty;
-    public string? ComponentCode { get; set; }
-    public int QuantityUsed { get; set; }
-    public string Unit { get; set; } = string.Empty;
-    public string? FieldObservations { get; set; }
-}
-
 public class MaintenanceTicketDto
 {
     public Guid Id { get; set; }
@@ -88,7 +79,6 @@ public class MaintenanceTicketDto
     public object? Manager { get; set; }
     public object? Technician { get; set; }
     public List<MaintenanceProofDto> MaintenanceProofs { get; set; } = new();
-    public List<MaterialLogDto> MaterialLogs { get; set; } = new();
     public List<MaintenanceTicketReworkDto> Reworks { get; set; } = new();
 }
 
@@ -114,19 +104,6 @@ public class MaintenanceProofDto
     public string AfterRepairImageUrl { get; set; } = string.Empty;
     public string TechnicianNotes { get; set; } = string.Empty;
     public DateTime UploadedAt { get; set; }
-}
-
-public class MaterialLogDto
-{
-    public Guid Id { get; set; }
-    public Guid TicketId { get; set; }
-    public Guid LoggedBy { get; set; }
-    public string ComponentName { get; set; } = string.Empty;
-    public string ComponentCode { get; set; } = string.Empty;
-    public int QuantityUsed { get; set; }
-    public string Unit { get; set; } = string.Empty;
-    public string FieldObservations { get; set; } = string.Empty;
-    public DateTime LoggedAt { get; set; }
 }
 
 public class PagedTicketsDto
