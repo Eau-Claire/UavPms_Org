@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using UavPms.OperationsService.Domain.Entities;
+using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
 using UavPms.OperationsService.Infrastructure.Persistence;
 
@@ -18,9 +20,15 @@ public class RegionRepository : GenericRepository<Region>, IRegionRepository
     public async Task<(IReadOnlyList<Region> Items, int TotalCount)> GetRegionsPagedAsync(
         int page,
         int pageSize,
-        string? searchTerm)
+        string? searchTerm,
+        bool includeInactive = false)
     {
         var query = ReadQuery.Where(r => !r.IsDeleted);
+
+        if (!includeInactive)
+        {
+            query = query.Where(r => r.IsActive);
+        }
 
         if (!string.IsNullOrEmpty(searchTerm))
         {
@@ -36,6 +44,20 @@ public class RegionRepository : GenericRepository<Region>, IRegionRepository
             .ToListAsync();
 
         return (items, totalCount);
+    }
+
+    public async Task<bool> HasActiveAssetsOrChildrenAsync(Guid regionId, CancellationToken cancellationToken = default)
+    {
+        if (await _context.TransmissionLines.AnyAsync(l => l.RegionId == regionId && !l.IsDeleted && l.IsActive, cancellationToken))
+            return true;
+        if (await _context.Towers.AnyAsync(t => t.RegionId == regionId && !t.IsDeleted && t.IsActive, cancellationToken))
+            return true;
+        if (await _context.Uavs.AnyAsync(u => u.AssignedRegionId == regionId && !u.IsDeleted && u.OperationalStatus != DroneOperationalStatus.Unavailable, cancellationToken))
+            return true;
+        if (await _context.InspectionProjects.AnyAsync(p => p.RegionId == regionId && !p.IsDeleted && p.Status != InspectionProjectStatus.Completed && p.Status != InspectionProjectStatus.Cancelled, cancellationToken))
+            return true;
+
+        return await _context.Regions.AnyAsync(r => r.ParentId == regionId && !r.IsDeleted && r.IsActive, cancellationToken);
     }
 
     public Task<bool> CodeExistsAsync(string code, Guid? excludeId)

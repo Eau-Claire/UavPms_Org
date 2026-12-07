@@ -94,9 +94,11 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
         EnsureValidPlannedTime(plannedStart, plannedEnd);
 
-        // A soft-deleted (inactive) region is hidden by the query filter, so it is reported as 404 Region not found.
+        // Khu vực bị xóa mềm hoặc ngừng hoạt động (IsActive=false) không được lập hồ sơ đánh giá mới.
         var region = await _db.Regions.SingleOrDefaultAsync(x => x.Id == regionId, ct)
             ?? throw new NotFoundException("Region", regionId);
+        if (!region.IsActive)
+            throw new BusinessRuleException("REGION_INACTIVE", "Khu vực không còn hoạt động.");
 
         if (!_current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase) &&
             !await _db.UserGeographicScopes.AnyAsync(x => x.UserId == _current.UserId && x.RegionId == regionId, ct))
@@ -565,9 +567,10 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                         (x.RegionId == assessment.RegionId || x.Region!.ParentId == assessment.RegionId))
             .ToListAsync(ct);
 
-        // A region soft-deleted after the assessment was created is hidden by the query filter.
-        var region = assessment.Region ?? await _db.Regions.SingleOrDefaultAsync(x => x.Id == assessment.RegionId, ct)
-            ?? throw new BusinessRuleException("REGION_INACTIVE", "Khu vực của bản đánh giá không còn hoạt động.");
+        // Khu vực bị xóa mềm hoặc ngừng hoạt động sau khi tạo hồ sơ không được phép đánh giá tiếp.
+        var region = assessment.Region ?? await _db.Regions.SingleOrDefaultAsync(x => x.Id == assessment.RegionId, ct);
+        if (region == null || !region.IsActive)
+            throw new BusinessRuleException("REGION_INACTIVE", "Khu vực của bản đánh giá không còn hoạt động.");
         var siteResult = SiteFeasibilityPolicy.Evaluate(region, towers, assessment.ProposedBoundary, towerIds);
         assessment.SiteFeasibilityStatus = siteResult.Status;
 

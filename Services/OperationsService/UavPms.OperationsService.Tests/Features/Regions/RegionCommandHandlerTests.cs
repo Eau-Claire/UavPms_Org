@@ -110,7 +110,9 @@ public class RegionCommandHandlerTests
         await handler.Handle(command, CancellationToken.None);
 
         // Assert
-        _regionRepositoryMock.Verify(r => r.DeleteAsync(existingRegion), Times.Once);
+        existingRegion.IsActive.Should().BeFalse();
+        existingRegion.IsDeleted.Should().BeFalse();
+        _regionRepositoryMock.Verify(r => r.UpdateAsync(existingRegion), Times.Once);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -185,7 +187,7 @@ public class RegionCommandHandlerTests
             new Region { Id = Guid.NewGuid(), Name = "Region 1" },
             new Region { Id = Guid.NewGuid(), Name = "Region 2" }
         };
-        _regionRepositoryMock.Setup(r => r.GetRegionsPagedAsync(1, 10, null))
+        _regionRepositoryMock.Setup(r => r.GetRegionsPagedAsync(1, 10, null, false))
             .ReturnsAsync((regionsList, 2));
 
         var handler = new GetRegionsQueryHandler(_regionRepositoryMock.Object);

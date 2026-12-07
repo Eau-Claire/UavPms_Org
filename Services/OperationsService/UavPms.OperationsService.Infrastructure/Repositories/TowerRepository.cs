@@ -45,7 +45,8 @@ public class TowerRepository : GenericRepository<Tower>, ITowerRepository
         Guid? transmissionLineId = null,
         bool? isActive = null,
         string? sortBy = null,
-        string? sortOrder = null)
+        string? sortOrder = null,
+        bool includeInactive = false)
     {
         var query = _access.ApplyToTowers(_context.Towers.AsNoTracking().Where(t => !t.IsDeleted));
 
@@ -62,6 +63,10 @@ public class TowerRepository : GenericRepository<Tower>, ITowerRepository
         if (isActive.HasValue)
         {
             query = query.Where(t => t.IsActive == isActive.Value);
+        }
+        else if (!includeInactive)
+        {
+            query = query.Where(t => t.IsActive);
         }
 
         if (!string.IsNullOrWhiteSpace(search))

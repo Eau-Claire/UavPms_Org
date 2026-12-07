@@ -205,7 +205,8 @@ public class UavManagementServiceTests
         deleted.Should().BeTrue();
 
         var refreshedDrone = await db.Uavs.FindAsync(droneId);
-        refreshedDrone!.IsDeleted.Should().BeTrue();
+        refreshedDrone!.IsDeleted.Should().BeFalse();
+        refreshedDrone.OperationalStatus.Should().Be(DroneOperationalStatus.Unavailable);
 
         var refreshedFc = await db.DroneFlightControllers.FindAsync(fc.Id);
         refreshedFc!.UnpairedAt.Should().NotBeNull();

@@ -19,7 +19,8 @@ public record GetTowersQuery(
     Guid? TransmissionLineId = null,
     bool? IsActive = null,
     string? SortBy = null,
-    string? SortOrder = null) : IRequest<PaginatedTowersResponse>;
+    string? SortOrder = null,
+    bool IncludeInactive = false) : IRequest<PaginatedTowersResponse>;
 
 public record GetTowerByIdQuery(Guid Id) : IRequest<TowerDto>;
 
@@ -77,7 +78,8 @@ public class GetTowersQueryHandler : IRequestHandler<GetTowersQuery, PaginatedTo
             request.TransmissionLineId,
             request.IsActive,
             request.SortBy,
-            request.SortOrder);
+            request.SortOrder,
+            request.IncludeInactive);
 
         var totalPages = (int)Math.Ceiling((double)totalCount / request.PageSize);
         return new PaginatedTowersResponse(

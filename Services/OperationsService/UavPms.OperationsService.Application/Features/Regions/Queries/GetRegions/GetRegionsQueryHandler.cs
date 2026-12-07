@@ -23,7 +23,8 @@ public class GetRegionsQueryHandler : IRequestHandler<GetRegionsQuery, Paginated
         var (regions, totalCount) = await _regionRepository.GetRegionsPagedAsync(
             request.Page,
             request.PageSize,
-            request.SearchTerm
+            request.SearchTerm,
+            request.IncludeInactive
         );
 
         var dtos = regions.Select(RegionDto.From).ToList();

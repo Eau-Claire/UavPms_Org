@@ -90,6 +90,18 @@ public class SpanRepository : GenericRepository<Span>, ISpanRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Span>> GetAllByLineIdAsync(Guid transmissionLineId, bool track = true, CancellationToken cancellationToken = default)
+    {
+        var query = track ? _context.Spans : _context.Spans.AsNoTracking();
+        return await query
+            .Include(s => s.FromTower)
+            .Include(s => s.ToTower)
+            .Where(s => s.TransmissionLineId == transmissionLineId && !s.IsDeleted)
+            .OrderBy(s => s.SequenceOrder)
+            .ThenBy(s => s.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<Span>> GetActiveAdjacentToTowerAsync(Guid towerId, bool track = true, CancellationToken cancellationToken = default)
     {
         var query = track ? _context.Spans : _context.Spans.AsNoTracking();

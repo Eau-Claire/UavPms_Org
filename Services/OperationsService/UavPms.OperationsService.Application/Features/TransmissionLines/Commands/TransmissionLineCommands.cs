@@ -114,6 +114,25 @@ public sealed class CreateTransmissionLineCommandHandler : IRequestHandler<Creat
     }
 }
 
+internal static class TransmissionLineLifecycleRules
+{
+    /// <summary>Đường xử lý ngừng hoạt động dùng chung cho PUT (isActive=false) và DELETE deprecated (Q1=A).</summary>
+    public static async Task DeactivateAsync(
+        TransmissionLine line,
+        IMissionRepository missionRepository,
+        CancellationToken cancellationToken,
+        Func<Task>? extraGuardAsync = null)
+    {
+        if (await missionRepository.HasUnfinishedMissionForLineAsync(line.Id, cancellationToken))
+            throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The tower/line is targeted by an unfinished mission.");
+
+        if (extraGuardAsync != null)
+            await extraGuardAsync();
+
+        line.IsActive = false;
+    }
+}
+
 public sealed class UpdateTransmissionLineCommandHandler : IRequestHandler<UpdateTransmissionLineCommand, TransmissionLineDto>
 {
     private readonly IRegionRepository _regionRepository;
@@ -175,9 +194,9 @@ public sealed class UpdateTransmissionLineCommandHandler : IRequestHandler<Updat
             throw new BusinessRuleException(ConflictErrorCodes.DuplicateLineCode, $"LineCode '{code}' already exists.");
         }
 
-        if (line.IsActive && !request.IsActive && await _missionRepository.HasUnfinishedMissionForLineAsync(line.Id, cancellationToken))
+        if (line.IsActive && !request.IsActive)
         {
-            throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The tower/line is targeted by an unfinished mission.");
+            await TransmissionLineLifecycleRules.DeactivateAsync(line, _missionRepository, cancellationToken);
         }
 
         var lineCodeChanged = !string.Equals(line.LineCode, code, StringComparison.Ordinal);
@@ -238,20 +257,16 @@ public sealed class DeleteTransmissionLineCommandHandler : IRequestHandler<Delet
 
         await _regionScope.EnsureRegionGrantedAsync(line.RegionId, cancellationToken);
 
-        // Kiểm nhiệm vụ chưa kết thúc trước khi kiểm LINE_HAS_TOWERS để ưu tiên guard vận hành FR-005.
-        if (await _missionRepository.HasUnfinishedMissionForLineAsync(line.Id, cancellationToken))
-        {
-            throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The tower/line is targeted by an unfinished mission.");
-        }
+        await TransmissionLineLifecycleRules.DeactivateAsync(
+            line,
+            _missionRepository,
+            cancellationToken,
+            async () =>
+            {
+                if (await _lineRepository.HasNonDeletedTowersAsync(line.Id, cancellationToken))
+                    throw new BusinessRuleException(ConflictErrorCodes.LineHasTowers, "Cannot change region or delete transmission line that still has towers.");
+            });
 
-        if (await _lineRepository.HasNonDeletedTowersAsync(line.Id, cancellationToken))
-        {
-            throw new BusinessRuleException(ConflictErrorCodes.LineHasTowers, "Cannot change region or delete transmission line that still has towers.");
-        }
-
-        line.IsDeleted = true;
-        line.IsActive = false;
-        line.DeletedAt = DateTime.UtcNow;
         await _lineRepository.UpdateAsync(line);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }

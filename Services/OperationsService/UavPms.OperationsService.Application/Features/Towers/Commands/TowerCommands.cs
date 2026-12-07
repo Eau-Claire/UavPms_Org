@@ -265,6 +265,31 @@ public class CreateTowerCommandHandler : IRequestHandler<CreateTowerCommand, Tow
     }
 }
 
+internal static class TowerLifecycleRules
+{
+    /// <summary>Đường xử lý ngừng hoạt động dùng chung cho PUT (isActive=false) và DELETE deprecated (Q1=A).</summary>
+    public static async Task DeactivateAsync(
+        Tower tower,
+        IMissionRepository missionRepository,
+        ISpanRepository? spanRepository,
+        CancellationToken cancellationToken)
+    {
+        if (await missionRepository.HasUnfinishedMissionForTowerAsync(tower.Id, cancellationToken))
+            throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The tower is targeted by an unfinished mission.");
+
+        tower.IsActive = false;
+        if (spanRepository == null)
+            return;
+
+        // Ngắt toàn bộ Span active kề (IsActive = false), không xóa vật lý và không tự nối hai bên.
+        var activeAdjacentSpans = await spanRepository.GetActiveAdjacentToTowerAsync(tower.Id, track: true, cancellationToken);
+        foreach (var span in activeAdjacentSpans)
+        {
+            span.IsActive = false;
+        }
+    }
+}
+
 public class UpdateTowerCommandHandler : IRequestHandler<UpdateTowerCommand, TowerDto>
 {
     private readonly IRegionRepository _regionRepository;
@@ -331,9 +356,20 @@ public class UpdateTowerCommandHandler : IRequestHandler<UpdateTowerCommand, Tow
             || Math.Abs(oldLat.Value - request.Latitude) > 1e-9
             || Math.Abs(oldLng.Value - request.Longitude) > 1e-9;
 
-        if ((isDeactivating || lineChanged) && await _missionRepository.HasUnfinishedMissionForTowerAsync(tower.Id, cancellationToken))
+        if (isDeactivating)
         {
-            throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The tower is targeted by an unfinished mission.");
+            await TowerLifecycleRules.DeactivateAsync(tower, _missionRepository, _spanRepository, cancellationToken);
+        }
+        else if (lineChanged)
+        {
+            if (await _missionRepository.HasUnfinishedMissionForTowerAsync(tower.Id, cancellationToken))
+                throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The tower is targeted by an unfinished mission.");
+
+            var oldAdjacentSpans = await _spanRepository.GetActiveAdjacentToTowerAsync(tower.Id, track: true, cancellationToken);
+            foreach (var span in oldAdjacentSpans)
+            {
+                span.IsActive = false;
+            }
         }
 
         tower.RegionId = request.RegionId;
@@ -345,18 +381,14 @@ public class UpdateTowerCommandHandler : IRequestHandler<UpdateTowerCommand, Tow
         tower.IsActive = request.IsActive;
         tower.Geom = TowerGeometry.Point(request.Latitude, request.Longitude);
 
-        var activeAdjacentSpans = await _spanRepository.GetActiveAdjacentToTowerAsync(tower.Id, track: true, cancellationToken);
-        if (isDeactivating || lineChanged)
+        if (isReactivating)
         {
-            // Q5b / FR-006: ngắt toàn bộ Span active kề (IsActive = false), không xóa vật lý và không tự nối hai bên.
-            foreach (var span in activeAdjacentSpans)
-            {
-                span.IsActive = false;
-            }
+            // B2: bật lại cột -> khôi phục Span với cột liền kề đang hoạt động (ưu tiên bật lại Span cũ giữ nguyên Id).
+            await RestoreAdjacentSpansOnReactivateAsync(line, tower, cancellationToken);
         }
-        else if (!isReactivating && (coordsChanged || codeChanged))
+        else if (!isDeactivating && !lineChanged && (coordsChanged || codeChanged))
         {
-            // FR-007: chỉ cập nhật geometry/length/mã trên Span active kề; Span lịch sử (IsActive = false) giữ nguyên.
+            var activeAdjacentSpans = await _spanRepository.GetActiveAdjacentToTowerAsync(tower.Id, track: true, cancellationToken);
             foreach (var span in activeAdjacentSpans)
             {
                 var fromTower = span.FromTowerId == tower.Id ? tower : span.FromTower;
@@ -367,11 +399,85 @@ public class UpdateTowerCommandHandler : IRequestHandler<UpdateTowerCommand, Tow
                 }
             }
         }
-        // Q4b: khi bật lại cột (isReactivating == true) chỉ bật IsActive = true, không tự nối lại Span.
 
         await _towerRepository.UpdateAsync(tower);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return TowerDto.From(tower, region.Name, line.LineCode);
+    }
+
+    private async Task RestoreAdjacentSpansOnReactivateAsync(TransmissionLine line, Tower reactivatedTower, CancellationToken cancellationToken)
+    {
+        var rawTowers = await _towerRepository.GetByLineIdUnscopedAsync(line.Id, activeOnly: false, track: false, cancellationToken);
+        var orderedAll = rawTowers
+            .Where(t => t.Id != reactivatedTower.Id)
+            .Append(reactivatedTower)
+            .OrderBy(t => t.SequenceOrder)
+            .ThenBy(t => t.CreatedAt)
+            .ThenBy(t => t.Id)
+            .ToList();
+
+        var idx = orderedAll.FindIndex(t => t.Id == reactivatedTower.Id);
+        var prev = idx > 0 ? orderedAll[idx - 1] : null;
+        var next = idx >= 0 && idx < orderedAll.Count - 1 ? orderedAll[idx + 1] : null;
+        var allLineSpans = (await _spanRepository.GetAllByLineIdAsync(line.Id, track: true, cancellationToken)).ToList();
+
+        if (prev != null && next != null)
+        {
+            var bridge = allLineSpans.FirstOrDefault(s => s.IsActive && s.FromTowerId == prev.Id && s.ToTowerId == next.Id);
+            if (bridge != null)
+            {
+                if (await _missionRepository.HasUnfinishedMissionForAnyTowerAsync([prev.Id, next.Id], cancellationToken))
+                    throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The tower is targeted by an unfinished mission.");
+                bridge.IsActive = false;
+            }
+        }
+
+        // Chỉ nối với cột kề ngay sát theo sequence đang hoạt động; không bao giờ nối vượt qua cột đang ngừng.
+        if (prev is { IsActive: true })
+            await ActivateOrCreateSpanAsync(line, allLineSpans, prev, reactivatedTower, cancellationToken);
+        if (next is { IsActive: true })
+            await ActivateOrCreateSpanAsync(line, allLineSpans, reactivatedTower, next, cancellationToken);
+
+        var orderByTowerId = orderedAll.Select((t, i) => (t.Id, Order: i)).ToDictionary(x => x.Id, x => x.Order);
+        var activeOrdered = allLineSpans
+            .Where(s => s.IsActive)
+            .OrderBy(s => orderByTowerId.GetValueOrDefault(s.FromTowerId, int.MaxValue))
+            .ThenBy(s => orderByTowerId.GetValueOrDefault(s.ToTowerId, int.MaxValue))
+            .ThenBy(s => s.Id)
+            .ToList();
+        for (var i = 0; i < activeOrdered.Count; i++)
+            activeOrdered[i].SequenceOrder = i + 1;
+    }
+
+    private async Task ActivateOrCreateSpanAsync(
+        TransmissionLine line,
+        List<Span> allLineSpans,
+        Tower fromTower,
+        Tower toTower,
+        CancellationToken cancellationToken)
+    {
+        var activeExisting = allLineSpans.FirstOrDefault(s => s.IsActive && s.FromTowerId == fromTower.Id && s.ToTowerId == toTower.Id);
+        if (activeExisting != null)
+        {
+            LineSpanBuilder.RefreshActiveSpanGeometry(activeExisting, line, fromTower, toTower);
+            return;
+        }
+
+        var historical = allLineSpans
+            .Where(s => !s.IsActive && s.FromTowerId == fromTower.Id && s.ToTowerId == toTower.Id)
+            .OrderByDescending(s => s.UpdatedAt ?? s.CreatedAt)
+            .ThenByDescending(s => s.Id)
+            .FirstOrDefault();
+        if (historical != null)
+        {
+            historical.IsActive = true;
+            LineSpanBuilder.RefreshActiveSpanGeometry(historical, line, fromTower, toTower);
+            return;
+        }
+
+        var created = LineSpanBuilder.BuildActiveSpan(line, fromTower, toTower, 1);
+        allLineSpans.Add(created);
+        await _spanRepository.AddAsync(created);
     }
 }
 
@@ -406,22 +512,8 @@ public class DeleteTowerCommandHandler : IRequestHandler<DeleteTowerCommand>
         if (_regionScope != null)
             await _regionScope.EnsureRegionGrantedAsync(tower.RegionId, cancellationToken);
 
-        // Cột còn nằm trong nhiệm vụ chưa kết thúc thì không xóa, tránh nhiệm vụ mất mục tiêu giữa chừng.
-        if (await _missionRepository.HasUnfinishedMissionForTowerAsync(tower.Id, cancellationToken))
-            throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The tower is still targeted by an unfinished mission.");
-
-        tower.IsDeleted = true;
-        tower.IsActive = false;
-        tower.DeletedAt = DateTime.UtcNow;
-
-        if (_spanRepository != null)
-        {
-            var adjacentSpans = await _spanRepository.GetActiveAdjacentToTowerAsync(tower.Id, track: true, cancellationToken);
-            foreach (var span in adjacentSpans)
-            {
-                span.IsActive = false;
-            }
-        }
+        // Q1=A: dùng chung đường xử lý ngừng hoạt động với PUT (isActive=false), không đặt IsDeleted.
+        await TowerLifecycleRules.DeactivateAsync(tower, _missionRepository, _spanRepository, cancellationToken);
 
         await _towerRepository.UpdateAsync(tower);
         await _unitOfWork.SaveChangesAsync(cancellationToken);

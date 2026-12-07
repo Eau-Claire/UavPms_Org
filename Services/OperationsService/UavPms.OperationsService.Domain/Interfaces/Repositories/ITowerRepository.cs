@@ -16,7 +16,8 @@ public interface ITowerRepository : IGenericRepository<Tower>
         Guid? transmissionLineId = null,
         bool? isActive = null,
         string? sortBy = null,
-        string? sortOrder = null);
+        string? sortOrder = null,
+        bool includeInactive = false);
 
     /// <summary>Tower (with region &amp; transmission line) if it exists and the current user may see it.</summary>
     Task<Tower?> GetAccessibleByIdAsync(Guid id, CancellationToken cancellationToken = default);

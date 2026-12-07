@@ -48,6 +48,7 @@ public class DronesController : ControllerBase
         [FromQuery] Guid? regionId,
         [FromQuery] bool? availableOnly,
         [FromQuery] bool detailed = false,
+        [FromQuery] bool includeInactive = false,
         CancellationToken ct = default)
     {
         var opStatus = !string.IsNullOrWhiteSpace(operationalStatus) ? operationalStatus : status;
@@ -56,11 +57,11 @@ public class DronesController : ControllerBase
             !string.IsNullOrWhiteSpace(technicalHealth) || regionId.HasValue)
         {
             var detailedDrones = await _uavManagementService.GetDronesAsync(
-                search, opStatus, technicalHealth, regionId, availableOnly, ct);
+                search, opStatus, technicalHealth, regionId, availableOnly, ct, includeInactive);
             return Ok(detailedDrones);
         }
 
-        return Ok(await _mediator.Send(new GetDronesQuery(availableOnly ?? false), ct));
+        return Ok(await _mediator.Send(new GetDronesQuery(availableOnly ?? false, includeInactive), ct));
     }
 
     [HttpGet("available")]
@@ -122,10 +123,16 @@ public class DronesController : ControllerBase
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> DeleteDrone(Guid id, CancellationToken ct)
     {
         await _uavManagementService.DeleteDroneAsync(id, ct);
-        return Ok(new { message = $"Đã xóa Drone {id} thành công.", droneId = id });
+        return Ok(new { message = $"Đã ngừng hoạt động Drone {id} (deprecated, dùng PUT/PATCH isActive).", droneId = id });
     }
 
     // Analyst không được xem lịch sử BIST/FC; vùng của Drone kiểm tra thêm trong service.

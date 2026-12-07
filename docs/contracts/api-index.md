@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **148 path / 189 operation.** Thiếu response schema 200: **127/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **144/189**.
+> **149 path / 190 operation.** Thiếu response schema 200: **126/190**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **143/190**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -44,7 +44,7 @@
 | POST | `/auth/reset-password` | Auth | identity_ResetPasswordRequest | — |  |
 | POST | `/auth/validate-session` | Auth | identity_RefreshTokenRequest | — | W-09 |
 | GET | `/defect-categories` | DefectCategories | — | aiinspection_ApiResponse |  |
-| GET | `/drones` | Drones | — | — | q: search,operationalStatus,status,technicalHealth,regionId,availableOnly,detailed |
+| GET | `/drones` | Drones | — | — | q: search,operationalStatus,status,technicalHealth,regionId,availableOnly,detailed,includeInactive |
 | POST | `/drones` | Drones | operations_CreateUavRequest | operations_UavDetailsDto |  |
 | GET | `/drones/{droneCode}/telemetry/latest` | Drones | — | operations_DroneTelemetryDto | W-11 |
 | DELETE | `/drones/{droneId}/flight-controller` | Drones | — | — |  |
@@ -164,11 +164,12 @@
 | POST | `/pre-mission-assessments/{id}/mark-completed` | PreMissionAssessmentV | operations_MarkAssessmentCompletedRequest | — | W-05 |
 | POST | `/pre-mission-assessments/{id}/re-evaluate` | PreMissionAssessmentV | operations_ReEvaluateAssessmentRequest | — |  |
 | GET | `/pre-mission-assessments/{id}/resource-readiness` | PreMissionAssessmentV | — | — |  |
-| GET | `/regions` | Region | — | operations_ApiResponse | q: page,pageSize,search |
+| GET | `/regions` | Region | — | operations_ApiResponse | q: page,pageSize,search,includeInactive |
 | POST | `/regions` | Region | operations_CreateRegionRequest | — |  |
-| DELETE | `/regions/{id}` | Region | — | — |  |
+| DELETE | `/regions/{id}` | Region | — | operations_ApiResponse |  |
 | GET | `/regions/{id}` | Region | — | operations_ApiResponse |  |
 | PUT | `/regions/{id}` | Region | operations_UpdateRegionRequest | — |  |
+| PATCH | `/regions/{id}/status` | Region | operations_SetRegionStatusRequest | operations_ApiResponse |  |
 | GET | `/reports` | Report | — | — | q: page,pageSize,type,status,regionId,search,sortBy,sortOrder |
 | POST | `/reports` | Report | operations_CreateReportRequest | — |  |
 | DELETE | `/reports/{id}` | Report | — | — |  |
@@ -186,7 +187,7 @@
 | GET | `/system-settings/{key}` | SystemSettings | — | — |  |
 | PUT | `/system-settings/{key}` | SystemSettings | operations_UpdateSystemSettingRequest | — |  |
 | POST | `/system-settings/reload` | SystemSettings | — | — |  |
-| GET | `/towers` | Tower | — | operations_ApiResponse | q: page,pageSize,regionId,search,transmissionLineId,isActive,sortBy,sortOrder |
+| GET | `/towers` | Tower | — | operations_ApiResponse | q: page,pageSize,regionId,search,transmissionLineId,isActive,sortBy,sortOrder,includeInactive |
 | POST | `/towers` | Tower | operations_CreateTowerRequest | operations_ApiResponse |  |
 | DELETE | `/towers/{id}` | Tower | — | operations_ApiResponse |  |
 | GET | `/towers/{id}` | Tower | — | operations_ApiResponse |  |
@@ -194,7 +195,7 @@
 | GET | `/towers/{id}/history` | Tower | — | operations_ApiResponse | q: page,pageSize,validationStatus,from,to |
 | POST | `/towers/import` | Tower | multipart(file) | operations_ApiResponse |  |
 | POST | `/towers/spatial-query` | Tower | operations_SpatialQueryRequest | operations_ApiResponse |  |
-| GET | `/lines` | TransmissionLine | — | operations_ApiResponse | q: page,pageSize,regionId,isActive,search,sortBy,sortOrder |
+| GET | `/lines` | TransmissionLine | — | operations_ApiResponse | q: page,pageSize,regionId,isActive,search,sortBy,sortOrder,includeInactive |
 | POST | `/lines` | TransmissionLine | operations_CreateTransmissionLineRequest | operations_ApiResponse |  |
 | DELETE | `/lines/{id}` | TransmissionLine | — | operations_ApiResponse |  |
 | GET | `/lines/{id}` | TransmissionLine | — | operations_ApiResponse | q: includeInactive |

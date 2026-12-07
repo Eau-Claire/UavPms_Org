@@ -81,6 +81,7 @@ public class RegionConfiguration : IEntityTypeConfiguration<Region>
         builder.ToTable("Regions");
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Name).HasMaxLength(150).IsRequired();
+        builder.Property(e => e.IsActive).HasDefaultValue(true);
         builder.Property(e => e.Geom).HasColumnType("geometry(Geometry,4326)");
         builder.HasIndex(e => e.Geom).HasMethod("gist");
         builder.HasIndex(e => e.Code).IsUnique();

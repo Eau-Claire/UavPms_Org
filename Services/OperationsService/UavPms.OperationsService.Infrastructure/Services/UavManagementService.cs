@@ -42,7 +42,8 @@ public sealed class UavManagementService : IUavManagementService
         string? technicalHealth = null,
         Guid? regionId = null,
         bool? availableOnly = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool includeInactive = false)
     {
         // Chỉ Drone người gọi được xem (spec §4: theo vùng hoặc nhiệm vụ được giao; SystemAdmin mọi Drone).
         IQueryable<Uav> query = DroneScope.Visible(_db, _current)
@@ -64,6 +65,10 @@ public sealed class UavManagementService : IUavManagementService
             Enum.TryParse<DroneOperationalStatus>(operationalStatus, true, out var opStatus))
         {
             query = query.Where(x => x.OperationalStatus == opStatus);
+        }
+        else if (!includeInactive)
+        {
+            query = query.Where(x => x.OperationalStatus != DroneOperationalStatus.Unavailable);
         }
 
         if (!string.IsNullOrWhiteSpace(technicalHealth) &&
@@ -191,7 +196,17 @@ public sealed class UavManagementService : IUavManagementService
         }
 
         if (request.OperationalStatus.HasValue)
-            drone.OperationalStatus = request.OperationalStatus.Value;
+        {
+            if (request.OperationalStatus.Value == DroneOperationalStatus.Unavailable &&
+                drone.OperationalStatus != DroneOperationalStatus.Unavailable)
+            {
+                await DeactivateDroneCoreAsync(drone, unpairFlightControllers: false, ct);
+            }
+            else
+            {
+                drone.OperationalStatus = request.OperationalStatus.Value;
+            }
+        }
 
         if (request.TechnicalHealth.HasValue)
         {
@@ -227,27 +242,36 @@ public sealed class UavManagementService : IUavManagementService
             .SingleOrDefaultAsync(x => x.Id == droneId && !x.IsDeleted, ct)
             ?? throw new NotFoundException("Drone", droneId);
 
-        // Chỉ xóa Drone trong vùng của mình (SystemAdmin mọi vùng).
+        // Chỉ ngừng hoạt động Drone trong vùng của mình (SystemAdmin mọi vùng).
         await DroneRegionScope.EnsureAsync(_db, _current, drone, ct);
 
-        // Drone còn gắn nhiệm vụ chưa kết thúc thì không xóa, tránh nhiệm vụ mất thiết bị bay.
+        // Q1=A / Q2=A: dùng chung đường xử lý ngừng hoạt động với PUT (Unavailable), không đặt IsDeleted.
+        await DeactivateDroneCoreAsync(drone, unpairFlightControllers: true, ct);
+        drone.UpdatedAt = DateTime.UtcNow;
+        drone.Version++;
+
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private async Task DeactivateDroneCoreAsync(Uav drone, bool unpairFlightControllers, CancellationToken ct)
+    {
+        // Drone còn gắn nhiệm vụ chưa kết thúc thì không ngừng hoạt động, tránh nhiệm vụ mất thiết bị bay.
         var inUnfinishedMission = await _db.Missions.AnyAsync(m => m.UavId == drone.Id && !m.IsDeleted
             && m.Status != MissionStatus.Completed && m.Status != MissionStatus.Cancelled, ct);
         if (inUnfinishedMission)
             throw new BusinessRuleException(ConflictErrorCodes.ResourceInActiveMission, "The drone is still assigned to an unfinished mission.");
 
-        drone.IsDeleted = true;
-        drone.DeletedAt = DateTime.UtcNow;
+        drone.OperationalStatus = DroneOperationalStatus.Unavailable;
 
-        // Deactivate active flight controllers
+        if (!unpairFlightControllers)
+            return;
+
         foreach (var fc in drone.FlightControllers.Where(x => x.UnpairedAt == null))
         {
             fc.UnpairedAt = DateTime.UtcNow;
             fc.UpdatedAt = DateTime.UtcNow;
         }
-
-        await _db.SaveChangesAsync(ct);
-        return true;
     }
 
     public async Task<IReadOnlyList<DroneTechnicalInspectionSummaryDto>> GetTechnicalInspectionsForDroneAsync(

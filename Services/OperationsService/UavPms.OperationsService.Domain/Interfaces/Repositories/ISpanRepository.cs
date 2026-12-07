@@ -21,6 +21,9 @@ public interface ISpanRepository : IGenericRepository<Span>
     /// <summary>Lấy toàn bộ Span đang active của tuyến (không lọc scope, dùng cho đồng bộ topology).</summary>
     Task<IReadOnlyList<Span>> GetActiveByLineIdAsync(Guid transmissionLineId, bool track = true, CancellationToken cancellationToken = default);
 
+    /// <summary>Lấy mọi Span (!IsDeleted, cả active và inactive) của tuyến để ưu tiên khôi phục đúng Id cũ khi bật lại cột (BE-REQ-208 B2).</summary>
+    Task<IReadOnlyList<Span>> GetAllByLineIdAsync(Guid transmissionLineId, bool track = true, CancellationToken cancellationToken = default);
+
     /// <summary>Lấy toàn bộ Span đang active liền kề với cột (FromTowerId hoặc ToTowerId).</summary>
     Task<IReadOnlyList<Span>> GetActiveAdjacentToTowerAsync(Guid towerId, bool track = true, CancellationToken cancellationToken = default);
 

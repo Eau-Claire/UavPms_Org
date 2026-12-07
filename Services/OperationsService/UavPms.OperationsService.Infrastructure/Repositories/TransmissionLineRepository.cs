@@ -23,7 +23,8 @@ public class TransmissionLineRepository : GenericRepository<TransmissionLine>, I
         string? search,
         string? sortBy = null,
         string? sortOrder = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool includeInactive = false)
     {
         var query = _access.ApplyToTransmissionLines(_context.TransmissionLines.AsNoTracking());
 
@@ -35,6 +36,10 @@ public class TransmissionLineRepository : GenericRepository<TransmissionLine>, I
         if (isActive.HasValue)
         {
             query = query.Where(l => l.IsActive == isActive.Value);
+        }
+        else if (!includeInactive)
+        {
+            query = query.Where(l => l.IsActive);
         }
 
         if (!string.IsNullOrWhiteSpace(search))

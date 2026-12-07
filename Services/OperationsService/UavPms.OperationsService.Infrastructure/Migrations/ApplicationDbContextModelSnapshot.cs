@@ -2468,6 +2468,11 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Property<Geometry>("Geom")
                         .HasColumnType("geometry(Geometry,4326)");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 

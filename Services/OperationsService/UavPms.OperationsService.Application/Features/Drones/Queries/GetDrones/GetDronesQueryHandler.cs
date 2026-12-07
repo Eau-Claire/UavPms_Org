@@ -32,6 +32,9 @@ public class GetDronesQueryHandler : IRequestHandler<GetDronesQuery, IReadOnlyLi
 
         foreach (var uav in uavs)
         {
+            if (!request.IncludeInactive && uav.OperationalStatus == DroneOperationalStatus.Unavailable)
+                continue;
+
             var liveState = await _liveStateService.GetAsync(uav.UavCode, cancellationToken);
             var online = liveState != null
                 && liveState.Online

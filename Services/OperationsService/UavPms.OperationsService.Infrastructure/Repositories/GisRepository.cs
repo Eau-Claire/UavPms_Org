@@ -25,8 +25,8 @@ public class GisRepository : IGisRepository
 
     public async Task<GisInfrastructureResponse> GetInfrastructureAsync(GisInfrastructureQuery request, CancellationToken ct)
     {
-        var towers = _access.ApplyToTowers(_context.Towers.AsNoTracking()).Where(x => x.Geom != null);
-        var linesQuery = _access.ApplyToTransmissionLines(_context.TransmissionLines.AsNoTracking());
+        var towers = _access.ApplyToTowers(_context.Towers.AsNoTracking()).Where(x => x.IsActive && x.Geom != null);
+        var linesQuery = _access.ApplyToTransmissionLines(_context.TransmissionLines.AsNoTracking()).Where(l => l.IsActive);
 
         if (request.AdministrativeAreaId.HasValue)
         {

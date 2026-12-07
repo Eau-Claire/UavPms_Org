@@ -23,9 +23,9 @@ public record RegionDto(
         region.Id,
         region.Code,
         region.Name,
-        // Chưa có cột Description / IsActive (cần migration riêng): mọi khu vực chưa xóa đều đang hoạt động.
+        // Chưa có cột Description: giữ null; IsActive phản ánh trạng thái hoạt động thật trong DB (BE-REQ-208).
         null,
-        true,
+        region.IsActive,
         region.CreatedAt,
         region.UpdatedAt,
         region.Geom?.AsText(),

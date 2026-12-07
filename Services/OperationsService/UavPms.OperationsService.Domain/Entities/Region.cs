@@ -12,6 +12,7 @@ public class Region : BaseEntity
     public string Code { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;
     public Guid? ParentId { get; set; }
+    public bool IsActive { get; set; } = true;
     public Geometry? Geom { get; set; }
 
     public virtual Region? Parent { get; set; }
