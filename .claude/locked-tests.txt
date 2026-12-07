@@ -156,3 +156,5 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be205Missio
 # 2026-12-07 (b): Be202InspectionProjectGate5Tests.cs: superseded by BE-REQ-205 FR-006 (bổ sung FR-008: seed 1 InspectionMedia Completed ở FR007 trước /complete, giữ 100% assertion; file vẫn khóa)
 # BE-REQ-205 FIX 1 (2026-12-07, JUDGE L9): RED 1/1 fail (hủy Mission InProgress không truyền reason trả 200 thay vì 400 CANCEL_REASON_REQUIRED)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be205CancelInProgressRegressionTests.cs
+# BE-REQ-207 RED (2026-12-07): Gate 5 5/5 FAIL (thiếu targetAssetType/spanId/anchorLatitude/anchorLongitude trên GisAnomalyDto & GisAlertDto, thiếu openAnomalyCount/maxSeverity trên GisSpanDto, thiếu ProducesResponseType trên RegionController, thiếu parentId/type trên RegionDto)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be207GisAssetAnchorGate5Tests.cs
