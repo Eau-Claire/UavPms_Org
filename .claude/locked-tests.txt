@@ -168,3 +168,7 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be208NoDele
 # BE-REQ-209 RED (2026-12-07, CI=true PostgreSQL): 5/7 FAIL (FR001_FR002 type="", FR002 POST type="" 201, FR003 POST /lines Cấp 1 201 thay vì 400 REGION_LEVEL_NOT_OPERATIONAL, FR004 GET /regions chưa lọc type/parentId, FR005a scope/resolve vẫn trả cột IsActive=false); 2/7 PASS (FR005b ProducesResponseType & FR006 401/403/404 đã có sẵn)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be209TwoLevelRegionGate5Tests.cs
 # 2026-12-07 setup-only: tag 8→32 ký tự vì [..16] ném ArgumentOutOfRange khi suffix < 5 ký tự (lỗi do 5e9a1ba); assertion giữ nguyên — Control Tower duyệt
+# BE-REQ-210 RED (2026-12-07, CI=true PostgreSQL + Unit): 7/8 FAIL đúng lý do (AI Unit 3/3 FAIL: NotImplementedException stub + gRPC Critical thắng + SeverityWeight=5 tạo Priority Emergency; Ops Unit 3/3 FAIL: EmergencySeverityWeight + EmergencyAlerts.Any + DeadlineReminderJob SeverityWeight>=4; Ops Gate 5 PostgreSQL 1/2 FAIL: thiếu additive field isEmergency trên GisAnomalyDto/GisAlertDto, FR005 RBAC 401/404/SystemAdmin PASS)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/Be210EmergencyByCategoryUnitTests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Be210EmergencyByCategoryUnitTests.cs
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be210EmergencyByCategoryGate5Tests.cs
