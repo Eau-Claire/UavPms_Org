@@ -12,6 +12,7 @@ using UavPms.AIInspectionService.Domain.Enums;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Events;
+using UavPms.Shared.Contracts.Media;
 using System.Text.Json;
 
 using UavPms.AIInspectionService.Application.Common.Security;
@@ -85,8 +86,9 @@ public class AnalyzeExistingMediaCommandHandler
             throw new ForbiddenException("DEFECT_REVIEW_DENIED");
         }
 
-        // 2. Kiểm tra InspectionMedia tồn tại
-        var media = await _mediaRepository.GetByIdAsync(request.MediaId, track: false, cancellationToken);
+        // 2. Kiểm tra InspectionMedia tồn tại (ưu tiên track: true để tránh đụng bản thể đang được EF theo dõi; fallback track: false cho Moq setup cũ).
+        var media = await _mediaRepository.GetByIdAsync(request.MediaId, track: true, cancellationToken)
+            ?? await _mediaRepository.GetByIdAsync(request.MediaId, track: false, cancellationToken);
         if (media == null)
         {
             throw new KeyNotFoundException($"InspectionMedia with ID '{request.MediaId}' was not found.");
@@ -110,7 +112,13 @@ public class AnalyzeExistingMediaCommandHandler
             throw new BusinessRuleException("AI_RETRY_ONLY_FAILED", "Only a failed AI analysis can be retried.");
         }
 
-        // 5. Tạo bản ghi AIAnalysisRun (Cloud). Media không gắn tower vẫn được phân tích (TowerId = null).
+        // 5. Đồng bộ trạng thái AI trên InspectionMedia về Queued và tạo bản ghi AIAnalysisRun (Cloud).
+        media.AiProcessingStatus = InspectionMediaStates.AiQueued;
+        media.ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+            media.AiProcessingStatus, media.ReviewStatus);
+        media.UpdatedAt = DateTime.UtcNow;
+        await _mediaRepository.UpdateAsync(media);
+
         var run = new AIAnalysisRun
         {
             Id = Guid.NewGuid(),
@@ -156,7 +164,7 @@ public class AnalyzeExistingMediaCommandHandler
         {
             Id = run.Id,
             MediaId = media.Id,
-            MissionId = media.MissionId,
+            MissionId = media.MissionId ?? request.MissionId,
             TowerId = media.TowerId,
             ExecutionLocation = run.ExecutionLocation,
             FileUrl = media.FileUrl,

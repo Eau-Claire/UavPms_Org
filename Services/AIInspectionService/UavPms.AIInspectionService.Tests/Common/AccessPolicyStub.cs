@@ -18,6 +18,8 @@ internal static class AccessPolicyStub
         policy.Setup(p => p.CanViewAsync(It.IsAny<Mission?>())).ReturnsAsync(true);
         policy.Setup(p => p.CanReviewAsync(It.IsAny<Mission?>())).ReturnsAsync(true);
         policy.Setup(p => p.CanUploadAsync(It.IsAny<Mission?>())).ReturnsAsync(true);
+        policy.Setup(p => p.IsInDirectRegionAsync(It.IsAny<Guid>())).ReturnsAsync(true);
+        policy.Setup(p => p.CanAccessAnomalyAsync(It.IsAny<DetectedAnomaly>(), It.IsAny<bool>())).ReturnsAsync(true);
         return policy.Object;
     }
 }

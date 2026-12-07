@@ -178,6 +178,7 @@ public sealed class Be101AuditFixR2Tests : IDisposable
         Be101World.RegionSeed region, DateTime plannedStart, string key, int inspectorCount, int droneCount = 1) =>
         new Dictionary<string, object?>
         {
+            ["projectId"] = region.ProjectId,
             ["regionId"] = region.RegionId,
             ["plannedStart"] = plannedStart,
             ["plannedEnd"] = plannedStart.AddHours(4),

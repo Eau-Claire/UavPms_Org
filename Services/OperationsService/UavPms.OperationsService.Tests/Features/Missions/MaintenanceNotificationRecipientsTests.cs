@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
+using UavPms.OperationsService.Application.Features.Maintenance.DTOs;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
@@ -132,11 +133,21 @@ public class MaintenanceNotificationRecipientsTests
 
         var technicianService = new MaintenanceTicketService(db, technician);
         await technicianService.UpdateTicketStatusAsync(ticket.Id, "InProgress");
-        await technicianService.UpdateTicketStatusAsync(ticket.Id, "PendingVerification");
+        await technicianService.UpdateTicketStatusAsync(ticket.Id, new UpdateTicketStatusRequest
+        {
+            Status = "PendingVerification",
+            RootCause = "Sứ cách điện bị nứt rạn do phóng điện bề mặt lâu ngày",
+            CorrectiveAction = "Thay thế chuỗi sứ cách điện mới đạt chuẩn kỹ thuật",
+            ExecutionMethod = "PowerCut",
+            ActualCompletedAt = DateTime.UtcNow
+        });
 
         // Đóng phiếu bởi SystemAdmin (cùng DB, bỏ qua kiểm tra vùng) để kiểm chiều Manager → Technician.
         var admin = User(Guid.NewGuid(), UserRoles.SystemAdmin);
-        await new MaintenanceTicketService(db, admin).CloseTicketAsync(ticket.Id);
+        await new MaintenanceTicketService(db, admin).CloseTicketAsync(ticket.Id, new CloseMaintenanceTicketRequest
+        {
+            VerificationNotes = "Đã nghiệm thu đạt yêu cầu kỹ thuật"
+        });
 
         var notifications = await db.Notifications.Where(n => n.ReferenceId == ticket.Id).ToListAsync();
         notifications.Where(n => n.UserId == managerId).Select(n => n.Type)

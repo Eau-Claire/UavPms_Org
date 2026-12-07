@@ -104,14 +104,13 @@ ON CONFLICT DO NOTHING;
 
 -- 4. CORE GIS FOUNDATION & MASTER DATA
 INSERT INTO "DefectCategories" ("CategoryCode", "CategoryName", "SeverityWeight", "IsEmergencyClass", "Description") VALUES 
-('CORROSION', 'Ăn mòn', 0.7, false, 'Ăn mòn bề mặt thiết bị'),
-('CRACK', 'Nứt vỡ', 0.9, true, 'Nứt vỡ kết cấu'),
-('HOTSPOT', 'Điểm nóng', 1.0, true, 'Điểm nóng nhiệt'),
-('VEGETATION', 'Cây cối xâm lấn', 0.6, false, 'Hành lang tuyến bị xâm lấn'),
--- Codes sent by the server AI bridge (bridge/categories.json): bird_nest -> BIRD_NEST;
--- insulator_broken, insulator_flashover, foreign_object, broken_strand -> BROKEN_INSULATOR
+-- 5 lớp AI thật (khớp DB production, 2026-12-07) + OTHER chỉ dùng thủ công (BE-REQ-203).
 ('BIRD_NEST', 'Tổ chim', 0.6, false, 'Tổ chim trên cột hoặc chuỗi cách điện'),
-('BROKEN_INSULATOR', 'Bát cách điện vỡ', 0.9, true, 'Hư hỏng cách điện/dây dẫn do AI phát hiện (vỡ, phóng điện, vật lạ, đứt sợi)')
+('BROKEN_INSULATOR', 'Bát cách điện vỡ', 0.9, true, 'Bát cách điện vỡ hoặc nứt do AI phát hiện (nhãn insulator_broken)'),
+('BROKEN_STRAND', 'Đứt sợi dây dẫn', 0.9, true, 'Dây dẫn bị đứt hoặc bung sợi do AI phát hiện (nhãn broken_strand)'),
+('FLASHOVER', 'Sứ phóng điện', 0.9, true, 'Vết phóng điện trên chuỗi cách điện do AI phát hiện (nhãn insulator_flashover)'),
+('FOREIGN_OBJECT', 'Vật thể lạ', 0.9, true, 'Vật lạ vướng trên dây dẫn hoặc cột do AI phát hiện (nhãn foreign_object)'),
+('OTHER', 'Khuyết tật khác', 0.6, false, 'Khuyết tật khác do hiện trường hoặc thủ công ghi nhận')
 ON CONFLICT ("CategoryCode") DO NOTHING;
 
 -- Synchronize Region column aliases

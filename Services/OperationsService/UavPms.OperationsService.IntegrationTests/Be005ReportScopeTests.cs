@@ -110,7 +110,7 @@ public sealed class Be005ReportScopeTests
             await db.SaveChangesAsync();
             anomalyId = AddDefect(db, site, category.Id, $"{MissionCodes.StandalonePrefix}{site.Tag}", validationStatus: DetectedAnomaly.StatusPending);
             await db.SaveChangesAsync();
-            missionId = await db.DetectedAnomalies.Where(a => a.Id == anomalyId).Select(a => a.Media!.MissionId).SingleAsync();
+            missionId = await db.DetectedAnomalies.Where(a => a.Id == anomalyId).Select(a => a.Media!.MissionId!.Value).SingleAsync();
         }
 
         var admin = User(adminId, UserRoles.SystemAdmin);

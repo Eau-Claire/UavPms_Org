@@ -1,0 +1,20 @@
+# [BE-REQ-201] Tasks (Vertical Slice — Gate 5)
+
+> Mỗi task map `FR-xxx`/`HC-xx` trong `spec.md` và test trong `acceptance.md`. Chỉ tick khi có bằng chứng chạy thật.
+
+| # | Task | Map | Pha | File đích | Bằng chứng |
+|---|---|---|---|---|---|
+| T1 | Tra `docs/contracts/api-index.md` + `rbac-matrix.md`; chốt `spec.md`, `acceptance.md`, `tasks.md` kèm các quyết định `Q1–Q6` (`Status: DRAFT`), cập nhật `specs/RTM.md` & `HANDOFF.md` (`D-13`); chờ Human Owner tự đổi `FROZEN` | `HC-01..05` | `SPEC` | `specs/BE-REQ-201-tower-span/*`, `specs/RTM.md`, `docs/contracts/HANDOFF.md` | `git status -sb` + đối chiếu `Q1–Q6` |
+| T2 | Viết test RED (`Be201TowerSpanGate5Tests.cs` + `Be201TopologyUnitTests.cs`) map 1–1 `FR-001..FR-010` & `HC-01..HC-05`; cập nhật có kiểm soát `TowerImportTests.cs` & `DeleteInUseGuardTests.cs` theo phê duyệt `Q2b` (chỉ đổi `PoleType→TowerType` & unique `(TransmissionLineId, TowerCode)`, giữ nguyên assertion `409 RESOURCE_IN_ACTIVE_MISSION`); xác nhận RED rồi ghi vào `.claude/locked-tests.txt` | `FR-001..010`, `HC-01..05` | `RED` | `Services/OperationsService/...Tests/`, `.claude/locked-tests.txt` | output `dotnet test` RED |
+| T3 | Domain + EF Config + Migration duy nhất tại `OperationsService`: `TransmissionLine`, `Span` (`SpanCode = <LineCode>:<From>-<To>`), sửa `Tower` (`PoleType → TowerType`, `TransmissionLineId` nullable theo `Q1=C`, `SequenceOrder`, `IsActive`, `UX_Towers_TransmissionLineId_TowerCode` khi `TransmissionLineId IS NOT NULL`, không backfill tuyến legacy/Span cũ); đồng bộ mapping đọc `AIInspectionService` (không migration) | `FR-001..004`, `HC-03` | `CODE` | `Services/OperationsService/Domain/`, `Infrastructure/Persistence/`, `Migrations/`, `Services/AIInspectionService/` | `dotnet build` xanh + schema migration đúng `Q1=C` |
+| T4 | Bổ sung `ConflictErrorCodes`; mở rộng `GeographicAccessFilter` (`ApplyToTransmissionLines`, `ApplyToSpans`), `GenericRepository`, `IMissionRepository` (kiểm danh sách cột trong mission chưa kết thúc) | `FR-005`, `FR-008`, `HC-02` | `CODE` | `Shared/UavPms.Shared.Contracts/`, `Services/OperationsService/Infrastructure/` | test scope & `409` GREEN |
+| T5 | Application CQRS & Topology: `TransmissionLines` (CRUD, `DELETE` còn cột `409 LINE_HAS_TOWERS` `Q4a`, `ReorderLineTowers`), `Spans` (Queries + `includeInactive`, luôn `IsActive=false` khi ngắt kết nối `Q5b`, `GET` ID ngoài vùng `404` `Q3`), `Towers` (CRUD, CSV 7 cột `Q2a`, tự sinh `SpanCode = <LineCode>:<From>-<To>` `Q5a`, deactivate/bật lại không tự nối `Q4b`, đổi tọa độ cập nhật `Span` active kề, sort mặc định `CreatedAt DESC, Id DESC` + `sortBy=sequenceOrder&sortOrder=asc` `Q6`), `GisInfrastructure`, `Assessments`, `MaintenanceTicketService` | `FR-001..010`, `HC-04`, `HC-05` | `CODE` | `Services/OperationsService/Application/`, `Infrastructure/Services/MaintenanceTicketService.cs` | `Be201*` Unit + Integration GREEN |
+| T6 | Controllers (`TransmissionLineController`, `SpanController`, mở rộng `TowerController`, `GisController`) đủ `[ProducesResponseType]` `200/400/401/403/404/(409)`; thêm route `/lines*` & `/spans*` vào Ocelot Gateway | `FR-001..010`, `HC-04` | `CODE` | `Services/OperationsService/API/Controllers/`, `UavPms.ApiGateway/ocelot*.json` | Gate 5 test GREEN |
+| T7 | Xuất `openapi.json` → `node scripts/sync/generate-api-index.mjs`; cập nhật `docs/contracts/{rbac-matrix.md,HANDOFF.md}` & `docs/database/ERD_v2_2_TARGET_SCHEMA.md` | `HC-04` | `CODE` | `docs/contracts/`, `docs/database/` | `git diff docs/` |
+| T8 | Chạy Gate cuối (`dotnet build` + `dotnet test UavPms.sln -c Release`), viết "Tóm tắt luồng để bảo vệ code", cập nhật `specs/RTM.md`, mở phiên sạch cho `qa-contract-verifier` & `pr-review-judge` | `HC-05` | `CODE` → `JUDGE` | `specs/RTM.md` | `CONTRACT_PASS` + `PASS` |
+
+## Gate cuối (sau pha `CODE`)
+- [ ] `dotnet build UavPms.sln -c Release --no-restore` (1 lần chốt)
+- [ ] `dotnet test UavPms.sln -c Release --no-build` — GREEN, không sửa test đã khóa
+- [ ] `qa-contract-verifier` `CONTRACT_PASS`
+- [ ] `pr-review-judge` `PASS` (phiên sạch)

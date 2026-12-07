@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.Shared.Contracts.Events;
+using UavPms.Shared.Contracts.Media;
 using UavPms.OperationsService.Domain.Enums;
 
 namespace UavPms.OperationsService.Infrastructure.Persistence.Configurations;
@@ -87,6 +88,36 @@ public class RegionConfiguration : IEntityTypeConfiguration<Region>
     }
 }
 
+public class TransmissionLineConfiguration : IEntityTypeConfiguration<TransmissionLine>
+{
+    public void Configure(EntityTypeBuilder<TransmissionLine> builder)
+    {
+        builder.ToTable("TransmissionLines", t =>
+        {
+            t.HasCheckConstraint("CK_TransmissionLines_VoltageKv", "\"VoltageKv\" = 110");
+        });
+        builder.HasKey(e => e.Id);
+
+        builder.Property(e => e.LineCode).HasMaxLength(TransmissionLine.LineCodeMaxLength).IsRequired();
+        builder.Property(e => e.Name).HasMaxLength(TransmissionLine.NameMaxLength).IsRequired();
+        builder.Property(e => e.VoltageKv).HasDefaultValue(TransmissionLine.SupportedVoltageKv);
+        builder.Property(e => e.Description).HasMaxLength(TransmissionLine.DescriptionMaxLength);
+        builder.Property(e => e.IsActive).HasDefaultValue(true);
+
+        builder.HasIndex(e => e.LineCode)
+            .HasDatabaseName("UX_TransmissionLines_LineCode")
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
+        builder.HasIndex(e => e.RegionId)
+            .HasDatabaseName("IX_TransmissionLines_RegionId");
+
+        builder.HasOne(e => e.Region)
+            .WithMany(r => r.TransmissionLines)
+            .HasForeignKey(e => e.RegionId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 public class TowerConfiguration : IEntityTypeConfiguration<Tower>
 {
     public void Configure(EntityTypeBuilder<Tower> builder)
@@ -95,16 +126,76 @@ public class TowerConfiguration : IEntityTypeConfiguration<Tower>
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Geom).HasColumnType("geometry");
         builder.HasIndex(e => e.Geom).HasMethod("gist");
-        builder.HasIndex(e => e.TowerCode).IsUnique();
 
-        builder.Property(e => e.PoleType).HasMaxLength(100);
+        builder.Property(e => e.TowerType).HasMaxLength(100);
         builder.Property(e => e.Address).HasMaxLength(500);
+        builder.Property(e => e.SequenceOrder).HasDefaultValue(1);
+        builder.Property(e => e.IsActive).HasDefaultValue(true);
 
         builder.HasIndex(e => e.RegionId);
+        // Q1=C: chỉ cưỡng chế unique (TransmissionLineId, TowerCode) cho cột đã gắn tuyến và chưa xóa mềm.
+        builder.HasIndex(e => new { e.TransmissionLineId, e.TowerCode })
+            .HasDatabaseName("UX_Towers_TransmissionLineId_TowerCode")
+            .IsUnique()
+            .HasFilter("\"TransmissionLineId\" IS NOT NULL AND NOT \"IsDeleted\"");
+        builder.HasIndex(e => new { e.TransmissionLineId, e.SequenceOrder })
+            .HasDatabaseName("IX_Towers_TransmissionLineId_SequenceOrder");
 
         builder.HasOne(e => e.Region)
             .WithMany(r => r.Towers)
             .HasForeignKey(e => e.RegionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.TransmissionLine)
+            .WithMany(l => l.Towers)
+            .HasForeignKey(e => e.TransmissionLineId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class SpanConfiguration : IEntityTypeConfiguration<Span>
+{
+    public void Configure(EntityTypeBuilder<Span> builder)
+    {
+        builder.ToTable("Spans", t =>
+        {
+            t.HasCheckConstraint("CK_Spans_DistinctTowers", "\"FromTowerId\" <> \"ToTowerId\"");
+            t.HasCheckConstraint("CK_Spans_LengthMeters", "\"LengthMeters\" >= 0");
+        });
+        builder.HasKey(e => e.Id);
+
+        builder.Property(e => e.SpanCode).HasMaxLength(Span.SpanCodeMaxLength).IsRequired();
+        builder.Property(e => e.Geom).HasColumnType("geometry(LineString,4326)").IsRequired();
+        builder.Property(e => e.IsActive).HasDefaultValue(true);
+
+        builder.HasIndex(e => e.Geom)
+            .HasDatabaseName("IX_Spans_Geom")
+            .HasMethod("gist");
+        builder.HasIndex(e => new { e.TransmissionLineId, e.SequenceOrder })
+            .HasDatabaseName("IX_Spans_TransmissionLineId_SequenceOrder");
+        builder.HasIndex(e => e.FromTowerId)
+            .HasDatabaseName("IX_Spans_FromTowerId");
+        builder.HasIndex(e => e.ToTowerId)
+            .HasDatabaseName("IX_Spans_ToTowerId");
+        builder.HasIndex(e => new { e.TransmissionLineId, e.FromTowerId, e.ToTowerId })
+            .HasDatabaseName("UX_Spans_ActivePair")
+            .IsUnique()
+            .HasFilter("\"IsActive\" = true AND NOT \"IsDeleted\"");
+
+        builder.HasOne(e => e.TransmissionLine)
+            .WithMany(l => l.Spans)
+            .HasForeignKey(e => e.TransmissionLineId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.FromTower)
+            .WithMany(t => t.OutgoingSpans)
+            .HasForeignKey(e => e.FromTowerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.ToTower)
+            .WithMany(t => t.IncomingSpans)
+            .HasForeignKey(e => e.ToTowerId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -152,6 +243,8 @@ public class MissionConfiguration : IEntityTypeConfiguration<Mission>
         builder.Property(e => e.Boundary).HasColumnType("geometry(Geometry,4326)");
         builder.Property(e => e.Version).IsConcurrencyToken();
         builder.HasIndex(e => e.RegionId);
+        builder.HasIndex(e => new { e.ProjectId, e.Status })
+            .HasDatabaseName("IX_Missions_ProjectId_Status");
         builder.HasIndex(e => e.ScheduleId);
         builder.HasIndex(e => e.PreMissionAssessmentId).IsUnique().HasFilter("\"PreMissionAssessmentId\" IS NOT NULL AND NOT \"IsDeleted\"");
         builder.HasIndex(e => e.IdempotencyKey).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL AND NOT \"IsDeleted\"");
@@ -177,6 +270,11 @@ public class MissionConfiguration : IEntityTypeConfiguration<Mission>
         builder.HasOne(e => e.Uav)
             .WithMany(u => u.Missions)
             .HasForeignKey(e => e.UavId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(e => e.Project)
+            .WithMany(p => p.Missions)
+            .HasForeignKey(e => e.ProjectId)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(e => e.Region).WithMany().HasForeignKey(e => e.RegionId).OnDelete(DeleteBehavior.Restrict);
@@ -247,8 +345,15 @@ public class PreMissionAssessmentConfiguration : IEntityTypeConfiguration<PreMis
         builder.Property(x => x.ProposedBoundary).HasColumnType("geometry(Geometry,4326)");
         builder.HasIndex(x => x.ProposedBoundary).HasMethod("gist");
         builder.Property(x => x.Version).IsConcurrencyToken();
+        builder.HasIndex(x => x.ProjectId)
+            .HasDatabaseName("IX_PreMissionAssessments_ProjectId");
         builder.HasIndex(x => new { x.ManagerId, x.Status });
         builder.HasIndex(x => x.IdempotencyKey).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL AND NOT \"IsDeleted\"");
+        builder.HasOne(x => x.Project)
+            .WithMany(p => p.Assessments)
+            .HasForeignKey(x => x.ProjectId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Region).WithMany().HasForeignKey(x => x.RegionId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Manager).WithMany().HasForeignKey(x => x.ManagerId).OnDelete(DeleteBehavior.Restrict);
     }
@@ -450,15 +555,36 @@ public class InspectionMediaConfiguration : IEntityTypeConfiguration<InspectionM
 {
     public void Configure(EntityTypeBuilder<InspectionMedia> builder)
     {
-        builder.ToTable("InspectionMedia");
+        builder.ToTable("InspectionMedia", t =>
+        {
+            t.HasCheckConstraint(
+                "CK_InspectionMedia_Source",
+                "\"Source\" IN ('UavFlight', 'FieldReport', 'ManualFrame')");
+            t.HasCheckConstraint(
+                "CK_InspectionMedia_AiProcessingStatus",
+                "\"AiProcessingStatus\" IN ('Queued', 'Processing', 'Completed', 'Failed', 'Skipped')");
+            t.HasCheckConstraint(
+                "CK_InspectionMedia_ReviewStatus",
+                "\"ReviewStatus\" IN ('Pending', 'Clean', 'HasAnomalies')");
+            t.HasCheckConstraint(
+                "CK_InspectionMedia_TimestampSeconds",
+                "\"TimestampSeconds\" IS NULL OR \"TimestampSeconds\" >= 0");
+        });
         builder.HasKey(e => e.Id);
+        builder.Property(e => e.MissionId).IsRequired(false);
+        builder.Property(e => e.Source).HasMaxLength(20).HasDefaultValue(InspectionMedia.SourceUavFlight).IsRequired();
+        builder.Property(e => e.AiProcessingStatus).HasMaxLength(20).HasDefaultValue(InspectionMediaStates.AiQueued).IsRequired();
+        builder.Property(e => e.ReviewStatus).HasMaxLength(20).HasDefaultValue(InspectionMediaStates.ReviewPending).IsRequired();
         builder.Property(e => e.Checksum).HasMaxLength(64);
         builder.HasIndex(e => new { e.MissionId, e.Checksum }).IsUnique().HasFilter("\"Checksum\" IS NOT NULL AND NOT \"IsDeleted\"");
         builder.HasIndex(e => e.TowerId);
+        builder.HasIndex(e => e.ParentMediaId);
+        builder.HasIndex(e => new { e.MissionId, e.AiProcessingStatus, e.ReviewStatus });
         builder.Property(e => e.GpsTrackJson).HasColumnType("jsonb");
         builder.HasOne(e => e.Mission)
             .WithMany(m => m.InspectionMedias)
             .HasForeignKey(e => e.MissionId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(e => e.Uploader)
@@ -470,6 +596,18 @@ public class InspectionMediaConfiguration : IEntityTypeConfiguration<InspectionM
             .WithMany(t => t.InspectionMedia)
             .HasForeignKey(e => e.TowerId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(e => e.ParentMedia)
+            .WithMany(p => p.ChildFrames)
+            .HasForeignKey(e => e.ParentMediaId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.ReviewedBy)
+            .WithMany()
+            .HasForeignKey(e => e.ReviewedById)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -491,13 +629,26 @@ public class DetectedAnomalyConfiguration : IEntityTypeConfiguration<DetectedAno
         builder.ToTable("DetectedAnomalies", t =>
         {
             t.HasCheckConstraint(
-                "CK_DetectedAnomalies_ConfirmedRequiresTower",
-                "\"ValidationStatus\" <> 'Confirmed' OR \"TowerId\" IS NOT NULL");
+                "CK_DetectedAnomalies_AssetXor",
+                "NOT (\"TowerId\" IS NOT NULL AND \"SpanId\" IS NOT NULL)");
+            t.HasCheckConstraint(
+                "CK_DetectedAnomalies_TargetAssetType",
+                "\"TargetAssetType\" IS NULL OR \"TargetAssetType\" IN ('Tower', 'Span')");
+            t.HasCheckConstraint(
+                "CK_DetectedAnomalies_Severity",
+                "\"Severity\" IS NULL OR \"Severity\" IN ('Normal', 'Emergency')");
+            t.HasCheckConstraint(
+                "CK_DetectedAnomalies_ConfirmedRequiresAsset",
+                "\"ValidationStatus\" <> 'Confirmed' OR ((\"TargetAssetType\" = 'Tower' AND \"TowerId\" IS NOT NULL AND \"SpanId\" IS NULL) OR (\"TargetAssetType\" = 'Span' AND \"SpanId\" IS NOT NULL AND \"TowerId\" IS NULL))");
             t.HasCheckConstraint(
                 "CK_DetectedAnomalies_ValidationStatus",
                 "\"ValidationStatus\" IN ('Pending', 'InReview', 'Confirmed', 'Rejected', 'Resolved')");
         });
         builder.HasKey(e => e.Id);
+        builder.Property(e => e.MediaId).IsRequired(false);
+        builder.Property(e => e.TargetAssetType).HasMaxLength(16);
+        builder.Property(e => e.Severity).HasMaxLength(20);
+        builder.Property(e => e.Description).HasMaxLength(500);
         builder.Property(e => e.BoundingBox).HasColumnType("jsonb");
         builder.Property(e => e.Location).HasColumnType("geometry(Point,4326)");
         builder.Property(e => e.AnalystFeedback).HasColumnType("jsonb");
@@ -507,12 +658,16 @@ public class DetectedAnomalyConfiguration : IEntityTypeConfiguration<DetectedAno
             .IsUnique()
             .HasFilter("\"AiDetectionId\" IS NOT NULL AND \"IsDeleted\" = false");
         builder.HasIndex(e => e.TowerId);
+        builder.HasIndex(e => e.SpanId);
+        builder.HasIndex(e => e.SourceTicketId);
+        builder.HasIndex(e => e.ReportedById);
         builder.HasIndex(e => e.SupersededById);
         builder.Property(e => e.ImageUrl).HasMaxLength(2048);
         builder.Property(e => e.CropUrl).HasMaxLength(2048);
         builder.HasOne(e => e.Media)
             .WithMany(m => m.DetectedAnomalies)
             .HasForeignKey(e => e.MediaId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasOne(e => e.AnalysisRun)
@@ -526,6 +681,7 @@ public class DetectedAnomalyConfiguration : IEntityTypeConfiguration<DetectedAno
             .HasForeignKey(e => new { e.AnalysisRunId, e.MediaId })
             .HasPrincipalKey(r => new { r.Id, r.MediaId })
             .HasConstraintName("FK_DetectedAnomalies_AIAnalysisRuns_AnalysisRunId_MediaId")
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.NoAction);
 
         builder.HasOne(e => e.SupersededBy)
@@ -538,6 +694,21 @@ public class DetectedAnomalyConfiguration : IEntityTypeConfiguration<DetectedAno
             .HasForeignKey(e => e.TowerId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(e => e.Span)
+            .WithMany()
+            .HasForeignKey(e => e.SpanId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.SourceTicket)
+            .WithMany()
+            .HasForeignKey(e => e.SourceTicketId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.ReportedBy)
+            .WithMany()
+            .HasForeignKey(e => e.ReportedById)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(e => e.Category)
             .WithMany(c => c.DetectedAnomalies)
             .HasForeignKey(e => e.CategoryId)
@@ -547,6 +718,30 @@ public class DetectedAnomalyConfiguration : IEntityTypeConfiguration<DetectedAno
             .WithMany()
             .HasForeignKey(e => e.AnalystId)
             .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class AnomalyMediaConfiguration : IEntityTypeConfiguration<AnomalyMedia>
+{
+    public void Configure(EntityTypeBuilder<AnomalyMedia> builder)
+    {
+        builder.ToTable("AnomalyMedia");
+        builder.HasKey(e => e.Id);
+        builder.HasIndex(e => new { e.AnomalyId, e.MediaId })
+            .HasDatabaseName("UX_AnomalyMedia_AnomalyId_MediaId")
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
+        builder.HasIndex(e => e.MediaId);
+
+        builder.HasOne(e => e.Anomaly)
+            .WithMany(a => a.AnomalyMedia)
+            .HasForeignKey(e => e.AnomalyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(e => e.Media)
+            .WithMany(m => m.AnomalyMedia)
+            .HasForeignKey(e => e.MediaId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -640,18 +835,36 @@ public class MaintenanceTicketConfiguration : IEntityTypeConfiguration<Maintenan
             t.HasCheckConstraint(
                 "CK_MaintenanceTickets_Status",
                 "\"Status\" IN ('Open', 'Assigned', 'InProgress', 'PendingVerification', 'Closed', 'Cancelled')");
+            t.HasCheckConstraint(
+                "CK_MaintenanceTickets_ExecutionMethod",
+                "\"ExecutionMethod\" IS NULL OR \"ExecutionMethod\" IN ('PowerCut', 'Hotline')");
         });
         builder.HasKey(e => e.Id);
         builder.HasIndex(e => e.TicketCode).IsUnique();
         // GeographicAccessFilter: open tickets of the current technician (plan 3.5).
         builder.HasIndex(e => new { e.TechnicianId, e.Status });
+        builder.HasIndex(e => e.MissionId);
+        builder.HasIndex(e => e.ProjectId);
 
         builder.Property(e => e.Status).HasConversion<string>();
         builder.Property(e => e.Priority).HasConversion<string>();
+        builder.Property(e => e.ExecutionMethod).HasMaxLength(20);
         
         builder.HasOne(e => e.Anomaly)
             .WithMany(a => a.MaintenanceTickets)
             .HasForeignKey(e => e.AnomalyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Mission)
+            .WithMany()
+            .HasForeignKey(e => e.MissionId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Project)
+            .WithMany()
+            .HasForeignKey(e => e.ProjectId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(e => e.Manager)
@@ -663,6 +876,32 @@ public class MaintenanceTicketConfiguration : IEntityTypeConfiguration<Maintenan
             .WithMany()
             .HasForeignKey(e => e.TechnicianId)
             .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class MaintenanceTicketReworkConfiguration : IEntityTypeConfiguration<MaintenanceTicketRework>
+{
+    public void Configure(EntityTypeBuilder<MaintenanceTicketRework> builder)
+    {
+        builder.ToTable("MaintenanceTicketReworks", t =>
+        {
+            t.HasCheckConstraint("CK_MaintenanceTicketReworks_ReworkNumber", "\"ReworkNumber\" >= 1");
+        });
+        builder.HasKey(e => e.Id);
+        builder.HasIndex(e => new { e.TicketId, e.ReworkNumber })
+            .HasDatabaseName("UX_MaintenanceTicketReworks_TicketId_ReworkNumber")
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"");
+
+        builder.HasOne(e => e.Ticket)
+            .WithMany(t => t.Reworks)
+            .HasForeignKey(e => e.TicketId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(e => e.RequestedBy)
+            .WithMany()
+            .HasForeignKey(e => e.RequestedById)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

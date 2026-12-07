@@ -13,6 +13,7 @@ using UavPms.OperationsService.Domain.Interfaces.Services;
 using UavPms.OperationsService.Infrastructure.Persistence;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
+using UavPms.Shared.Contracts.Media;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
 
 namespace UavPms.OperationsService.Infrastructure.Services;
@@ -71,6 +72,10 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task ConfirmAssetsAsync(Guid missionId, string boundaryWkt, IReadOnlyCollection<Guid> towerIds, CancellationToken ct)
     {
         var mission = await ManagedMission(missionId, ct); RequirePreExecution(mission);
+        // Q3 = A (BE-REQ-005 FR-006): sau Dispatch (rời Draft) khóa cứng targets để giữ nguyên cột khóa & snapshot MissionSpans.
+        if (mission.Status != MissionStatus.Draft)
+            throw new BusinessRuleException(ConflictErrorCodes.MissionLockedAfterDispatch,
+                "Không thể sửa danh sách cột mục tiêu sau khi nhiệm vụ đã được điều phối.");
         if (towerIds.Count == 0) throw new BusinessRuleException("MISSION_TARGET_REQUIRED");
         var distinct = towerIds.Distinct().ToArray(); if (distinct.Length != towerIds.Count) throw new BusinessRuleException("DUPLICATE_TOWER");
         var regionId = mission.RegionId ?? throw new BusinessRuleException("MISSION_REGION_REQUIRED");
@@ -661,6 +666,23 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     {
         var m = await AccessibleMission(missionId, ct, true);
         EnsureAssignedInspectorOrManager(m);
+        if (m.Status == MissionStatus.InProgress)
+        {
+            // Bổ sung FR-008 (BE-REQ-205): yêu cầu >= 1 media hoàn tất AI hoặc đã được Analyst thẩm định; ngược lại chặn 409.
+            var hasCompletedOrReviewedMedia = await _db.InspectionMedia
+                .AsNoTracking()
+                .AnyAsync(media => !media.IsDeleted
+                                   && media.MissionId == m.Id
+                                   && (media.AiProcessingStatus == InspectionMediaStates.AiCompleted
+                                       || media.ReviewStatus != InspectionMediaStates.ReviewPending),
+                    ct);
+            if (!hasCompletedOrReviewedMedia)
+            {
+                throw new BusinessRuleException(
+                    ConflictErrorCodes.MissionCompleteRequiresMediaOrReview,
+                    "Nhiệm vụ phải có ít nhất 1 media đã hoàn tất AI hoặc được Analyst thẩm định trước khi hoàn tất; nếu không hãy hủy nhiệm vụ kèm lý do.");
+            }
+        }
         try
         {
             m.Complete();
@@ -673,6 +695,28 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         // BR-45: the UAV becomes Idle (unless another In Progress mission flies it) and every Active booking is released.
         await MissionResourceGuard.ReleaseUavAsync(_db, m.UavId, m.Id, ct);
         await MissionResourceGuard.EndActiveBookingsAsync(_db, m.Id, ResourceBookingStatus.Released, ct);
+
+        // Q1 = A: đồng bộ trạng thái cột đã xác nhận kiểm tra sang InspectionProjectTowers khi đóng Mission.
+        if (m.ProjectId.HasValue)
+        {
+            var inspectedTowerIds = m.MissionTargets
+                .Where(t => !t.IsDeleted && t.InspectionStatus == MissionTargetInspectionStatus.Inspected)
+                .Select(t => t.TowerId)
+                .Distinct()
+                .ToList();
+            if (inspectedTowerIds.Count > 0)
+            {
+                var projectTowers = await _db.InspectionProjectTowers
+                    .Where(pt => pt.ProjectId == m.ProjectId.Value && inspectedTowerIds.Contains(pt.TowerId))
+                    .ToListAsync(ct);
+                var confirmedAt = m.EndedAt ?? DateTime.UtcNow;
+                foreach (var pt in projectTowers)
+                {
+                    pt.IsInspected = true;
+                    pt.LastConfirmedAt ??= confirmedAt;
+                }
+            }
+        }
 
         // Tự lưu MissionFlightLog từ telemetry tích lũy trên RAM nếu chưa có flight log upload tay.
         await TrySaveFlightLogFromTelemetryAsync(m, ct);
@@ -1132,6 +1176,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task<Mission> CancelMissionAsync(Guid missionId, string? reason, CancellationToken ct)
     {
         var mission = await ManagedMission(missionId, ct, true);
+        if (mission.Status == MissionStatus.InProgress && string.IsNullOrWhiteSpace(reason))
+            throw new BusinessRuleException(MissionCodes.CancelReasonRequired, "Bắt buộc nhập lý do khi hủy nhiệm vụ đang thực hiện (InProgress).");
+
         // Nháp chưa gửi xác nhận thì thành viên chưa được báo, nên hủy nháp cũng không báo họ.
         var wasDraft = mission.Status == MissionStatus.Draft;
         try
@@ -1419,8 +1466,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         var anomaliesQuery = _db.DetectedAnomalies
             .Include(a => a.Category)
             .Include(a => a.Tower)
+            .Include(a => a.Span)
             .Include(a => a.EmergencyAlerts)
-            .Where(a => mediaIds.Contains(a.MediaId) && a.SupersededById == null && !a.IsDeleted);
+            .Where(a => a.MediaId.HasValue && mediaIds.Contains(a.MediaId.Value) && a.SupersededById == null && !a.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -1449,7 +1497,11 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         var results = new List<MissionDetectionDto>(anomalies.Count);
         foreach (var a in anomalies)
         {
-            mediaMap.TryGetValue(a.MediaId, out var media);
+            InspectionMedia? media = null;
+            if (a.MediaId.HasValue)
+            {
+                mediaMap.TryGetValue(a.MediaId.Value, out media);
+            }
             var isEmerg = (a.Category != null && a.Category.IsEmergencyClass) || a.EmergencyAlerts.Any();
             var detStatus = string.Equals(a.ValidationStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) || string.Equals(a.ValidationStatus, "Approved", StringComparison.OrdinalIgnoreCase)
                 ? "Approved"
@@ -1459,7 +1511,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             {
                 Id = a.Id.ToString(),
                 MissionId = missionId.ToString(),
-                MediaId = a.MediaId.ToString(),
+                MediaId = a.MediaId?.ToString() ?? string.Empty,
                 Title = !string.IsNullOrWhiteSpace(a.Category?.CategoryName) ? a.Category.CategoryName : "Khuyết tật thiết bị",
                 Confidence = a.ConfidenceScore <= 1.0 ? Math.Round(a.ConfidenceScore * 100, 1) : Math.Round(a.ConfidenceScore, 1),
                 CategoryCode = a.Category?.CategoryCode ?? "DEF-UNKNOWN",
@@ -1540,9 +1592,39 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
         if (isApproved)
         {
-            // Bất thường phải gắn cột điện trước khi xác nhận (CK_DetectedAnomalies_ConfirmedRequiresTower).
-            anomaly.TowerId ??= request.TowerId ?? anomaly.Media.TowerId
-                ?? throw new BusinessRuleException("TOWER_REQUIRED", "Khuyết tật phải được gắn với cột điện trước khi xác nhận.");
+            // Bất thường phải gắn đúng 1 tài sản Tower XOR Span trước khi xác nhận (BE-REQ-203 supersede FR-012).
+            if (request.SpanId.HasValue && request.TowerId.HasValue)
+                throw new BusinessRuleException("ASSET_XOR_REQUIRED", "Chỉ được gắn một tài sản (Tower hoặc Span) cho khuyết tật.");
+            if (request.SpanId.HasValue)
+            {
+                var spanExists = await _db.Spans.AnyAsync(s => s.Id == request.SpanId.Value && !s.IsDeleted, ct);
+                if (!spanExists)
+                    throw new NotFoundException("Span", request.SpanId.Value);
+                anomaly.SpanId = request.SpanId;
+                anomaly.TowerId = null;
+                anomaly.TargetAssetType = DetectedAnomaly.AssetTypeSpan;
+            }
+            else if (request.TowerId.HasValue)
+            {
+                var towerExists = await _db.Towers.AnyAsync(t => t.Id == request.TowerId.Value && !t.IsDeleted, ct);
+                if (!towerExists)
+                    throw new NotFoundException("Tower", request.TowerId.Value);
+                anomaly.TowerId = request.TowerId;
+                anomaly.SpanId = null;
+                anomaly.TargetAssetType = DetectedAnomaly.AssetTypeTower;
+            }
+            else if (!anomaly.TowerId.HasValue && !anomaly.SpanId.HasValue)
+            {
+                if (anomaly.Media.TowerId.HasValue)
+                {
+                    anomaly.TowerId = anomaly.Media.TowerId;
+                    anomaly.TargetAssetType = DetectedAnomaly.AssetTypeTower;
+                }
+                else
+                {
+                    throw new BusinessRuleException("TOWER_REQUIRED", "Khuyết tật phải được gắn với cột điện hoặc khoảng cột trước khi xác nhận.");
+                }
+            }
 
             anomaly.Confirm(_current.UserId, request.ReviewNotes, request.AnalystFeedbackJson);
 
@@ -1578,6 +1660,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                         Id = Guid.NewGuid(),
                         TicketCode = $"TKT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
                         AnomalyId = anomaly.Id,
+                        MissionId = mission.Id,
+                        ProjectId = mission.ProjectId,
                         ManagerId = mission.ManagerId,
                         Status = TicketStatus.Open,
                         Priority = priority,
@@ -1694,7 +1778,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
 
         var anomalyIds = await _db.DetectedAnomalies
-            .Where(a => mediaIds.Contains(a.MediaId) && (a.ValidationStatus == "Confirmed" || a.ValidationStatus == "Approved") && !a.IsDeleted)
+            .Where(a => a.MediaId.HasValue && mediaIds.Contains(a.MediaId.Value) && (a.ValidationStatus == "Confirmed" || a.ValidationStatus == "Approved") && !a.IsDeleted)
             .Select(a => a.Id)
             .ToListAsync(ct);
 

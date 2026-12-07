@@ -24,6 +24,16 @@ public class AssessmentEvaluationTests
 
     private static DateTime Start => DateTime.UtcNow.AddHours(1);
 
+    private static Task<PreMissionAssessment> CreateAssessmentAsync(
+        PreMissionAssessmentService service,
+        Guid regionId,
+        DateTime plannedStart,
+        DateTime plannedEnd,
+        IReadOnlyCollection<Guid> towerIds,
+        Guid projectId,
+        string? idempotencyKey = null) =>
+        service.CreateAsync(regionId, plannedStart, plannedEnd, towerIds, null, idempotencyKey, CancellationToken.None, projectId: projectId);
+
     [Fact]
     public async Task Evaluate_ByAdmin_OnlyActiveVerifiedStaffInRegionBecomeCandidates()
     {
@@ -46,8 +56,8 @@ public class AssessmentEvaluationTests
         PreMissionAssessment assessment;
         await using (var db = _pg.CreateContext(admin))
         {
-            assessment = await new PreMissionAssessmentService(db, admin)
-                .CreateAsync(site.RegionId, Start, Start.AddHours(2), site.TowerIds, CancellationToken.None);
+            assessment = await CreateAssessmentAsync(
+                new PreMissionAssessmentService(db, admin), site.RegionId, Start, Start.AddHours(2), site.TowerIds, site.ProjectId);
         }
 
         await using (var db = _pg.CreateContext())
@@ -93,8 +103,8 @@ public class AssessmentEvaluationTests
         PreMissionAssessment assessment;
         await using (var db = _pg.CreateContext(manager))
         {
-            assessment = await new PreMissionAssessmentService(db, manager)
-                .CreateAsync(site.RegionId, Start, Start.AddHours(2), site.TowerIds, CancellationToken.None);
+            assessment = await CreateAssessmentAsync(
+                new PreMissionAssessmentService(db, manager), site.RegionId, Start, Start.AddHours(2), site.TowerIds, site.ProjectId);
         }
 
         assessment.Status.Should().Be(PreMissionAssessmentStatus.Ready);
@@ -144,8 +154,8 @@ public class AssessmentEvaluationTests
         PreMissionAssessment assessment;
         await using (var db = _pg.CreateContext(manager))
         {
-            assessment = await new PreMissionAssessmentService(db, manager)
-                .CreateAsync(site.RegionId, Start, Start.AddHours(2), site.TowerIds, CancellationToken.None);
+            assessment = await CreateAssessmentAsync(
+                new PreMissionAssessmentService(db, manager), site.RegionId, Start, Start.AddHours(2), site.TowerIds, site.ProjectId);
         }
 
         await using (var db = _pg.CreateContext(manager))
@@ -204,15 +214,15 @@ public class AssessmentEvaluationTests
         var service = new PreMissionAssessmentService(ctx, manager);
 
         // Unspecified kind (JSON without offset) is taken as UTC; Npgsql no longer rejects it with a 500.
-        var unspecified = await service.CreateAsync(site.RegionId,
+        var unspecified = await CreateAssessmentAsync(service, site.RegionId,
             DateTime.SpecifyKind(utcStart, DateTimeKind.Unspecified),
             DateTime.SpecifyKind(utcStart.AddHours(2), DateTimeKind.Unspecified),
-            site.TowerIds, CancellationToken.None);
+            site.TowerIds, site.ProjectId);
         unspecified.PlannedStart.Should().Be(utcStart);
 
         // Local kind (JSON with an offset) is converted.
-        var local = await service.CreateAsync(site.RegionId,
-            utcStart.ToLocalTime(), utcStart.AddHours(2).ToLocalTime(), site.TowerIds, CancellationToken.None);
+        var local = await CreateAssessmentAsync(service, site.RegionId,
+            utcStart.ToLocalTime(), utcStart.AddHours(2).ToLocalTime(), site.TowerIds, site.ProjectId);
         local.PlannedStart.Should().Be(utcStart);
         local.PlannedStart.Kind.Should().Be(DateTimeKind.Utc);
     }
@@ -229,6 +239,7 @@ public class AssessmentEvaluationTests
             site = await SeedSiteAsync(db);
             var tower = new Tower { Id = Guid.NewGuid(), RegionId = site.RegionId, TowerCode = $"T-{site.Tag}-NOGEOM" };
             db.Towers.Add(tower);
+            db.InspectionProjectTowers.Add(new InspectionProjectTower { ProjectId = site.ProjectId, TowerId = tower.Id });
             await db.SaveChangesAsync();
             noGeomTower = tower.Id;
         }
@@ -238,14 +249,14 @@ public class AssessmentEvaluationTests
         var service = new PreMissionAssessmentService(ctx, manager);
 
         // BR-15: a tower without coordinates fails even without a boundary.
-        var noGeom = () => service.CreateAsync(site.RegionId, Start, Start.AddHours(2), new[] { site.TowerIds[0], noGeomTower }, CancellationToken.None);
+        var noGeom = () => CreateAssessmentAsync(service, site.RegionId, Start, Start.AddHours(2), new[] { site.TowerIds[0], noGeomTower }, site.ProjectId);
         await noGeom.Should().ThrowAsync<BusinessRuleException>().WithMessage("TOWER_MISSING_GEOLOCATION*");
 
         // BR-14 / #22: a missing tower list is a 400, not a NullReferenceException.
-        var nullTowers = () => service.CreateAsync(site.RegionId, Start, Start.AddHours(2), null!, CancellationToken.None);
+        var nullTowers = () => CreateAssessmentAsync(service, site.RegionId, Start, Start.AddHours(2), null!, site.ProjectId);
         await nullTowers.Should().ThrowAsync<BusinessRuleException>().WithMessage("INVALID_PROPOSED_SCOPE*");
 
-        var unknownRegion = () => service.CreateAsync(Guid.NewGuid(), Start, Start.AddHours(2), site.TowerIds, CancellationToken.None);
+        var unknownRegion = () => CreateAssessmentAsync(service, Guid.NewGuid(), Start, Start.AddHours(2), site.TowerIds, site.ProjectId);
         await unknownRegion.Should().ThrowAsync<NotFoundException>();
     }
 
@@ -271,27 +282,27 @@ public class AssessmentEvaluationTests
         await using (var db = _pg.CreateContext(manager))
         {
             var service = new PreMissionAssessmentService(db, manager);
-            firstId = (await service.CreateAsync(site.RegionId, start, start.AddHours(2), site.TowerIds, null, key, CancellationToken.None)).Id;
+            firstId = (await CreateAssessmentAsync(service, site.RegionId, start, start.AddHours(2), site.TowerIds, site.ProjectId, key)).Id;
         }
 
         await using (var db = _pg.CreateContext(manager))
         {
             var service = new PreMissionAssessmentService(db, manager);
-            (await service.CreateAsync(site.RegionId, start, start.AddHours(2), site.TowerIds, null, key, CancellationToken.None)).Id
+            (await CreateAssessmentAsync(service, site.RegionId, start, start.AddHours(2), site.TowerIds, site.ProjectId, key)).Id
                 .Should().Be(firstId);
 
-            var otherWindow = () => service.CreateAsync(site.RegionId, start, start.AddHours(3), site.TowerIds, null, key, CancellationToken.None);
+            var otherWindow = () => CreateAssessmentAsync(service, site.RegionId, start, start.AddHours(3), site.TowerIds, site.ProjectId, key);
             await otherWindow.Should().ThrowAsync<BusinessRuleException>().WithMessage("IDEMPOTENCY_KEY_REUSED*");
 
-            var otherTowers = () => service.CreateAsync(site.RegionId, start, start.AddHours(2), site.TowerIds.Take(1).ToList(), null, key, CancellationToken.None);
+            var otherTowers = () => CreateAssessmentAsync(service, site.RegionId, start, start.AddHours(2), site.TowerIds.Take(1).ToList(), site.ProjectId, key);
             await otherTowers.Should().ThrowAsync<BusinessRuleException>().WithMessage("IDEMPOTENCY_KEY_REUSED*");
         }
 
         var other = Current(otherManagerId, UserRoles.Manager);
         await using (var db = _pg.CreateContext(other))
         {
-            var sameKeyOtherManager = () => new PreMissionAssessmentService(db, other)
-                .CreateAsync(site.RegionId, start, start.AddHours(2), site.TowerIds, null, key, CancellationToken.None);
+            var sameKeyOtherManager = () => CreateAssessmentAsync(
+                new PreMissionAssessmentService(db, other), site.RegionId, start, start.AddHours(2), site.TowerIds, site.ProjectId, key);
             await sameKeyOtherManager.Should().ThrowAsync<BusinessRuleException>().WithMessage("IDEMPOTENCY_KEY_REUSED*");
         }
 
@@ -302,7 +313,7 @@ public class AssessmentEvaluationTests
         {
             var stuck = new PreMissionAssessment
             {
-                ManagerId = site.ManagerId, RegionId = site.RegionId, PlannedStart = start, PlannedEnd = start.AddHours(2),
+                ProjectId = site.ProjectId, ManagerId = site.ManagerId, RegionId = site.RegionId, PlannedStart = start, PlannedEnd = start.AddHours(2),
                 Status = PreMissionAssessmentStatus.Evaluating, IdempotencyKey = stuckKey, EvaluationPolicyVersion = "v2.0",
             };
             stuck.Towers = site.TowerIds.Select((t, i) => new PreMissionAssessmentTower { AssessmentId = stuck.Id, TowerId = t, Sequence = i + 1 }).ToList();
@@ -313,8 +324,8 @@ public class AssessmentEvaluationTests
 
         await using (var db = _pg.CreateContext(manager))
         {
-            var replay = await new PreMissionAssessmentService(db, manager)
-                .CreateAsync(site.RegionId, start, start.AddHours(2), site.TowerIds, null, stuckKey, CancellationToken.None);
+            var replay = await CreateAssessmentAsync(
+                new PreMissionAssessmentService(db, manager), site.RegionId, start, start.AddHours(2), site.TowerIds, site.ProjectId, stuckKey);
             replay.Id.Should().Be(stuckId);
             replay.Status.Should().BeOneOf(PreMissionAssessmentStatus.Ready, PreMissionAssessmentStatus.NotReady);
             replay.ValidUntil.Should().NotBeNull();
@@ -325,8 +336,8 @@ public class AssessmentEvaluationTests
         var results = await Task.WhenAll(Enumerable.Range(0, 3).Select(async _ =>
         {
             await using var db = _pg.CreateContext(manager);
-            return (await new PreMissionAssessmentService(db, manager)
-                .CreateAsync(site.RegionId, start, start.AddHours(2), site.TowerIds, null, raceKey, CancellationToken.None)).Id;
+            return (await CreateAssessmentAsync(
+                new PreMissionAssessmentService(db, manager), site.RegionId, start, start.AddHours(2), site.TowerIds, site.ProjectId, raceKey)).Id;
         }));
         results.Distinct().Should().HaveCount(1);
         await using (var db = _pg.CreateContext())
@@ -349,7 +360,8 @@ public class AssessmentEvaluationTests
         var manager = Current(site.ManagerId, UserRoles.Manager);
         PreMissionAssessment created;
         await using (var db = _pg.CreateContext(manager))
-            created = await new PreMissionAssessmentService(db, manager).CreateAsync(site.RegionId, Start, Start.AddHours(2), site.TowerIds, CancellationToken.None);
+            created = await CreateAssessmentAsync(
+                new PreMissionAssessmentService(db, manager), site.RegionId, Start, Start.AddHours(2), site.TowerIds, site.ProjectId);
         created.Status.Should().Be(PreMissionAssessmentStatus.Ready);
 
         // The UAV becomes unavailable after the evaluation: only a re-evaluation may change the stored result.

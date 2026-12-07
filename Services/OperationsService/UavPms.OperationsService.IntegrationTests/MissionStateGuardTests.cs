@@ -57,6 +57,7 @@ public class MissionStateGuardTests
         await w.ReadyAsync(running);
         await w.AsInspector(i3, s => s.StartAsync(running.Id, default));
         await Expect("INVALID_MISSION_STATE", () => w.AsInspector(i3, s => s.PostponeAssignmentAsync(running.Id, "Too late", default)));
+        await w.AddCompletedMediaAsync(running.Id);
         await w.AsInspector(i3, s => s.CompleteAsync(running.Id, default));
         await Expect("INVALID_MISSION_STATE", () => w.AsInspector(i3, s => s.PostponeAssignmentAsync(running.Id, "Too late", default)));
         (await w.LoadMissionAsync(running.Id)).Status.Should().Be(MissionStatus.Completed);

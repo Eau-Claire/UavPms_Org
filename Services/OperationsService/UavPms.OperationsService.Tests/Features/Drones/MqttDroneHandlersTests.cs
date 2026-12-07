@@ -398,6 +398,18 @@ public class MqttDroneHandlersTests
         db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = managerId, RegionId = region.Id });
         db.Uavs.Add(uav);
         db.Missions.Add(mission);
+        db.InspectionMedia.Add(new InspectionMedia
+        {
+            Id = Guid.NewGuid(),
+            MissionId = mission.Id,
+            MediaType = "Image",
+            Source = InspectionMedia.SourceUavFlight,
+            FileUrl = "uav-media/mqtt-complete.jpg",
+            AiProcessingStatus = "Completed",
+            ReviewStatus = "Pending",
+            ValidationStatus = "Completed",
+            CapturedAt = DateTime.UtcNow
+        });
         await db.SaveChangesAsync();
 
         var liveState = new InMemoryDroneLiveStateService();

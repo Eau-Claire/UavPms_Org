@@ -398,7 +398,9 @@ public class UploadInspectionImageCommandHandlerTests
              m.TowerId == towerId &&
              m.FileUrl == fileUrl &&
              m.MediaType == "Image" &&
-             m.ValidationStatus == "Pending" &&
+             m.AiProcessingStatus == "Queued" &&
+             m.ReviewStatus == "Pending" &&
+             m.ValidationStatus == "PendingReview" &&
              m.CapturedAt == capturedAt &&
              m.CreatedBy == inspectorId
          )), Times.Once);

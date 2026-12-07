@@ -34,6 +34,37 @@ public class PreMissionAssessmentServiceTests
         return new ApplicationDbContext(options, user);
     }
 
+    private static async Task<Guid> SeedActiveProjectAsync(
+        ApplicationDbContext db,
+        Guid managerId,
+        Guid regionId,
+        DateTime startDate,
+        DateTime endDate,
+        params Guid[] towerIds)
+    {
+        var projectId = Guid.NewGuid();
+        var project = new InspectionProject
+        {
+            Id = projectId,
+            ProjectCode = $"PRJ-{projectId.ToString("N")[..8].ToUpperInvariant()}",
+            Name = "MF01 Unit Test Project",
+            RegionId = regionId,
+            ManagerId = managerId,
+            Status = InspectionProjectStatus.Active,
+            StartDate = startDate,
+            EndDate = endDate,
+            Towers = towerIds.Distinct().Select(tid => new InspectionProjectTower
+            {
+                Id = Guid.NewGuid(),
+                ProjectId = projectId,
+                TowerId = tid
+            }).ToList()
+        };
+        db.InspectionProjects.Add(project);
+        await db.SaveChangesAsync();
+        return projectId;
+    }
+
     [Fact]
     public async Task CreateAssessment_ValidRequest_CreatesAssessmentWithAssets()
     {
@@ -53,8 +84,9 @@ public class PreMissionAssessmentServiceTests
         var service = new PreMissionAssessmentService(db, user.Object);
         var start = DateTime.UtcNow.AddDays(1);
         var end = start.AddHours(4);
+        var projectId = await SeedActiveProjectAsync(db, managerId, region.Id, start.AddDays(-1), end.AddDays(10), tower.Id);
 
-        var result = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, CancellationToken.None);
+        var result = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, null, null, CancellationToken.None, projectId: projectId);
 
         result.Should().NotBeNull();
         result.ManagerId.Should().Be(managerId);
@@ -88,13 +120,14 @@ public class PreMissionAssessmentServiceTests
         var start = DateTime.UtcNow.AddDays(1);
         var end = start.AddHours(4);
         var boundaryWkt = "POLYGON((106 10, 107 10, 107 11, 106 11, 106 10))";
+        var projectId = await SeedActiveProjectAsync(db, managerId, region.Id, start.AddDays(-1), end.AddDays(10), assetInside.Id, assetOutside.Id);
 
         // Tower outside boundary throws BusinessRuleException
-        var act = () => service.CreateAsync(region.Id, start, end, new[] { assetOutside.Id }, boundaryWkt, null, CancellationToken.None);
+        var act = () => service.CreateAsync(region.Id, start, end, new[] { assetOutside.Id }, boundaryWkt, null, CancellationToken.None, projectId: projectId);
         await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*TOWER_OUTSIDE_BOUNDARY*");
 
         // Tower inside boundary succeeds
-        var success = await service.CreateAsync(region.Id, start, end, new[] { assetInside.Id }, boundaryWkt, null, CancellationToken.None);
+        var success = await service.CreateAsync(region.Id, start, end, new[] { assetInside.Id }, boundaryWkt, null, CancellationToken.None, projectId: projectId);
         success.Should().NotBeNull();
         success.ProposedBoundary.Should().NotBeNull();
     }
@@ -119,9 +152,10 @@ public class PreMissionAssessmentServiceTests
         var start = DateTime.UtcNow.AddDays(1);
         var end = start.AddHours(4);
         var key = "IDEMP-ASSESSMENT-001";
+        var projectId = await SeedActiveProjectAsync(db, managerId, region.Id, start.AddDays(-1), end.AddDays(10), tower.Id);
 
-        var first = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, null, key, CancellationToken.None);
-        var second = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, null, key, CancellationToken.None);
+        var first = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, null, key, CancellationToken.None, projectId: projectId);
+        var second = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, null, key, CancellationToken.None, projectId: projectId);
 
         second.Id.Should().Be(first.Id);
     }
@@ -144,9 +178,11 @@ public class PreMissionAssessmentServiceTests
         var key = "RACE-KEY-001";
         var start = DateTime.UtcNow.AddDays(1);
         var end = start.AddHours(4);
+        var projectId = await SeedActiveProjectAsync(db, managerId, region.Id, start.AddDays(-1), end.AddDays(10), tower.Id);
         var existing = new PreMissionAssessment
         {
             Id = Guid.NewGuid(),
+            ProjectId = projectId,
             RegionId = region.Id,
             ManagerId = managerId,
             PlannedStart = start,
@@ -159,13 +195,13 @@ public class PreMissionAssessmentServiceTests
         await db.SaveChangesAsync();
 
         var service = new PreMissionAssessmentService(db, user.Object);
-        var result = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, null, key, CancellationToken.None);
+        var result = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, null, key, CancellationToken.None, projectId: projectId);
 
         result.Should().NotBeNull();
         result.Id.Should().Be(existing.Id);
 
         // Same key, different window: the key is not silently reused for another request.
-        var reused = () => service.CreateAsync(region.Id, start, end.AddHours(1), new[] { tower.Id }, null, key, CancellationToken.None);
+        var reused = () => service.CreateAsync(region.Id, start, end.AddHours(1), new[] { tower.Id }, null, key, CancellationToken.None, projectId: projectId);
         await reused.Should().ThrowAsync<BusinessRuleException>().WithMessage("IDEMPOTENCY_KEY_REUSED*");
     }
 
@@ -238,7 +274,8 @@ public class PreMissionAssessmentServiceTests
         await db.SaveChangesAsync();
 
         var service = new PreMissionAssessmentService(db, user.Object);
-        var assessment = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, CancellationToken.None);
+        var projectId = await SeedActiveProjectAsync(db, managerId, region.Id, start.AddDays(-1), end.AddDays(10), tower.Id);
+        var assessment = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, null, null, CancellationToken.None, projectId: projectId);
 
         var evaluated = await service.EvaluateAsync(assessment.Id, CancellationToken.None);
 
@@ -289,7 +326,8 @@ public class PreMissionAssessmentServiceTests
         await db.SaveChangesAsync();
 
         var service = new PreMissionAssessmentService(db, user.Object);
-        var assessment = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, CancellationToken.None);
+        var projectId = await SeedActiveProjectAsync(db, managerId, region.Id, start.AddDays(-1), end.AddDays(30), tower.Id);
+        var assessment = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, null, null, CancellationToken.None, projectId: projectId);
         return (db, service, assessment, busyInspector.Id);
     }
 
@@ -411,7 +449,8 @@ public class PreMissionAssessmentServiceTests
         var service = new PreMissionAssessmentService(db, user.Object);
         var start = DateTime.UtcNow.AddDays(1);
         var end = start.AddHours(4);
-        var assessment = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, CancellationToken.None);
+        var projectId = await SeedActiveProjectAsync(db, managerId, region.Id, start.AddDays(-1), end.AddDays(10), tower.Id);
+        var assessment = await service.CreateAsync(region.Id, start, end, new[] { tower.Id }, null, null, CancellationToken.None, projectId: projectId);
 
         await service.EvaluateAsync(assessment.Id, CancellationToken.None);
         var reevaluated = await service.EvaluateAsync(assessment.Id, CancellationToken.None);

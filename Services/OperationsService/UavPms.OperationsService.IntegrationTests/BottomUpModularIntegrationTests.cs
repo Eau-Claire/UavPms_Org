@@ -181,9 +181,28 @@ public class BottomUpModularIntegrationTests
         Guid assessmentId;
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
+            var project = new InspectionProject
+            {
+                Id = Guid.NewGuid(),
+                ProjectCode = $"PRJ-{tag}-L1",
+                Name = $"Project {tag} L1",
+                RegionId = regionId,
+                ManagerId = managerId,
+                Status = InspectionProjectStatus.Active,
+                StartDate = DateTime.UtcNow.AddDays(-1),
+                EndDate = plannedEnd.AddDays(5),
+                Towers = new List<InspectionProjectTower>
+                {
+                    new() { Id = Guid.NewGuid(), TowerId = tower1Id },
+                    new() { Id = Guid.NewGuid(), TowerId = tower2Id }
+                }
+            };
+            db.InspectionProjects.Add(project);
+            await db.SaveChangesAsync();
+
             var assessmentService = new PreMissionAssessmentService(db, UserContext(managerId, UserRoles.Manager));
             var assessment = await assessmentService.CreateAsync(
-                regionId, plannedStart, plannedEnd, new[] { tower1Id, tower2Id }, CancellationToken.None);
+                regionId, plannedStart, plannedEnd, new[] { tower1Id, tower2Id }, null, null, CancellationToken.None, projectId: project.Id);
 
             assessmentId = assessment.Id;
             assessment.Status.Should().Be(PreMissionAssessmentStatus.NotReady);
@@ -282,9 +301,27 @@ public class BottomUpModularIntegrationTests
         Guid assessmentId;
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
+            var project = new InspectionProject
+            {
+                Id = Guid.NewGuid(),
+                ProjectCode = $"PRJ-{tag}-L2",
+                Name = $"Project {tag} L2",
+                RegionId = regionId,
+                ManagerId = managerId,
+                Status = InspectionProjectStatus.Active,
+                StartDate = DateTime.UtcNow.AddDays(-1),
+                EndDate = plannedEnd.AddDays(5),
+                Towers = new List<InspectionProjectTower>
+                {
+                    new() { Id = Guid.NewGuid(), TowerId = towerId }
+                }
+            };
+            db.InspectionProjects.Add(project);
+            await db.SaveChangesAsync();
+
             var assessmentService = new PreMissionAssessmentService(db, UserContext(managerId, UserRoles.Manager));
             var assessment = await assessmentService.CreateAsync(
-                regionId, plannedStart, plannedEnd, new[] { towerId }, CancellationToken.None);
+                regionId, plannedStart, plannedEnd, new[] { towerId }, null, null, CancellationToken.None, projectId: project.Id);
             assessment.Status.Should().Be(PreMissionAssessmentStatus.Ready);
             assessmentId = assessment.Id;
         }
@@ -502,6 +539,19 @@ public class BottomUpModularIntegrationTests
         // 4. Complete Mission -> InProgress -> Completed, UAV -> Idle, Booking -> Released, MissionFlightLog auto-created
         await using (var db = scope.CreateContext(UserContext(inspectorId, UserRoles.Inspector)))
         {
+            db.InspectionMedia.Add(new InspectionMedia
+            {
+                Id = Guid.NewGuid(),
+                MissionId = missionId,
+                MediaType = "Image",
+                Source = InspectionMedia.SourceUavFlight,
+                FileUrl = "uav-media/bottomup-mf03.jpg",
+                AiProcessingStatus = "Completed",
+                ReviewStatus = "Pending",
+                ValidationStatus = "Completed",
+                CapturedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
             var lifecycle = new MissionLifecycleService(db, UserContext(inspectorId, UserRoles.Inspector), notifier: null, telemetryStore: telemetryStore);
             await lifecycle.CompleteAsync(missionId, CancellationToken.None);
         }
@@ -551,15 +601,23 @@ public class BottomUpModularIntegrationTests
 
         await using (var db = scope.CreateContext())
         {
-            // Configure custom Emergency SLA = 2 days in SystemSettings
-            db.SystemSettings.Add(new SystemSetting
+            // Configure custom Emergency SLA = 2 days in SystemSettings (upsert in case migration seeded default)
+            var existingSla = await db.SystemSettings.FirstOrDefaultAsync(s => s.Key == SettingKeys.MaintenanceEmergencySlaDays);
+            if (existingSla != null)
             {
-                Id = Guid.NewGuid(),
-                Key = SettingKeys.MaintenanceEmergencySlaDays,
-                Value = "2",
-                Category = "MAINTENANCE",
-                DataType = "int"
-            });
+                existingSla.Value = "2";
+            }
+            else
+            {
+                db.SystemSettings.Add(new SystemSetting
+                {
+                    Id = Guid.NewGuid(),
+                    Key = SettingKeys.MaintenanceEmergencySlaDays,
+                    Value = "2",
+                    Category = "MAINTENANCE",
+                    DataType = "int"
+                });
+            }
 
             var category = new DefectCategory
             {
@@ -693,14 +751,24 @@ public class BottomUpModularIntegrationTests
             });
             await db.SaveChangesAsync();
 
-            (await ticketService.UpdateTicketStatusAsync(ticketId, "PendingVerification")).Status.Should().Be("PendingVerification");
+            (await ticketService.UpdateTicketStatusAsync(ticketId, new UpdateTicketStatusRequest
+            {
+                Status = "PendingVerification",
+                RootCause = "Broken insulator due to flashover stress",
+                CorrectiveAction = "Replaced 110kV suspension insulator string cleanly",
+                ExecutionMethod = "PowerCut",
+                ActualCompletedAt = DateTime.UtcNow
+            })).Status.Should().Be("PendingVerification");
         }
 
         // 4. Manager verifies & closes ticket (PendingVerification -> Closed) -> Anomaly automatically transitions Confirmed -> Resolved
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
             var ticketService = new MaintenanceTicketService(db, UserContext(managerId, UserRoles.Manager));
-            var closedDto = await ticketService.CloseTicketAsync(ticketId);
+            var closedDto = await ticketService.CloseTicketAsync(ticketId, new CloseMaintenanceTicketRequest
+            {
+                VerificationNotes = "Verified before and after repair photos"
+            });
             closedDto.Status.Should().Be("Closed");
         }
 
@@ -708,6 +776,13 @@ public class BottomUpModularIntegrationTests
         {
             var resolvedAnomaly = await db.DetectedAnomalies.SingleAsync(a => a.Id == anomalyId);
             resolvedAnomaly.ValidationStatus.Should().Be("Resolved");
+
+            var slaSetting = await db.SystemSettings.FirstOrDefaultAsync(s => s.Key == SettingKeys.MaintenanceEmergencySlaDays);
+            if (slaSetting != null)
+            {
+                slaSetting.Value = "1";
+                await db.SaveChangesAsync();
+            }
         }
     }
 

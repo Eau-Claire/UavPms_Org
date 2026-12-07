@@ -35,6 +35,12 @@ public sealed class PreMissionAssessmentV2Controller : ControllerBase
 
     [HttpPost]
     [Authorize(Roles = UserRoles.AdminAndManager)]
+    [ProducesResponseType(typeof(PreMissionAssessmentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateAssessmentRequest request, CancellationToken ct)
     {
         if (request.HasLegacyDroneIds)
@@ -51,7 +57,8 @@ public sealed class PreMissionAssessmentV2Controller : ControllerBase
             request.InspectorCount ?? 0,
             request.AnalystCount ?? 0,
             request.TechnicianCount ?? 0,
-            request.MaxDronesLimit ?? 1);
+            request.MaxDronesLimit ?? 1,
+            request.ProjectId);
         return Ok(assessment.ToDto());
     }
 

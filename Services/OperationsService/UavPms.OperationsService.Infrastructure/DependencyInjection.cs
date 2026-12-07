@@ -13,6 +13,7 @@ using UavPms.OperationsService.Application.Common.Options;
 using UavPms.OperationsService.Application.Features.Gis.Infrastructure;
 using UavPms.OperationsService.Application.Common.Interfaces;
 using UavPms.OperationsService.Application.Features.Missions;
+using UavPms.OperationsService.Application.Features.Projects;
 using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Features.Maintenance;
 using UavPms.OperationsService.Application.Features.FlightControllers;
@@ -84,13 +85,14 @@ public static class DependencyInjection
         // Đăng ký Unit of Work và Generic Repository
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<GeographicAccessFilter>();
+        services.AddScoped<IRegionScopeAuthorizer, RegionScopeAuthorizer>();
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
         services.AddScoped<IUserRepository, UserRepository>();
         
         // Đăng ký các Repositories quản lý phân cấp lưới điện & tài sản
         services.AddScoped<IRegionRepository, RegionRepository>();
-
-
+        services.AddScoped<ITransmissionLineRepository, TransmissionLineRepository>();
+        services.AddScoped<ISpanRepository, SpanRepository>();
         
         // Đăng ký các Repositories đặc thù 
         services.AddScoped<ITowerRepository, TowerRepository>();
@@ -106,6 +108,7 @@ public static class DependencyInjection
         services.AddHttpClient<AssessmentWeatherForecast>(client => client.Timeout = TimeSpan.FromSeconds(5));
         services.AddScoped<PreMissionAssessmentService>();
         services.AddScoped<IPreMissionAssessmentService, PreMissionAssessmentService>();
+        services.AddScoped<IInspectionProjectService, InspectionProjectService>();
         services.AddScoped<IDroneTechnicalInspectionService, DroneTechnicalInspectionService>();
         services.AddScoped<IFlightControllerService, FlightControllerService>();
         services.AddScoped<IUavManagementService, UavManagementService>();

@@ -1,13 +1,16 @@
 namespace UavPms.AIInspectionService.Application.Features.Anomalies;
 
-/// <param name="Latitude">Vị trí lỗi sau khi gán (null khi cả lỗi lẫn cột đều chưa có tọa độ).</param>
+/// <param name="Latitude">Vị trí lỗi sau khi gán (null khi cả lỗi lẫn tài sản đều chưa có tọa độ).</param>
 public record AnomalyTowerAssignmentDto(
     Guid AnomalyId,
-    Guid TowerId,
-    string TowerCode,
+    Guid? TowerId,
+    string? TowerCode,
     string ValidationStatus,
     double? Latitude = null,
-    double? Longitude = null);
+    double? Longitude = null,
+    string TargetAssetType = "Tower",
+    Guid? SpanId = null,
+    string? SpanCode = null);
 
 public record TowerSuggestionDto(
     Guid TowerId,

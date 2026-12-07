@@ -186,6 +186,8 @@ public class GeographicAccessTests
         Assert.Contains("UserGeographicScopes", towerSql);
         Assert.Contains("MissionTargets", towerSql);
         Assert.Contains("UserGeographicScopes", access.ApplyToRegions(context.Regions).ToQueryString());
+        Assert.Contains("UserGeographicScopes", access.ApplyToTransmissionLines(context.TransmissionLines).ToQueryString());
+        Assert.Contains("UserGeographicScopes", access.ApplyToSpans(context.Spans).ToQueryString());
     }
 
     private static Tower NewTower(Guid regionId, string code, Point? geom = null) =>

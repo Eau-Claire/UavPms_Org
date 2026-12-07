@@ -7,6 +7,7 @@ using UavPms.AIInspectionService.Domain.Enums;
 using UavPms.AIInspectionService.Infrastructure.Persistence;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
+using UavPms.Shared.Contracts.Media;
 
 namespace UavPms.AIInspectionService.Infrastructure.Services;
 
@@ -85,6 +86,14 @@ public sealed class AiRunTimeoutJob : BackgroundService
             run.Status = AIAnalysisStatus.Failed;
             run.ErrorMessage = $"[{TimeoutErrorCode}] {message}";
             run.CompletedAt = now;
+
+            if (run.Media != null)
+            {
+                run.Media.AiProcessingStatus = InspectionMediaStates.AiFailed;
+                run.Media.ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                    run.Media.AiProcessingStatus, run.Media.ReviewStatus);
+                run.Media.UpdatedAt = now;
+            }
 
             // Cùng sự kiện như nhánh lỗi của callback: FE thấy lượt đã lỗi và hiện nút chạy lại.
             if (run.RequestedBy is not Guid requester || requester == Guid.Empty)

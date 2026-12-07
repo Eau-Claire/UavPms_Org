@@ -110,12 +110,12 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
         // FR-015: báo cáo vận hành không tính defect của nhiệm vụ standalone.
         var query = _context.DetectedAnomalies
             .Where(a => !a.IsDeleted && a.SupersededById == null && a.ValidationStatus != "Rejected"
-                        && !a.Media!.Mission!.MissionCode.StartsWith(MissionCodes.StandalonePrefix));
+                        && (a.Media == null || a.Media.Mission == null || !a.Media.Mission.MissionCode.StartsWith(MissionCodes.StandalonePrefix)));
 
         var missionIds = report.ReportMissions.Select(rm => rm.MissionId).Distinct().ToList();
         if (missionIds.Count > 0)
         {
-            query = query.Where(a => missionIds.Contains(a.Media!.MissionId));
+            query = query.Where(a => a.Media != null && a.Media.MissionId.HasValue && missionIds.Contains(a.Media.MissionId.Value));
         }
         else if (!report.RegionId.HasValue && !report.DateFrom.HasValue && !report.DateTo.HasValue)
         {
@@ -128,7 +128,8 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
             var regionId = report.RegionId.Value;
             // BD-02: chỉ đúng vùng của báo cáo, không kéo dữ liệu vùng con mà người lập có thể không được gán.
             query = query.Where(a => (a.Tower != null && a.Tower.RegionId == regionId)
-                || (a.Tower == null && a.Media!.Mission!.RegionId == regionId));
+                || (a.Span != null && a.Span.TransmissionLine != null && a.Span.TransmissionLine.RegionId == regionId)
+                || (a.Tower == null && a.Span == null && a.Media != null && a.Media.Mission != null && a.Media.Mission.RegionId == regionId));
         }
 
         if (report.DateFrom.HasValue)

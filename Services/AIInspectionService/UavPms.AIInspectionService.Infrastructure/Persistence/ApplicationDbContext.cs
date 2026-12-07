@@ -17,11 +17,14 @@ public class ApplicationDbContext : DbContext
     private readonly ICurrentUserServices? _currentUserServices;
     public DbSet<AIAnalysisRun> AIAnalysisRuns => Set<AIAnalysisRun>();
     public DbSet<DetectedAnomaly> DetectedAnomalies => Set<DetectedAnomaly>();
+    public DbSet<AnomalyMedia> AnomalyMedia => Set<AnomalyMedia>();
     public DbSet<EmergencyAlert> EmergencyAlerts => Set<EmergencyAlert>();
     public DbSet<MaintenanceTicket> MaintenanceTickets => Set<MaintenanceTicket>();
     public DbSet<DefectCategory> DefectCategories => Set<DefectCategory>();
     public DbSet<InspectionMedia> InspectionMedia => Set<InspectionMedia>();
+    public DbSet<TransmissionLine> TransmissionLines => Set<TransmissionLine>();
     public DbSet<Tower> Towers => Set<Tower>();
+    public DbSet<Span> Spans => Set<Span>();
     public DbSet<Region> Regions => Set<Region>();
     public DbSet<UserGeographicScope> UserGeographicScopes => Set<UserGeographicScope>();
     public DbSet<Mission> Missions => Set<Mission>();

@@ -214,6 +214,8 @@ public class MissionResourceConflictTests
 
         // Even if data says B flies the same UAV (legacy rows), completing A must not ground it.
         await w.Write(db => db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "Missions" SET "Status" = 'InProgress', "StartedAt" = now() WHERE "Id" = {b.Id}"""));
+        await w.AddCompletedMediaAsync(a.Id);
+        await w.AddCompletedMediaAsync(b.Id);
         await w.AsInspector(inspectorA, s => s.CompleteAsync(a.Id, default));
         (await w.DroneAsync(drone)).FlightStatus.Should().Be(DroneStatus.Flying);
         (await w.BookingsAsync(a.Id)).Should().OnlyContain(x => x.Status == ResourceBookingStatus.Released);

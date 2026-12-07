@@ -45,6 +45,30 @@
       "Priority": 100
     },
     {
+      "DownstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/mark-clean",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "aiinspectionservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/mark-clean",
+      "UpstreamHttpMethod": ["POST", "OPTIONS"],
+      "Priority": 100
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/captured-frames",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "aiinspectionservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/captured-frames",
+      "UpstreamHttpMethod": ["POST", "OPTIONS"],
+      "Priority": 100
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/manual-anomalies",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "aiinspectionservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/manual-anomalies",
+      "UpstreamHttpMethod": ["POST", "OPTIONS"],
+      "Priority": 100
+    },
+    {
       "DownstreamPathTemplate": "/api/v{version}/auth/{everything}",
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [{ "Host": "identityservice", "Port": 8080 }],
@@ -186,6 +210,48 @@
       "DownstreamHostAndPorts": [{ "Host": "operationsservice", "Port": 8080 }],
       "UpstreamPathTemplate": "/api/v{version}/reports",
       "UpstreamHttpMethod": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/lines/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "operationsservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/lines/{everything}",
+      "UpstreamHttpMethod": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/projects/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "operationsservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/projects/{everything}",
+      "UpstreamHttpMethod": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/projects",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "operationsservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/projects",
+      "UpstreamHttpMethod": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/lines",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "operationsservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/lines",
+      "UpstreamHttpMethod": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/spans/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "operationsservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/spans/{everything}",
+      "UpstreamHttpMethod": ["GET", "OPTIONS"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/spans",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "operationsservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/spans",
+      "UpstreamHttpMethod": ["GET", "OPTIONS"]
     },
     {
       "DownstreamPathTemplate": "/api/v{version}/towers/{everything}",
@@ -461,6 +527,27 @@
       "DownstreamHostAndPorts": [{ "Host": "aiinspectionservice", "Port": 8080 }],
       "UpstreamPathTemplate": "/api/v{version}/anomalies",
       "UpstreamHttpMethod": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/field-reports/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "aiinspectionservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/field-reports/{everything}",
+      "UpstreamHttpMethod": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/field-reports",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "aiinspectionservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/field-reports",
+      "UpstreamHttpMethod": ["GET", "POST", "OPTIONS"]
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/defect-categories",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "aiinspectionservice", "Port": 8080 }],
+      "UpstreamPathTemplate": "/api/v{version}/defect-categories",
+      "UpstreamHttpMethod": ["GET", "OPTIONS"]
     }
   ],
   "GlobalConfiguration": {

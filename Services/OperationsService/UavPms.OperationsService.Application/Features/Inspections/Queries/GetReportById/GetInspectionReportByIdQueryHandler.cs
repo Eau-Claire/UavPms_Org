@@ -45,7 +45,7 @@ public class GetInspectionReportByIdQueryHandler
 
         if (_currentUser is { IsAuthenticated: true } && _missionRepository != null)
         {
-            var canAccess = await _missionRepository.CurrentUserCanViewAsync(media.MissionId, cancellationToken);
+            var canAccess = await _missionRepository.CurrentUserCanViewAsync(media.MissionId ?? Guid.Empty, cancellationToken);
 
             if (!canAccess)
             {
@@ -53,31 +53,6 @@ public class GetInspectionReportByIdQueryHandler
             }
         }
 
-        return new InspectionReportDto
-        {
-            Id = media.Id,
-            MissionId = media.MissionId,
-            TowerId = media.TowerId,
-            MediaType = media.MediaType,
-            FileUrl = media.FileUrl,
-            AiSource = media.AnalysisRuns.OrderByDescending(r => r.CreatedAt).Select(r => r.ModelName).FirstOrDefault() ?? string.Empty,
-            ValidationStatus = media.ValidationStatus,
-            CapturedAt = media.CapturedAt,
-            CreatedAt = media.CreatedAt,
-            DetectedAnomalies = media.DetectedAnomalies.Select(a => new DetectedAnomalyDto
-            {
-                Id = a.Id,
-                MediaId = a.MediaId,
-                TowerId = a.TowerId,
-                CategoryName = a.Category?.CategoryName ?? string.Empty,
-                DefectType = a.Category?.CategoryCode ?? string.Empty,
-                ConfidenceScore = a.ConfidenceScore,
-                ValidationStatus = a.ValidationStatus,
-                AiSource = a.AnalysisRun?.ModelName ?? DetectedAnomaly.ManualSource,
-                BoundingBox = a.BoundingBox,
-                ValidatedAt = a.ValidatedAt,
-                CreatedAt = a.CreatedAt
-            }).ToList()
-        };
+        return InspectionReportDto.FromEntity(media);
     }
 }

@@ -7,21 +7,36 @@ public record TowerDto(
     Guid Id,
     Guid RegionId,
     string? RegionName,
+    Guid? TransmissionLineId,
+    string? TransmissionLineCode,
     string TowerCode,
-    string? PoleType,
+    string? TowerType,
     string? Address,
     double Latitude,
-    double Longitude)
+    double Longitude,
+    int SequenceOrder,
+    bool IsActive,
+    DateTime CreatedAt,
+    DateTime? UpdatedAt)
 {
-    public static TowerDto From(Tower tower) => new(
+    public static TowerDto From(Tower tower) =>
+        From(tower, tower.Region?.Name, tower.TransmissionLine?.LineCode);
+
+    public static TowerDto From(Tower tower, string? regionName, string? transmissionLineCode) => new(
         tower.Id,
         tower.RegionId,
-        tower.Region?.Name,
+        regionName ?? tower.Region?.Name,
+        tower.TransmissionLineId,
+        transmissionLineCode ?? tower.TransmissionLine?.LineCode,
         tower.TowerCode,
-        tower.PoleType,
+        tower.TowerType,
         tower.Address,
         tower.Geom?.Coordinate.Y ?? 0.0,
-        tower.Geom?.Coordinate.X ?? 0.0);
+        tower.Geom?.Coordinate.X ?? 0.0,
+        tower.SequenceOrder,
+        tower.IsActive,
+        DateTime.SpecifyKind(tower.CreatedAt, DateTimeKind.Utc),
+        tower.UpdatedAt.HasValue ? DateTime.SpecifyKind(tower.UpdatedAt.Value, DateTimeKind.Utc) : null);
 }
 
 public record PaginatedTowersResponse(
@@ -37,7 +52,11 @@ public record SpatialTowerDto(
     string TowerCode,
     Guid RegionId,
     double Latitude,
-    double Longitude)
+    double Longitude,
+    Guid? TransmissionLineId = null,
+    string? TransmissionLineCode = null,
+    int SequenceOrder = 1,
+    bool IsActive = true)
 {
     public Guid Id => TowerId;
 }

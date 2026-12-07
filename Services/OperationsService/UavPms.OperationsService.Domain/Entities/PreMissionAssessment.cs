@@ -7,6 +7,7 @@ namespace UavPms.OperationsService.Domain.Entities;
 
 public class PreMissionAssessment : BaseEntity
 {
+    public Guid? ProjectId { get; set; }
     public Guid ManagerId { get; set; }
     public Guid RegionId { get; set; }
     public DateTime PlannedStart { get; set; }
@@ -22,6 +23,7 @@ public class PreMissionAssessment : BaseEntity
     public string Findings { get; set; } = "{}";
     public string? EvaluationPolicyVersion { get; set; }
     public string? IdempotencyKey { get; set; }
+    public virtual InspectionProject? Project { get; set; }
     public virtual Region? Region { get; set; }
     public virtual User? Manager { get; set; }
 

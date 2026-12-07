@@ -20,7 +20,7 @@ public static class AssessmentMappingExtensions
                 a.TowerId,
                 a.Sequence,
                 a.Tower?.TowerCode,
-                a.Tower?.PoleType
+                a.Tower?.TowerType
             ))
             .ToList();
 
@@ -129,7 +129,10 @@ public static class AssessmentMappingExtensions
             reqInsp,
             reqAna,
             reqTech,
-            requiredDrones
+            requiredDrones,
+            entity.ProjectId,
+            entity.Project?.ProjectCode,
+            entity.Project?.Name
         );
     }
 

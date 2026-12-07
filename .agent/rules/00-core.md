@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Core Rule (Antigravity) — UAV-PMS Backend
 
 - Đọc `AGENTS.md` (gốc repo) trước mọi việc: lệnh kiểm chứng, routing tài liệu, luật Contract-First, skill on-demand.

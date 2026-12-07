@@ -8,6 +8,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Moq;
+using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Application.Features.Maintenance.DTOs;
 using UavPms.OperationsService.Domain.Enums;
@@ -44,12 +45,13 @@ public class TicketRealtimeProgressTests
     }
 
     [Fact]
-    public async Task TechnicianLogsMaterial_EmitsRealtimeEvent()
+    public async Task TechnicianLogsMaterial_SupersededByV3_ReturnsEndpointGoneWithoutRealtimeEvent()
     {
         var s = await SeedAsync(TicketStatus.InProgress);
-        await s.As(s.TechnicianId, UserRoles.Technician).LogMaterialAsync(s.TicketId,
+        var act = () => s.As(s.TechnicianId, UserRoles.Technician).LogMaterialAsync(s.TicketId,
             new LogMaterialRequest { ComponentName = "Dây", Unit = "m", QuantityUsed = 1 });
-        (await TicketEventsAsync(s)).Should().ContainSingle().Which.Type.Should().Be(MaintenanceTicketRealtimeEvent.MaterialLogged);
+        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*ENDPOINT_GONE*");
+        (await TicketEventsAsync(s)).Should().BeEmpty();
     }
 
     [Fact]
@@ -59,8 +61,17 @@ public class TicketRealtimeProgressTests
         var technician = s.As(s.TechnicianId, UserRoles.Technician);
 
         await technician.UpdateTicketStatusAsync(s.TicketId, "InProgress");
+        s.Db.MaintenanceProofs.Add(new MaintenanceProof { TicketId = s.TicketId, UploadedBy = s.TechnicianId, ProofType = MaintenanceProof.ProofTypeBefore, FileUrl = "before.jpg", TechnicianNotes = "" });
+        await s.Db.SaveChangesAsync();
         await technician.UploadProofAsync(s.TicketId, Photo(), "xong", MaintenanceProof.ProofTypeAfter);
-        await technician.UpdateTicketStatusAsync(s.TicketId, "PendingVerification");
+        await technician.UpdateTicketStatusAsync(s.TicketId, new UpdateTicketStatusRequest
+        {
+            Status = "PendingVerification",
+            RootCause = "Sứ cách điện bị nứt rạn do phóng điện bề mặt lâu ngày",
+            CorrectiveAction = "Thay thế chuỗi sứ cách điện mới đạt chuẩn kỹ thuật",
+            ExecutionMethod = "PowerCut",
+            ActualCompletedAt = DateTime.UtcNow
+        });
 
         await AssertPushedAsync(s, s.ManagerId, "MAINTENANCE_STARTED", "MAINTENANCE_PENDING_VERIFICATION");
         var events = await TicketEventsAsync(s);
@@ -78,8 +89,18 @@ public class TicketRealtimeProgressTests
         var manager = s.As(s.ManagerId, UserRoles.Manager);
 
         await manager.UpdateTicketStatusAsync(s.TicketId, "InProgress", "Ảnh sau sửa bị mờ");
-        await s.As(s.TechnicianId, UserRoles.Technician).UpdateTicketStatusAsync(s.TicketId, "PendingVerification");
-        await manager.CloseTicketAsync(s.TicketId);
+        await s.As(s.TechnicianId, UserRoles.Technician).UpdateTicketStatusAsync(s.TicketId, new UpdateTicketStatusRequest
+        {
+            Status = "PendingVerification",
+            RootCause = "Sứ cách điện bị nứt rạn do phóng điện bề mặt lâu ngày",
+            CorrectiveAction = "Thay thế chuỗi sứ cách điện mới và chụp lại ảnh rõ nét",
+            ExecutionMethod = "Hotline",
+            ActualCompletedAt = DateTime.UtcNow
+        });
+        await manager.CloseTicketAsync(s.TicketId, new CloseMaintenanceTicketRequest
+        {
+            VerificationNotes = "Đã nghiệm thu đạt yêu cầu kỹ thuật"
+        });
 
         await AssertPushedAsync(s, s.TechnicianId, "MAINTENANCE_REWORK_REQUIRED", "MAINTENANCE_CLOSED");
         var events = await TicketEventsAsync(s);
@@ -167,7 +188,11 @@ public class TicketRealtimeProgressTests
         };
         db.AddRange(mission, tower, media, category, anomaly, ticket);
         if (status == TicketStatus.PendingVerification)
-            db.MaintenanceProofs.Add(new MaintenanceProof { TicketId = ticket.Id, UploadedBy = technicianId, ProofType = MaintenanceProof.ProofTypeAfter, FileUrl = "after.jpg", TechnicianNotes = "" });
+        {
+            db.MaintenanceProofs.AddRange(
+                new MaintenanceProof { TicketId = ticket.Id, UploadedBy = technicianId, ProofType = MaintenanceProof.ProofTypeBefore, FileUrl = "before.jpg", TechnicianNotes = "" },
+                new MaintenanceProof { TicketId = ticket.Id, UploadedBy = technicianId, ProofType = MaintenanceProof.ProofTypeAfter, FileUrl = "after.jpg", TechnicianNotes = "" });
+        }
         await db.SaveChangesAsync();
         return new Seeded(db, ticket.Id, mission.Id, managerId, technicianId);
     }

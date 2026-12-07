@@ -30,6 +30,12 @@ public interface IMissionRepository : IGenericRepository<Mission>
     /// <summary>Còn nhiệm vụ chưa kết thúc (khác Completed / Cancelled) nhắm tới cột này.</summary>
     Task<bool> HasUnfinishedMissionForTowerAsync(Guid towerId, CancellationToken cancellationToken = default);
 
+    /// <summary>Còn nhiệm vụ chưa kết thúc nhắm tới ít nhất một cột trong tập truyền vào.</summary>
+    Task<bool> HasUnfinishedMissionForAnyTowerAsync(IReadOnlyCollection<Guid> towerIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Còn nhiệm vụ chưa kết thúc nhắm tới bất kỳ cột nào của tuyến.</summary>
+    Task<bool> HasUnfinishedMissionForLineAsync(Guid transmissionLineId, CancellationToken cancellationToken = default);
+
     /// <summary>Còn nhiệm vụ chưa kết thúc (khác Completed / Cancelled) thuộc vùng này.</summary>
     Task<bool> HasUnfinishedMissionInRegionAsync(Guid regionId, CancellationToken cancellationToken = default);
 }

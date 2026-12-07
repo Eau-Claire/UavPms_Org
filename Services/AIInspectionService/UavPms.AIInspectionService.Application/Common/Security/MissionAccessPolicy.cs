@@ -35,6 +35,12 @@ public interface IMissionAccessPolicy
     /// standalone (<paramref name="mission"/> null) là SystemAdmin và Analyst. Manager, Technician không upload.
     /// </summary>
     Task<bool> CanUploadAsync(Mission? mission);
+
+    /// <summary>Kiểm tra vùng được gán trực tiếp trong UserGeographicScopes (SystemAdmin luôn true).</summary>
+    Task<bool> IsInDirectRegionAsync(Guid regionId);
+
+    /// <summary>Quyền xem/duyệt defect (hỗ trợ cả defect thuộc Mission và báo lỗi hiện trường không gắn Mission).</summary>
+    Task<bool> CanAccessAnomalyAsync(DetectedAnomaly anomaly, bool requireReviewPermission);
 }
 
 public sealed class MissionAccessPolicy : IMissionAccessPolicy
@@ -109,6 +115,35 @@ public sealed class MissionAccessPolicy : IMissionAccessPolicy
         if (HasRole(UserRoles.Inspector) && await IsAssignedAsync(mission.Id, MissionAssignment.InspectorRole))
             return true;
         return HasRole(UserRoles.Analyst) && await IsAssignedAsync(mission.Id, MissionAssignment.AnalystRole);
+    }
+
+    public async Task<bool> IsInDirectRegionAsync(Guid regionId)
+    {
+        if (HasRole(UserRoles.SystemAdmin))
+            return true;
+        return (await RegionIdsAsync()).Contains(regionId);
+    }
+
+    public async Task<bool> CanAccessAnomalyAsync(DetectedAnomaly anomaly, bool requireReviewPermission)
+    {
+        if (HasRole(UserRoles.SystemAdmin))
+            return true;
+
+        if (anomaly.Media?.Mission != null)
+        {
+            return requireReviewPermission
+                ? await CanReviewAsync(anomaly.Media.Mission)
+                : await CanViewAsync(anomaly.Media.Mission);
+        }
+
+        // Báo lỗi hiện trường (không gắn Mission): kiểm tra UserGeographicScopes trực tiếp theo vùng của Tower/Span.
+        if (!anomaly.ReportedById.HasValue)
+            return false;
+        if (requireReviewPermission && !HasRole(UserRoles.Analyst))
+            return false;
+
+        var assetRegionId = anomaly.Tower?.RegionId ?? anomaly.Span?.TransmissionLine?.RegionId;
+        return assetRegionId.HasValue && await IsInDirectRegionAsync(assetRegionId.Value);
     }
 
     private static bool IsStandalone(Mission mission) =>

@@ -11,6 +11,11 @@ namespace UavPms.OperationsService.API.Controllers;
 public class GisController(ISender mediator) : ControllerBase
 {
     [HttpGet("infrastructure")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Infrastructure([FromQuery] Guid? administrativeAreaId, CancellationToken cancellationToken)
     {
         var result = await mediator.Send(new GisInfrastructureQuery(administrativeAreaId), cancellationToken);

@@ -6,6 +6,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using UavPms.OperationsService.Application.Common.Exceptions;
+using UavPms.OperationsService.Application.Features.Maintenance.DTOs;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
@@ -164,12 +165,20 @@ public class Be005WorkflowRulesTests
         await db.SaveChangesAsync();
         var technicianService = new MaintenanceTicketService(db, technician);
 
-        var onlyAfter = () => technicianService.UpdateTicketStatusAsync(ticket.Id, "PendingVerification");
+        var submitRequest = new UpdateTicketStatusRequest
+        {
+            Status = "PendingVerification",
+            RootCause = "Sứ cách điện bị nứt rạn do phóng điện bề mặt lâu ngày",
+            CorrectiveAction = "Thay thế chuỗi sứ cách điện mới đạt chuẩn kỹ thuật",
+            ExecutionMethod = "PowerCut",
+            ActualCompletedAt = DateTime.UtcNow
+        };
+        var onlyAfter = () => technicianService.UpdateTicketStatusAsync(ticket.Id, submitRequest);
         await onlyAfter.Should().ThrowAsync<BusinessRuleException>().WithMessage("*REPAIR_PROOF_BEFORE_AFTER_REQUIRED*");
 
         db.MaintenanceProofs.Add(new MaintenanceProof { TicketId = ticket.Id, UploadedBy = technicianId, ProofType = MaintenanceProof.ProofTypeBefore, FileUrl = "before.jpg", TechnicianNotes = "" });
         await db.SaveChangesAsync();
-        (await technicianService.UpdateTicketStatusAsync(ticket.Id, "PendingVerification")).Status.Should().Be("PendingVerification");
+        (await technicianService.UpdateTicketStatusAsync(ticket.Id, submitRequest)).Status.Should().Be("PendingVerification");
 
         var admin = User(Guid.NewGuid(), UserRoles.SystemAdmin);
         var adminService = new MaintenanceTicketService(db, admin);

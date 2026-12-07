@@ -23,7 +23,7 @@ public class UploadInspectionImageResult
     public static UploadInspectionImageResult From(InspectionMedia media, bool isDuplicate = false) => new()
     {
         MediaId = media.Id,
-        MissionId = media.MissionId,
+        MissionId = media.MissionId ?? Guid.Empty,
         TowerId = media.TowerId,
         FileUrl = media.FileUrl,
         MediaType = media.MediaType,

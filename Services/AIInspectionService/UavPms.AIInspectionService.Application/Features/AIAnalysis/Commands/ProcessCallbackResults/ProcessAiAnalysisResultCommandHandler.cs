@@ -7,6 +7,7 @@ using UavPms.Shared.Contracts.Interfaces;
 using UavPms.Shared.Contracts.Media;
 using UavPms.AIInspectionService.Application.Common.Utilities;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
+using UavPms.AIInspectionService.Application.Features.FieldReports;
 using UavPms.AIInspectionService.Application.Interfaces;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Enums;
@@ -119,8 +120,18 @@ public class ProcessAiAnalysisResultCommandHandler
                 run.StartedAt ??= DateTime.UtcNow;
                 run.UpdatedAt = DateTime.UtcNow;
                 await _runRepo.UpdateAsync(run);
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
+
+            if (!string.Equals(media.AiProcessingStatus, InspectionMediaStates.AiProcessing, StringComparison.Ordinal))
+            {
+                media.AiProcessingStatus = InspectionMediaStates.AiProcessing;
+                media.ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                    media.AiProcessingStatus, media.ReviewStatus);
+                media.UpdatedAt = DateTime.UtcNow;
+                await _mediaRepo.UpdateAsync(media);
+            }
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
             return new AiAnalysisCallbackResponseDto
             {
                 RequestId = run.Id,
@@ -214,7 +225,9 @@ public class ProcessAiAnalysisResultCommandHandler
                         }
                     }
                     var towerId = ResolveTowerId(detection.TowerId, media.TowerId)
-                        ?? await NearestMissionTowerAsync(media.MissionId, location, cancellationToken);
+                        ?? (media.MissionId.HasValue
+                            ? await NearestMissionTowerAsync(media.MissionId.Value, location, cancellationToken)
+                            : null);
 
                     var anomaly = new DetectedAnomaly
                     {
@@ -296,16 +309,20 @@ public class ProcessAiAnalysisResultCommandHandler
                         }
                     }
 
-                    var evaluation = await _inspectionEvaluationClient.EvaluateAsync(
-                        new DetectionEvaluationRequest(
-                            category.CategoryCode,
-                            category.CategoryName,
-                            detection.Confidence,
-                            category.IsEmergencyClass,
-                            media.MissionId,
-                            media.Id,
-                            detection.Id),
-                        cancellationToken);
+                    DetectionEvaluationResult? evaluation = null;
+                    if (FieldReportRules.RequiresGrpcEvaluation(category.CategoryCode))
+                    {
+                        evaluation = await _inspectionEvaluationClient.EvaluateAsync(
+                            new DetectionEvaluationRequest(
+                                category.CategoryCode,
+                                category.CategoryName,
+                                detection.Confidence,
+                                category.IsEmergencyClass,
+                                media.MissionId,
+                                media.Id,
+                                detection.Id),
+                            cancellationToken);
+                    }
 
                     anomaly.AnalystNotes = string.IsNullOrWhiteSpace(evaluation?.Reason)
                         ? anomaly.AnalystNotes
@@ -323,8 +340,8 @@ public class ProcessAiAnalysisResultCommandHandler
                     {
                         EventId = Guid.NewGuid(),
                         RequestId = run.Id,
-                        InspectionId = media.MissionId,
-                        MissionId = media.MissionId,
+                        InspectionId = media.MissionId ?? Guid.Empty,
+                        MissionId = media.MissionId ?? Guid.Empty,
                         MediaId = media.Id,
                         TowerId = anomaly.TowerId,
                         AnomalyId = anomaly.Id,
@@ -340,8 +357,10 @@ public class ProcessAiAnalysisResultCommandHandler
                     }, eventsToPublish);
                 }
 
-                // Update InspectionMedia: review status + video metadata (previously stored on each anomaly).
-                media.ValidationStatus = "PendingReview";
+                // Update InspectionMedia: tách AiProcessingStatus vs ReviewStatus và đồng bộ ValidationStatus qua 1 hàm (Q2).
+                media.AiProcessingStatus = InspectionMediaStates.AiCompleted;
+                media.ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                    media.AiProcessingStatus, media.ReviewStatus);
                 if (request.VideoMetadata != null)
                 {
                     media.DurationSeconds = request.VideoMetadata.Duration ?? media.DurationSeconds;
@@ -361,6 +380,12 @@ public class ProcessAiAnalysisResultCommandHandler
             }
             else // Failed
             {
+                media.AiProcessingStatus = InspectionMediaStates.AiFailed;
+                media.ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                    media.AiProcessingStatus, media.ReviewStatus);
+                media.UpdatedAt = DateTime.UtcNow;
+                await _mediaRepo.UpdateAsync(media);
+
                 run.Status = AIAnalysisStatus.Failed;
                 run.ErrorMessage = string.IsNullOrWhiteSpace(request.ErrorCode)
                     ? request.ErrorMessage
@@ -385,7 +410,7 @@ public class ProcessAiAnalysisResultCommandHandler
                     UserId = run.RequestedBy.Value,
                     RequestId = run.Id,
                     BatchId = run.BatchId,
-                    MissionId = media.MissionId,
+                    MissionId = media.MissionId ?? Guid.Empty,
                     MediaId = run.MediaId,
                     MediaType = media.MediaType,
                     Status = run.Status.ToString(),

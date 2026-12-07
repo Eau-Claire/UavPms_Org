@@ -1,13 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using NetTopologySuite;
 using NetTopologySuite.Geometries;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
-using UavPms.OperationsService.Infrastructure.Persistence;
 using UavPms.OperationsService.Infrastructure.Authorization;
+using UavPms.OperationsService.Infrastructure.Persistence;
 
 namespace UavPms.OperationsService.Infrastructure.Repositories;
 
@@ -44,13 +41,27 @@ public class TowerRepository : GenericRepository<Tower>, ITowerRepository
         int page,
         int pageSize,
         Guid? regionId,
-        string? search)
+        string? search,
+        Guid? transmissionLineId = null,
+        bool? isActive = null,
+        string? sortBy = null,
+        string? sortOrder = null)
     {
-        var query = _access.ApplyToTowers(_context.Towers.Where(t => !t.IsDeleted));
+        var query = _access.ApplyToTowers(_context.Towers.AsNoTracking().Where(t => !t.IsDeleted));
 
         if (regionId.HasValue)
         {
             query = query.Where(t => t.RegionId == regionId.Value || t.Region!.ParentId == regionId.Value);
+        }
+
+        if (transmissionLineId.HasValue)
+        {
+            query = query.Where(t => t.TransmissionLineId == transmissionLineId.Value);
+        }
+
+        if (isActive.HasValue)
+        {
+            query = query.Where(t => t.IsActive == isActive.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -61,9 +72,10 @@ public class TowerRepository : GenericRepository<Tower>, ITowerRepository
         }
 
         var totalCount = await query.CountAsync();
-        var items = await query
+        var ordered = ApplySorting(query, sortBy, sortOrder);
+        var items = await ordered
             .Include(t => t.Region)
-            .OrderBy(t => t.TowerCode)
+            .Include(t => t.TransmissionLine)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
@@ -75,19 +87,91 @@ public class TowerRepository : GenericRepository<Tower>, ITowerRepository
     {
         return await _access.ApplyToTowers(_context.Towers.AsNoTracking())
             .Include(t => t.Region)
+            .Include(t => t.TransmissionLine)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Tower>> GetTowersIntersectingAsync(Polygon polygon, Guid? regionId, CancellationToken cancellationToken = default)
+    public async Task<Tower?> GetByIdUnscopedAsync(Guid id, bool track = true, CancellationToken cancellationToken = default)
+    {
+        if (track)
+        {
+            return await _context.Towers.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+        }
+
+        return await _context.Towers.AsNoTracking()
+            .Include(t => t.Region)
+            .Include(t => t.TransmissionLine)
+            .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+    }
+
+    public Task<bool> ExistsInLineAsync(Guid transmissionLineId, string towerCode, Guid? excludeTowerId = null, CancellationToken cancellationToken = default)
+    {
+        var normalized = towerCode.Trim().ToLower();
+        return _context.Towers.AnyAsync(
+            t => t.TransmissionLineId == transmissionLineId
+                && t.TowerCode.ToLower() == normalized
+                && (!excludeTowerId.HasValue || t.Id != excludeTowerId.Value),
+            cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Tower>> GetByLineIdUnscopedAsync(
+        Guid transmissionLineId,
+        bool activeOnly = false,
+        bool track = true,
+        CancellationToken cancellationToken = default)
+    {
+        var query = (track ? _context.Towers : _context.Towers.AsNoTracking())
+            .Where(t => t.TransmissionLineId == transmissionLineId);
+
+        if (activeOnly)
+        {
+            query = query.Where(t => t.IsActive);
+        }
+
+        return await query
+            .OrderBy(t => t.SequenceOrder)
+            .ThenBy(t => t.CreatedAt)
+            .ThenBy(t => t.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Tower>> GetTowersIntersectingAsync(
+        Polygon polygon,
+        Guid? regionId,
+        Guid? transmissionLineId = null,
+        CancellationToken cancellationToken = default)
     {
         // Boundary points are selectable, hence Intersects rather than Within.
         var query = _access.ApplyToTowers(_context.Towers.AsNoTracking())
+            .Include(t => t.TransmissionLine)
             .Where(t => t.Geom != null && t.Geom.Intersects(polygon));
         if (regionId.HasValue)
             query = query.Where(t => t.RegionId == regionId.Value);
-        return await query.OrderBy(t => t.TowerCode).ToListAsync(cancellationToken);
+        if (transmissionLineId.HasValue)
+            query = query.Where(t => t.TransmissionLineId == transmissionLineId.Value);
+        return await query.OrderBy(t => t.SequenceOrder).ThenBy(t => t.TowerCode).ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<string>> GetAllTowerCodesAsync(CancellationToken cancellationToken = default) =>
         await _context.Towers.IgnoreQueryFilters().AsNoTracking().Select(t => t.TowerCode).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<string>> GetCodesByRegionAsync(Guid regionId, CancellationToken cancellationToken = default) =>
+        await _context.Towers.AsNoTracking()
+            .Where(t => t.RegionId == regionId)
+            .Select(t => t.TowerCode)
+            .ToListAsync(cancellationToken);
+
+    private static IOrderedQueryable<Tower> ApplySorting(IQueryable<Tower> query, string? sortBy, string? sortOrder)
+    {
+        if (string.Equals(sortBy, "sequenceOrder", StringComparison.OrdinalIgnoreCase))
+        {
+            var desc = string.Equals(sortOrder, "desc", StringComparison.OrdinalIgnoreCase);
+            return desc
+                ? query.OrderByDescending(t => t.SequenceOrder).ThenByDescending(t => t.Id)
+                : query.OrderBy(t => t.SequenceOrder).ThenBy(t => t.Id);
+        }
+
+        // C-05 / Q6: mặc định CreatedAt DESC kèm tie-breaker Id DESC.
+        return query.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id);
+    }
 }

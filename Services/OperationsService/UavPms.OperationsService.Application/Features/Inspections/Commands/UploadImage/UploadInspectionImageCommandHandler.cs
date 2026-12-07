@@ -16,6 +16,7 @@ using UavPms.OperationsService.Application.Common.Utilities;
 using UavPms.OperationsService.Domain.Enums;
 using System.Text.Json;
 using UavPms.Shared.Contracts.Constants;
+using InspectionMediaStates = UavPms.Shared.Contracts.Media.InspectionMediaStates;
 using VideoGpsTrack = UavPms.Shared.Contracts.Media.VideoGpsTrack;
 
 using UavPms.OperationsService.Application.Features.Assessments.Policies;
@@ -204,7 +205,10 @@ public class UploadInspectionImageCommandHandler
                 : null,
             MediaType = mediaType,
             FileUrl = fileUrl,
-            ValidationStatus = "Pending",
+            AiProcessingStatus = InspectionMediaStates.AiQueued,
+            ReviewStatus = InspectionMediaStates.ReviewPending,
+            ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                InspectionMediaStates.AiQueued, InspectionMediaStates.ReviewPending),
             CapturedAt = effectiveCapturedAt,
             CreatedBy = currentUserId,
             Checksum = checksum,
@@ -220,7 +224,7 @@ public class UploadInspectionImageCommandHandler
         {
             EventId = Guid.NewGuid(),
             MediaId = media.Id,
-            MissionId = media.MissionId,
+            MissionId = media.MissionId ?? Guid.Empty,
             TowerId = towerId,
             FileUrl = media.FileUrl,
             MediaType = media.MediaType,
