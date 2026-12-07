@@ -24,7 +24,7 @@ public static class MissionAiDetectionMapper
             CategoryName = anomaly.Category?.CategoryName ?? string.Empty,
             CategoryDescription = anomaly.Category?.Description ?? string.Empty,
             SeverityWeight = anomaly.Category?.SeverityWeight ?? 0,
-            IsEmergencyClass = anomaly.Category?.IsEmergencyClass ?? false,
+            IsEmergencyClass = anomaly.IsEmergencySeverity(),
             ConfidenceScore = anomaly.ConfidenceScore,
             Confidence = anomaly.ConfidenceScore,
             FrameIndex = anomaly.FrameIndex,

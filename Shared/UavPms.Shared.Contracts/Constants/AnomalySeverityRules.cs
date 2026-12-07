@@ -13,5 +13,20 @@ public static class AnomalySeverityRules
         bool? categoryIsEmergencyClass,
         string? storedSeverity = null,
         string? overrideSeverity = null)
-        => throw new NotImplementedException("BE-REQ-210 RED stub");
+    {
+        if (!string.IsNullOrWhiteSpace(overrideSeverity))
+        {
+            var normalized = overrideSeverity.Trim();
+            return string.Equals(normalized, SeverityEmergency, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalized, "Critical", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalized, "Critical Risk", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalized, "Urgent", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Lỗi OTHER / thủ công / hiện trường lưu mức riêng vào DetectedAnomaly.Severity, thắng cờ mặc định của danh mục.
+        if (!string.IsNullOrWhiteSpace(storedSeverity))
+            return string.Equals(storedSeverity.Trim(), SeverityEmergency, StringComparison.OrdinalIgnoreCase);
+
+        return categoryIsEmergencyClass == true;
+    }
 }

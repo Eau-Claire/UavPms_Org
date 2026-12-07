@@ -63,7 +63,8 @@ public record GisAnomalyDto(
     string? SpanCode = null,
     Guid? TransmissionLineId = null,
     double AnchorLatitude = 0,
-    double AnchorLongitude = 0);
+    double AnchorLongitude = 0,
+    bool IsEmergency = false);
 
 public record GisAlertDto(
     Guid Id,
@@ -81,7 +82,8 @@ public record GisAlertDto(
     string? SpanCode = null,
     Guid? TransmissionLineId = null,
     double AnchorLatitude = 0,
-    double AnchorLongitude = 0);
+    double AnchorLongitude = 0,
+    bool IsEmergency = false);
 
 public interface IGisRepository
 {

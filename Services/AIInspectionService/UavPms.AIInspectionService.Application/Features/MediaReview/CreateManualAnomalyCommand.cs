@@ -139,8 +139,7 @@ public sealed class CreateManualAnomalyCommandHandler : IRequestHandler<CreateMa
         string? createdTicketId = null;
         if (!MissionCodes.IsStandalone(mission.MissionCode))
         {
-            var isEmergency = string.Equals(severity, FieldReportRules.SeverityEmergency, StringComparison.Ordinal)
-                || category.IsEmergencyClass;
+            var isEmergency = AnomalySeverityRules.IsEmergency(category.IsEmergencyClass, severity);
             var priority = isEmergency ? MaintenanceTicket.PriorityEmergency : MaintenanceTicket.PriorityMedium;
             createdTicketId = await ConfirmedAnomalySideEffects.EnsureOpenTicketAndNotifyAsync(
                 anomaly, mission, regionId, priority, isEmergency, _currentUser.UserId, now,

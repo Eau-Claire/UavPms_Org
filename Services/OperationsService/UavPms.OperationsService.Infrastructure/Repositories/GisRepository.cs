@@ -4,9 +4,9 @@ using NetTopologySuite.LinearReferencing;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Features.Gis.Infrastructure;
 using UavPms.OperationsService.Domain.Entities;
-using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Infrastructure.Authorization;
 using UavPms.OperationsService.Infrastructure.Persistence;
+using UavPms.Shared.Contracts.Constants;
 
 namespace UavPms.OperationsService.Infrastructure.Repositories;
 
@@ -110,6 +110,8 @@ public class GisRepository : IGisRepository
             if (!TryResolveAnchor(anomaly, towerById, spanById, spanMidpoints, out var anchor))
                 continue;
 
+            var isEmergency = AnomalySeverityRules.IsEmergency(anomaly.IsEmergencyClass, anomaly.Severity);
+
             // Giữ latitude/longitude là tọa độ neo tài sản để FE không vẽ lệch theo GPS thô.
             anomalies.Add(new GisAnomalyDto(
                 anomaly.Id,
@@ -129,9 +131,10 @@ public class GisRepository : IGisRepository
                 anchor.SpanCode,
                 anchor.TransmissionLineId,
                 anchor.Latitude,
-                anchor.Longitude));
+                anchor.Longitude,
+                isEmergency));
 
-            if (!IsOpenEmergencyAlert(anomaly))
+            if (!IsOpenEmergencyAlert(anomaly, isEmergency))
                 continue;
 
             // Cảnh báo khẩn cấp = sự cố loại khẩn còn mở (FR-013: không còn sinh EmergencyAlert legacy nên không đọc bảng đó).
@@ -151,7 +154,8 @@ public class GisRepository : IGisRepository
                 anchor.SpanCode,
                 anchor.TransmissionLineId,
                 anchor.Latitude,
-                anchor.Longitude));
+                anchor.Longitude,
+                isEmergency));
         }
 
         return new(towerDtos)
@@ -188,8 +192,7 @@ public class GisRepository : IGisRepository
                 a.ValidationStatus,
                 a.ConfidenceScore,
                 a.ImageUrl,
-                a.CreatedAt,
-                a.MaintenanceTickets.Any(t => t.Priority == TicketPriority.Emergency)))
+                a.CreatedAt))
             .ToListAsync(ct);
     }
 
@@ -270,16 +273,9 @@ public class GisRepository : IGisRepository
         validationStatus != DetectedAnomaly.StatusRejected
         && validationStatus != DetectedAnomaly.StatusResolved;
 
-    private static bool IsOpenEmergencyAlert(AnomalyProjection anomaly)
-    {
-        if (!IsOpenAnomaly(anomaly.ValidationStatus))
-            return false;
-
-        return anomaly.IsEmergencyClass
-            || anomaly.SeverityWeight >= DetectedAnomaly.EmergencySeverityWeight
-            || string.Equals(anomaly.Severity, DetectedAnomaly.SeverityEmergency, StringComparison.OrdinalIgnoreCase)
-            || anomaly.HasEmergencyTicket;
-    }
+    // BE-REQ-210 Q1 Option A: alerts[] chỉ gồm lỗi mở có isEmergency == true (bỏ SeverityWeight >= 4 và HasEmergencyTicket).
+    private static bool IsOpenEmergencyAlert(AnomalyProjection anomaly, bool isEmergency) =>
+        IsOpenAnomaly(anomaly.ValidationStatus) && isEmergency;
 
     private static double[][] ExtractLineCoordinates(LineString geom) =>
         geom.Coordinates.Select(c => new[] { c.X, c.Y }).ToArray();
@@ -305,8 +301,7 @@ public class GisRepository : IGisRepository
         string ValidationStatus,
         double ConfidenceScore,
         string? ImageUrl,
-        DateTime CreatedAt,
-        bool HasEmergencyTicket);
+        DateTime CreatedAt);
 
     private sealed record AssetAnchor(
         string TargetAssetType,

@@ -29,13 +29,4 @@ public class BoundingBoxCalculations
         
         return interArea / unionArea;
     }
-
-    public static bool IsEmergencyClass(string categoryCode)
-    {
-        if (string.IsNullOrEmpty(categoryCode)) return false;
-
-        var code = categoryCode.Trim().ToUpperInvariant();
-
-        return code is "FIRE" or "CABLE_BREAK" or "TOWER_COLLAPSE" or "CRITICAL_CORROSION";
-    }
 }

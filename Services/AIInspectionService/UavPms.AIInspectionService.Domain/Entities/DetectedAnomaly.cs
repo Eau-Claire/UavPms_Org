@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NetTopologySuite.Geometries;
 using UavPms.AIInspectionService.Domain.Common;
+using UavPms.Shared.Contracts.Constants;
 
 namespace UavPms.AIInspectionService.Domain.Entities;
 
@@ -114,19 +115,8 @@ public class DetectedAnomaly : BaseEntity
         ValidatedAt = DateTime.UtcNow;
     }
 
-    public bool IsEmergencySeverity(string? overrideSeverity = null)
-    {
-        if (string.Equals(overrideSeverity, "Critical", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(overrideSeverity, "Critical Risk", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(overrideSeverity, "Emergency", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(overrideSeverity, "Urgent", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(Severity, SeverityEmergency, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return Category != null && (Category.IsEmergencyClass || Category.SeverityWeight >= 4);
-    }
+    public bool IsEmergencySeverity(string? overrideSeverity = null) =>
+        AnomalySeverityRules.IsEmergency(Category?.IsEmergencyClass, Severity, overrideSeverity);
 
     public static bool TryParseReviewDecision(string? decisionOrStatus, out bool isApproved)
     {

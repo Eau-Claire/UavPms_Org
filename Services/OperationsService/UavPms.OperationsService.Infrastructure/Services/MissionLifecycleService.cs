@@ -1467,7 +1467,6 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             .Include(a => a.Category)
             .Include(a => a.Tower)
             .Include(a => a.Span)
-            .Include(a => a.EmergencyAlerts)
             .Where(a => a.MediaId.HasValue && mediaIds.Contains(a.MediaId.Value) && a.SupersededById == null && !a.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(status))
@@ -1487,12 +1486,11 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             }
         }
 
+        var anomalies = await anomaliesQuery.OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
         if (isEmergency.HasValue)
         {
-            anomaliesQuery = anomaliesQuery.Where(a => (a.Category != null && a.Category.IsEmergencyClass == isEmergency.Value) || a.EmergencyAlerts.Any() == isEmergency.Value);
+            anomalies = anomalies.Where(a => a.IsEmergencySeverity() == isEmergency.Value).ToList();
         }
-
-        var anomalies = await anomaliesQuery.OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
 
         var results = new List<MissionDetectionDto>(anomalies.Count);
         foreach (var a in anomalies)
@@ -1502,7 +1500,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             {
                 mediaMap.TryGetValue(a.MediaId.Value, out media);
             }
-            var isEmerg = (a.Category != null && a.Category.IsEmergencyClass) || a.EmergencyAlerts.Any();
+            var isEmerg = a.IsEmergencySeverity();
             var detStatus = string.Equals(a.ValidationStatus, "Confirmed", StringComparison.OrdinalIgnoreCase) || string.Equals(a.ValidationStatus, "Approved", StringComparison.OrdinalIgnoreCase)
                 ? "Approved"
                 : (string.Equals(a.ValidationStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ? "Rejected" : "Pending");

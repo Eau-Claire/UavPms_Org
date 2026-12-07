@@ -2,6 +2,7 @@ using System.Text.Json;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
+using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Interfaces;
 using UavPms.Shared.Contracts.Media;
@@ -328,11 +329,11 @@ public class ProcessAiAnalysisResultCommandHandler
                         ? anomaly.AnalystNotes
                         : $"AI evaluation: severity={evaluation.Severity}, risk={evaluation.RiskLevel}, score={evaluation.PriorityScore}. {evaluation.Reason}";
 
-                    var isEmergency = category.IsEmergencyClass ||
-                                      evaluation?.RequiresImmediateAlert == true ||
-                                      string.Equals(evaluation?.Severity, "Critical", StringComparison.OrdinalIgnoreCase);
-
-                    var resolvedSeverity = evaluation?.Severity ?? (isEmergency ? "Critical" : "Medium");
+                    // BE-REQ-210: mức khẩn của lỗi AI xác định duy nhất theo DefectCategory.IsEmergencyClass (bỏ gRPC Critical/RequiresImmediateAlert).
+                    var isEmergency = AnomalySeverityRules.IsEmergency(category.IsEmergencyClass, anomaly.Severity);
+                    var resolvedSeverity = isEmergency
+                        ? AnomalySeverityRules.SeverityEmergency
+                        : AnomalySeverityRules.SeverityNormal;
 
                     // Spec §2 / FR-013: không sinh EmergencyAlert legacy mới; cảnh báo cũ (nếu có) đã được chuyển sang defect mới ở trên.
 
