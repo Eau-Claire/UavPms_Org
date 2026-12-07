@@ -158,3 +158,8 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be205Missio
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be205CancelInProgressRegressionTests.cs
 # BE-REQ-207 RED (2026-12-07): Gate 5 5/5 FAIL (thiếu targetAssetType/spanId/anchorLatitude/anchorLongitude trên GisAnomalyDto & GisAlertDto, thiếu openAnomalyCount/maxSeverity trên GisSpanDto, thiếu ProducesResponseType trên RegionController, thiếu parentId/type trên RegionDto)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be207GisAssetAnchorGate5Tests.cs
+# BE-REQ-208 supersede Q4b theo Human Owner 2026-12-07 (không xóa, kích hoạt lại được):
+# - Cập nhật hẹp Be201TowerSpanGate5Tests.cs (L86 GET /lines/{id} sau DELETE -> 200 isActive=false; FR006_Q4b giữ assert tắt cột 0 active / 2 inactive, bật lại khôi phục đúng 2 Span cũ cùng Id)
+# - Cập nhật hẹp DeleteInUseGuardTests.cs (IsActive=false / Unavailable, giữ 100% assert 409 RESOURCE_IN_ACTIVE_MISSION)
+# - BE-REQ-208 RED (2026-12-07, CI=true PostgreSQL): Be208 9/10 FAIL, Be201 2/2 FAIL, DeleteInUseGuard 4/10 FAIL (15 fail đúng lý do)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be208NoDeleteDeactivateReactivateGate5Tests.cs
