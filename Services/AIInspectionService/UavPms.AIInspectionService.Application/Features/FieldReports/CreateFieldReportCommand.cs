@@ -322,7 +322,10 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
                 FileUrl = fileUrl,
                 Checksum = checksum,
                 FileSizeBytes = buffer.Length,
-                ValidationStatus = "PendingReview",
+                AiProcessingStatus = InspectionMediaStates.AiSkipped,
+                ReviewStatus = InspectionMediaStates.ReviewHasAnomalies,
+                ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                    InspectionMediaStates.AiSkipped, InspectionMediaStates.ReviewHasAnomalies),
                 CapturedAt = now,
                 CreatedAt = now
             });
@@ -331,18 +334,8 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
         return results;
     }
 
-    private async Task<double> ResolveRiskScoreAsync(DefectCategory category, string severity, CancellationToken ct)
-    {
-        if (!FieldReportRules.RequiresGrpcEvaluation(category.CategoryCode))
-        {
-            var (risk, _) = await FieldReportRules.ResolveOtherRiskAndSlaAsync(severity, _settings, ct);
-            return risk;
-        }
-
-        return string.Equals(severity, FieldReportRules.SeverityEmergency, StringComparison.Ordinal)
-            ? Math.Max(category.SeverityWeight, FieldReportRules.DefaultOtherEmergencyRiskScore)
-            : category.SeverityWeight;
-    }
+    private Task<double> ResolveRiskScoreAsync(DefectCategory category, string severity, CancellationToken ct)
+        => FieldReportRules.ResolveManualRiskScoreAsync(category.CategoryCode, category.SeverityWeight, severity, _settings, ct);
 
     private async Task NotifyRegionAnalystsAsync(
         DetectedAnomaly anomaly,

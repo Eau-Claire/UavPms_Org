@@ -152,3 +152,4 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/B
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/MediaReview/Be205AnalystMediaRulesUnitTests.cs
 Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be205AnalystIndependentAiGate5Tests.cs
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be205MissionCompleteAndMediaListGate5Tests.cs
+# 2026-12-07 (b): Be202InspectionProjectGate5Tests.cs: superseded by BE-REQ-205 FR-006 (bổ sung FR-008: seed 1 InspectionMedia Completed ở FR007 trước /complete, giữ 100% assertion; file vẫn khóa)

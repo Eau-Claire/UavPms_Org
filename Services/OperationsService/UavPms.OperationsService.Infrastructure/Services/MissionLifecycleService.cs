@@ -13,6 +13,7 @@ using UavPms.OperationsService.Domain.Interfaces.Services;
 using UavPms.OperationsService.Infrastructure.Persistence;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
+using UavPms.Shared.Contracts.Media;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
 
 namespace UavPms.OperationsService.Infrastructure.Services;
@@ -665,6 +666,23 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     {
         var m = await AccessibleMission(missionId, ct, true);
         EnsureAssignedInspectorOrManager(m);
+        if (m.Status == MissionStatus.InProgress)
+        {
+            // Bổ sung FR-008 (BE-REQ-205): yêu cầu >= 1 media hoàn tất AI hoặc đã được Analyst thẩm định; ngược lại chặn 409.
+            var hasCompletedOrReviewedMedia = await _db.InspectionMedia
+                .AsNoTracking()
+                .AnyAsync(media => !media.IsDeleted
+                                   && media.MissionId == m.Id
+                                   && (media.AiProcessingStatus == InspectionMediaStates.AiCompleted
+                                       || media.ReviewStatus != InspectionMediaStates.ReviewPending),
+                    ct);
+            if (!hasCompletedOrReviewedMedia)
+            {
+                throw new BusinessRuleException(
+                    ConflictErrorCodes.MissionCompleteRequiresMediaOrReview,
+                    "Nhiệm vụ phải có ít nhất 1 media đã hoàn tất AI hoặc được Analyst thẩm định trước khi hoàn tất; nếu không hãy hủy nhiệm vụ kèm lý do.");
+            }
+        }
         try
         {
             m.Complete();

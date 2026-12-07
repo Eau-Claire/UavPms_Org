@@ -158,7 +158,7 @@ public class Mission : BaseEntity
 
     public void Cancel()
     {
-        if (Status is not (MissionStatus.Draft or MissionStatus.PendingAcceptance or MissionStatus.Confirmed or MissionStatus.Confirmed or MissionStatus.Ready or MissionStatus.Postponed or MissionStatus.Suspended))
+        if (Status is not (MissionStatus.Draft or MissionStatus.PendingAcceptance or MissionStatus.Confirmed or MissionStatus.Ready or MissionStatus.Postponed or MissionStatus.InProgress or MissionStatus.Suspended))
             throw new InvalidOperationException($"Cannot cancel mission with status {Status}.");
         
         Status = MissionStatus.Cancelled;

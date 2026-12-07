@@ -410,6 +410,24 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         (await Be101World.PostJsonAsync(inspectorClient, $"/api/v1/missions/{m1}/start", null)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await PutJsonAsync(inspectorClient, $"/api/v1/missions/{m1}/targets/{t1}/inspection", new { status = "Inspected" })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await PutJsonAsync(inspectorClient, $"/api/v1/missions/{m1}/targets/{t2}/inspection", new { status = "Skipped", skipReason = "Khuất tán cây cao" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        // Setup FR-008 (BE-REQ-205): Complete yêu cầu >= 1 media hoàn tất AI hoặc đã thẩm định.
+        await _world.WithDbAsync(async db =>
+        {
+            db.InspectionMedia.Add(new InspectionMedia
+            {
+                Id = Guid.NewGuid(),
+                MissionId = m1,
+                TowerId = t1,
+                MediaType = "Image",
+                Source = InspectionMedia.SourceUavFlight,
+                FileUrl = "uav-media/be202-f7.jpg",
+                AiProcessingStatus = "Completed",
+                ReviewStatus = "Pending",
+                ValidationStatus = "Completed",
+                CapturedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        });
         (await Be101World.PostJsonAsync(inspectorClient, $"/api/v1/missions/{m1}/complete", null)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         // M2 đang giữ T3 (PendingAcceptance)

@@ -157,7 +157,10 @@ public sealed class UploadStandaloneAnalysisCommandHandler
                     HeightPx = metadata.HeightPx,
                     DurationSeconds = metadata.DurationSeconds,
                     Fps = metadata.Fps,
-                    ValidationStatus = "Pending",
+                    AiProcessingStatus = InspectionMediaStates.AiQueued,
+                    ReviewStatus = InspectionMediaStates.ReviewPending,
+                    ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                        InspectionMediaStates.AiQueued, InspectionMediaStates.ReviewPending),
                     CapturedAt = now,
                     CreatedAt = now,
                     CreatedBy = currentUserId == Guid.Empty ? null : currentUserId

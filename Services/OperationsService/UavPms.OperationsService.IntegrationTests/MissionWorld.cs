@@ -191,6 +191,24 @@ internal sealed class MissionWorld
         await db.SaveChangesAsync();
     }
 
+    public Task AddCompletedMediaAsync(Guid missionId) => Write(db =>
+    {
+        db.InspectionMedia.Add(new InspectionMedia
+        {
+            Id = Guid.NewGuid(),
+            MissionId = missionId,
+            TowerId = TowerIds.FirstOrDefault(),
+            MediaType = "Image",
+            Source = InspectionMedia.SourceUavFlight,
+            FileUrl = $"uav-media/complete-{Guid.NewGuid():N}.jpg",
+            AiProcessingStatus = "Completed",
+            ReviewStatus = "Pending",
+            ValidationStatus = "Completed",
+            CapturedAt = DateTime.UtcNow
+        });
+        return Task.CompletedTask;
+    });
+
     public Task<Mission> LoadMissionAsync(Guid missionId) => Read(db => db.Missions
         .Include(m => m.Assignments).Include(m => m.CheckIns)
         .AsNoTracking().SingleAsync(m => m.Id == missionId));

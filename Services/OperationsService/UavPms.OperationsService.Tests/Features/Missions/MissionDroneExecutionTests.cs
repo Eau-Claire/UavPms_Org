@@ -189,6 +189,19 @@ public class MissionDroneExecutionTests
             Status = ResourceBookingStatus.Active
         });
 
+        _db.InspectionMedia.Add(new InspectionMedia
+        {
+            Id = Guid.NewGuid(),
+            MissionId = missionId,
+            MediaType = "Image",
+            Source = InspectionMedia.SourceUavFlight,
+            FileUrl = "uav-media/drone-complete.jpg",
+            AiProcessingStatus = "Completed",
+            ReviewStatus = "Pending",
+            ValidationStatus = "Completed",
+            CapturedAt = DateTime.UtcNow
+        });
+
         await _db.SaveChangesAsync();
 
         // Act

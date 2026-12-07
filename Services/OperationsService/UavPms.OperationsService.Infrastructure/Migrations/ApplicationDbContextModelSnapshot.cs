@@ -918,6 +918,13 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AiProcessingStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Queued");
+
                     b.Property<Geometry>("CaptureLocation")
                         .HasColumnType("geometry");
 
@@ -968,12 +975,31 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Property<Guid?>("MissionId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ParentMediaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Pending");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedById")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("UavFlight");
+
+                    b.Property<double?>("TimestampSeconds")
+                        .HasColumnType("double precision");
 
                     b.Property<Guid?>("TowerId")
                         .HasColumnType("uuid");
@@ -997,6 +1023,10 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ParentMediaId");
+
+                    b.HasIndex("ReviewedById");
+
                     b.HasIndex("TowerId");
 
                     b.HasIndex("UploadedBy");
@@ -1005,9 +1035,17 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("\"Checksum\" IS NOT NULL AND NOT \"IsDeleted\"");
 
+                    b.HasIndex("MissionId", "AiProcessingStatus", "ReviewStatus");
+
                     b.ToTable("InspectionMedia", null, t =>
                         {
+                            t.HasCheckConstraint("CK_InspectionMedia_AiProcessingStatus", "\"AiProcessingStatus\" IN ('Queued', 'Processing', 'Completed', 'Failed', 'Skipped')");
+
+                            t.HasCheckConstraint("CK_InspectionMedia_ReviewStatus", "\"ReviewStatus\" IN ('Pending', 'Clean', 'HasAnomalies')");
+
                             t.HasCheckConstraint("CK_InspectionMedia_Source", "\"Source\" IN ('UavFlight', 'FieldReport', 'ManualFrame')");
+
+                            t.HasCheckConstraint("CK_InspectionMedia_TimestampSeconds", "\"TimestampSeconds\" IS NULL OR \"TimestampSeconds\" >= 0");
                         });
                 });
 
@@ -3507,6 +3545,16 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         .HasForeignKey("MissionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("UavPms.OperationsService.Domain.Entities.InspectionMedia", "ParentMedia")
+                        .WithMany("ChildFrames")
+                        .HasForeignKey("ParentMediaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("UavPms.OperationsService.Domain.Entities.User", "ReviewedBy")
+                        .WithMany()
+                        .HasForeignKey("ReviewedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("UavPms.OperationsService.Domain.Entities.Tower", "Tower")
                         .WithMany("InspectionMedia")
                         .HasForeignKey("TowerId")
@@ -3518,6 +3566,10 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Mission");
+
+                    b.Navigation("ParentMedia");
+
+                    b.Navigation("ReviewedBy");
 
                     b.Navigation("Tower");
 
@@ -4201,6 +4253,8 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Navigation("AnalysisRuns");
 
                     b.Navigation("AnomalyMedia");
+
+                    b.Navigation("ChildFrames");
 
                     b.Navigation("DetectedAnomalies");
                 });

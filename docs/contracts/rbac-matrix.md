@@ -77,6 +77,9 @@
 | GET | `/missions/{missionId}/ai-analysis/detections` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PUT | `/missions/{missionId}/ai-analysis/detections/{detectionId}/review` | ✓ |  |  | ✓ |  |
 | POST | `/missions/{missionId}/ai-analysis/from-media/{mediaId}` | ✓ |  |  | ✓ |  |
+| POST | `/missions/{missionId}/media/{mediaId}/captured-frames` | ✓ |  |  | ✓ |  |
+| POST | `/missions/{missionId}/media/{mediaId}/manual-anomalies` | ✓ |  |  | ✓ |  |
+| POST | `/missions/{missionId}/media/{mediaId}/mark-clean` | ✓ |  |  | ✓ |  |
 
 ### Identity
 

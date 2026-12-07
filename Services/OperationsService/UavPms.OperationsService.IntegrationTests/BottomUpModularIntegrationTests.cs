@@ -539,6 +539,19 @@ public class BottomUpModularIntegrationTests
         // 4. Complete Mission -> InProgress -> Completed, UAV -> Idle, Booking -> Released, MissionFlightLog auto-created
         await using (var db = scope.CreateContext(UserContext(inspectorId, UserRoles.Inspector)))
         {
+            db.InspectionMedia.Add(new InspectionMedia
+            {
+                Id = Guid.NewGuid(),
+                MissionId = missionId,
+                MediaType = "Image",
+                Source = InspectionMedia.SourceUavFlight,
+                FileUrl = "uav-media/bottomup-mf03.jpg",
+                AiProcessingStatus = "Completed",
+                ReviewStatus = "Pending",
+                ValidationStatus = "Completed",
+                CapturedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
             var lifecycle = new MissionLifecycleService(db, UserContext(inspectorId, UserRoles.Inspector), notifier: null, telemetryStore: telemetryStore);
             await lifecycle.CompleteAsync(missionId, CancellationToken.None);
         }

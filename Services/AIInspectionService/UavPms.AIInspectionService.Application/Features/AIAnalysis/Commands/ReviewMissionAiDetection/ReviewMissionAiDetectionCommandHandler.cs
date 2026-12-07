@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +8,7 @@ using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
 using UavPms.AIInspectionService.Application.Common.Security;
+using UavPms.AIInspectionService.Application.Features.AIAnalysis.Common;
 using UavPms.AIInspectionService.Application.Features.AIAnalysis.Queries.GetMissionAiDetections;
 using UavPms.AIInspectionService.Application.Features.FieldReports;
 using UavPms.AIInspectionService.Domain.Entities;
@@ -17,6 +17,7 @@ using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Interfaces;
+using UavPms.Shared.Contracts.Media;
 
 namespace UavPms.AIInspectionService.Application.Features.AIAnalysis.Commands.ReviewMissionAiDetection;
 
@@ -126,10 +127,21 @@ public class ReviewMissionAiDetectionCommandHandler
         if (isApproved)
         {
             var resolvedRegionId = await ApplyAndValidateAssetXorAsync(anomaly, request, cancellationToken);
+            var now = DateTime.UtcNow;
             anomaly.Confirm(_currentUser.UserId, request.Notes, request.AnalystFeedbackJson);
 
+            // Đồng bộ ReviewStatus = HasAnomalies lên InspectionMedia cha khi Analyst chốt lỗi AI.
+            if (anomaly.Media != null)
+            {
+                anomaly.Media.ReviewStatus = InspectionMediaStates.ReviewHasAnomalies;
+                anomaly.Media.ReviewedById = _currentUser.UserId == Guid.Empty ? null : _currentUser.UserId;
+                anomaly.Media.ReviewedAt = now;
+                anomaly.Media.ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                    anomaly.Media.AiProcessingStatus, anomaly.Media.ReviewStatus);
+                anomaly.Media.UpdatedAt = now;
+            }
+
             var isEmergency = anomaly.IsEmergencySeverity(request.OverrideSeverity);
-            var now = DateTime.UtcNow;
 
             // FR-005: defect của nhiệm vụ standalone không sinh phiếu bảo trì; báo lỗi hiện trường luôn vận hành.
             var isOperational = anomaly.Media?.Mission != null
@@ -165,7 +177,7 @@ public class ReviewMissionAiDetectionCommandHandler
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (publishConfirmed && _outboxRepository == null && _eventPublisher != null)
-            await _eventPublisher.PublishAsync(CreateConfirmedEvent(anomaly));
+            await _eventPublisher.PublishAsync(ConfirmedAnomalySideEffects.CreateConfirmedEvent(anomaly));
 
         var dto = MissionAiDetectionMapper.MapDetection(anomaly);
         dto.MaintenanceTaskId = createdTaskId;
@@ -293,66 +305,28 @@ public class ReviewMissionAiDetectionCommandHandler
         DateTime now,
         CancellationToken ct)
     {
-        var existingTickets = await _ticketRepository!.FindAsync(
-            t => t.AnomalyId == anomaly.Id && !t.IsDeleted);
-        var existingTicket = existingTickets?.FirstOrDefault();
-        if (existingTicket != null)
-            return existingTicket.Id.ToString();
-
         var missionId = request.MissionId != Guid.Empty
             ? request.MissionId
             : (anomaly.Media?.MissionId ?? Guid.Empty);
         var mission = (_missionRepository != null && missionId != Guid.Empty)
             ? await _missionRepository.GetByIdAsync(missionId, false, ct)
             : null;
-
-        var managerId = await ResolveTicketManagerIdAsync(mission, anomaly, resolvedRegionId, ct);
         var priority = ResolveTicketPriority(anomaly, request.OverrideSeverity, isEmergency);
 
-        var defaultSlaDays = isEmergency ? FieldReportRules.DefaultEmergencySlaDays : FieldReportRules.DefaultStandardSlaDays;
-        var slaSettingKey = isEmergency
-            ? SettingKeys.MaintenanceEmergencySlaDays
-            : SettingKeys.MaintenanceStandardSlaDays;
-        var configuredSlaDays = _systemSettingService != null
-            ? await _systemSettingService.GetIntAsync(slaSettingKey, defaultSlaDays, ct)
-            : defaultSlaDays;
-        var slaDays = configuredSlaDays > 0 ? configuredSlaDays : defaultSlaDays;
-
-        // BRL-09 & BE-REQ-203 (supersede FR-013): phiếu tự sinh luôn Open, TechnicianId = null.
-        var ticket = new MaintenanceTicket
-        {
-            Id = Guid.NewGuid(),
-            TicketCode = $"TKT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
-            AnomalyId = anomaly.Id,
-            MissionId = mission?.Id,
-            ProjectId = mission?.ProjectId,
-            ManagerId = managerId,
-            TechnicianId = null,
-            Status = MaintenanceTicket.StatusOpen,
-            Priority = priority,
-            Description = MaintenanceTicketDescription.FromDefectName(anomaly.Category?.CategoryName),
-            DueDate = now.AddDays(slaDays),
-            CreatedAt = now
-        };
-        await _ticketRepository.AddAsync(ticket);
-        await NotifyManagerTicketCreatedAsync(ticket);
-        return ticket.Id.ToString();
-    }
-
-    private async Task<Guid> ResolveTicketManagerIdAsync(Mission? mission, DetectedAnomaly anomaly, Guid? resolvedRegionId, CancellationToken ct)
-    {
-        if (mission != null)
-            return mission.ManagerId;
-
-        var regionId = resolvedRegionId ?? anomaly.Tower?.RegionId ?? anomaly.Span?.TransmissionLine?.RegionId;
-        if (regionId.HasValue && _userRepository != null)
-        {
-            var managers = await _userRepository.GetActiveUserIdsByRoleInRegionAsync(regionId.Value, UserRoles.Manager, ct);
-            if (managers.Count > 0)
-                return managers[0];
-        }
-
-        return _currentUser.UserId;
+        return await ConfirmedAnomalySideEffects.EnsureOpenTicketAndNotifyAsync(
+            anomaly,
+            mission,
+            resolvedRegionId,
+            priority,
+            isEmergency,
+            _currentUser.UserId,
+            now,
+            _ticketRepository!,
+            _userRepository,
+            _notificationRepository,
+            _outboxRepository,
+            _systemSettingService,
+            ct);
     }
 
     private static string ResolveTicketPriority(DetectedAnomaly anomaly, string? overrideSeverity, bool isEmergency)
@@ -387,56 +361,6 @@ public class ReviewMissionAiDetectionCommandHandler
         }
     }
 
-    private static DefectDetectedEvent CreateConfirmedEvent(DetectedAnomaly anomaly) => new()
-    {
-        InspectionId = anomaly.Media?.MissionId ?? Guid.Empty,
-        RecordId = anomaly.Id,
-        MissionId = anomaly.Media?.MissionId ?? Guid.Empty,
-        ImageUrl = anomaly.ImageUrl
-            ?? anomaly.Media?.FileUrl
-            ?? anomaly.AnomalyMedia.OrderBy(x => x.DisplayOrder).Select(x => x.Media?.FileUrl).FirstOrDefault()
-            ?? string.Empty,
-        IsDefect = true,
-        DefectType = anomaly.Category?.CategoryName ?? anomaly.CategoryId.ToString(),
-        DetectedAt = anomaly.ValidatedAt ?? DateTime.UtcNow
-    };
-
-    private async Task NotifyManagerTicketCreatedAsync(MaintenanceTicket ticket)
-    {
-        if (_notificationRepository == null || ticket.ManagerId == _currentUser.UserId)
-            return;
-
-        var isEmergency = ticket.Priority == MaintenanceTicket.PriorityEmergency;
-        var notification = new Notification
-        {
-            UserId = ticket.ManagerId,
-            Title = "Phiếu bảo trì tự sinh",
-            Body = $"Phiếu bảo trì {ticket.TicketCode} được tạo từ khuyết tật đã duyệt, cần giao kỹ thuật viên.",
-            Type = NotificationTypes.WithUrgency(NotificationTypes.MaintenanceTicketCreated, isEmergency),
-            ReferenceType = NotificationTypes.MaintenanceTicketReference,
-            ReferenceId = ticket.Id
-        };
-        await _notificationRepository.AddAsync(notification);
-        if (_outboxRepository == null)
-            return;
-
-        var pushEvent = new NotificationPushEvent
-        {
-            UserId = notification.UserId,
-            NotificationId = notification.Id,
-            Type = notification.Type,
-            Title = notification.Title,
-            Body = notification.Body,
-            ReferenceType = notification.ReferenceType,
-            ReferenceId = notification.ReferenceId,
-            SentAt = DateTime.UtcNow
-        };
-        await _outboxRepository.AddAsync(new OutboxMessage
-        {
-            Id = Guid.NewGuid(),
-            MessageType = nameof(NotificationPushEvent),
-            Payload = JsonSerializer.Serialize(pushEvent),
-            OccurredAt = DateTime.UtcNow
-        });
-    }
+    private static DefectDetectedEvent CreateConfirmedEvent(DetectedAnomaly anomaly)
+        => ConfirmedAnomalySideEffects.CreateConfirmedEvent(anomaly);
 }

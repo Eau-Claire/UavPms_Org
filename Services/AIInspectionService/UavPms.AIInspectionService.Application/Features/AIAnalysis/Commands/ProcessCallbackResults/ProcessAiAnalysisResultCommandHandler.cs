@@ -120,8 +120,18 @@ public class ProcessAiAnalysisResultCommandHandler
                 run.StartedAt ??= DateTime.UtcNow;
                 run.UpdatedAt = DateTime.UtcNow;
                 await _runRepo.UpdateAsync(run);
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
+
+            if (!string.Equals(media.AiProcessingStatus, InspectionMediaStates.AiProcessing, StringComparison.Ordinal))
+            {
+                media.AiProcessingStatus = InspectionMediaStates.AiProcessing;
+                media.ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                    media.AiProcessingStatus, media.ReviewStatus);
+                media.UpdatedAt = DateTime.UtcNow;
+                await _mediaRepo.UpdateAsync(media);
+            }
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
             return new AiAnalysisCallbackResponseDto
             {
                 RequestId = run.Id,
@@ -347,8 +357,10 @@ public class ProcessAiAnalysisResultCommandHandler
                     }, eventsToPublish);
                 }
 
-                // Update InspectionMedia: review status + video metadata (previously stored on each anomaly).
-                media.ValidationStatus = "PendingReview";
+                // Update InspectionMedia: tách AiProcessingStatus vs ReviewStatus và đồng bộ ValidationStatus qua 1 hàm (Q2).
+                media.AiProcessingStatus = InspectionMediaStates.AiCompleted;
+                media.ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                    media.AiProcessingStatus, media.ReviewStatus);
                 if (request.VideoMetadata != null)
                 {
                     media.DurationSeconds = request.VideoMetadata.Duration ?? media.DurationSeconds;
@@ -368,6 +380,12 @@ public class ProcessAiAnalysisResultCommandHandler
             }
             else // Failed
             {
+                media.AiProcessingStatus = InspectionMediaStates.AiFailed;
+                media.ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                    media.AiProcessingStatus, media.ReviewStatus);
+                media.UpdatedAt = DateTime.UtcNow;
+                await _mediaRepo.UpdateAsync(media);
+
                 run.Status = AIAnalysisStatus.Failed;
                 run.ErrorMessage = string.IsNullOrWhiteSpace(request.ErrorCode)
                     ? request.ErrorMessage

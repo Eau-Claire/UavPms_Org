@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.Shared.Contracts.Events;
+using UavPms.Shared.Contracts.Media;
 using UavPms.OperationsService.Domain.Enums;
 
 namespace UavPms.OperationsService.Infrastructure.Persistence.Configurations;
@@ -559,13 +560,26 @@ public class InspectionMediaConfiguration : IEntityTypeConfiguration<InspectionM
             t.HasCheckConstraint(
                 "CK_InspectionMedia_Source",
                 "\"Source\" IN ('UavFlight', 'FieldReport', 'ManualFrame')");
+            t.HasCheckConstraint(
+                "CK_InspectionMedia_AiProcessingStatus",
+                "\"AiProcessingStatus\" IN ('Queued', 'Processing', 'Completed', 'Failed', 'Skipped')");
+            t.HasCheckConstraint(
+                "CK_InspectionMedia_ReviewStatus",
+                "\"ReviewStatus\" IN ('Pending', 'Clean', 'HasAnomalies')");
+            t.HasCheckConstraint(
+                "CK_InspectionMedia_TimestampSeconds",
+                "\"TimestampSeconds\" IS NULL OR \"TimestampSeconds\" >= 0");
         });
         builder.HasKey(e => e.Id);
         builder.Property(e => e.MissionId).IsRequired(false);
         builder.Property(e => e.Source).HasMaxLength(20).HasDefaultValue(InspectionMedia.SourceUavFlight).IsRequired();
+        builder.Property(e => e.AiProcessingStatus).HasMaxLength(20).HasDefaultValue(InspectionMediaStates.AiQueued).IsRequired();
+        builder.Property(e => e.ReviewStatus).HasMaxLength(20).HasDefaultValue(InspectionMediaStates.ReviewPending).IsRequired();
         builder.Property(e => e.Checksum).HasMaxLength(64);
         builder.HasIndex(e => new { e.MissionId, e.Checksum }).IsUnique().HasFilter("\"Checksum\" IS NOT NULL AND NOT \"IsDeleted\"");
         builder.HasIndex(e => e.TowerId);
+        builder.HasIndex(e => e.ParentMediaId);
+        builder.HasIndex(e => new { e.MissionId, e.AiProcessingStatus, e.ReviewStatus });
         builder.Property(e => e.GpsTrackJson).HasColumnType("jsonb");
         builder.HasOne(e => e.Mission)
             .WithMany(m => m.InspectionMedias)
@@ -582,6 +596,18 @@ public class InspectionMediaConfiguration : IEntityTypeConfiguration<InspectionM
             .WithMany(t => t.InspectionMedia)
             .HasForeignKey(e => e.TowerId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(e => e.ParentMedia)
+            .WithMany(p => p.ChildFrames)
+            .HasForeignKey(e => e.ParentMediaId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.ReviewedBy)
+            .WithMany()
+            .HasForeignKey(e => e.ReviewedById)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 

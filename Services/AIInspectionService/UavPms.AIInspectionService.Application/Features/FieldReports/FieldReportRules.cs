@@ -112,6 +112,25 @@ public static class FieldReportRules
         return (risk > 0 ? risk : defaultRisk, sla > 0 ? sla : defaultSla);
     }
 
+    /// <summary>Tính RiskScore thủ công/hiện trường: mã OTHER đọc SystemSettings (bỏ qua gRPC), class AI dùng SeverityWeight.</summary>
+    public static async Task<double> ResolveManualRiskScoreAsync(
+        string? categoryCode,
+        double categorySeverityWeight,
+        string severity,
+        ISystemSettingService? settingService,
+        CancellationToken cancellationToken = default)
+    {
+        if (!RequiresGrpcEvaluation(categoryCode))
+        {
+            var (risk, _) = await ResolveOtherRiskAndSlaAsync(severity, settingService, cancellationToken);
+            return risk;
+        }
+
+        return string.Equals(severity, SeverityEmergency, StringComparison.OrdinalIgnoreCase)
+            ? Math.Max(categorySeverityWeight, DefaultOtherEmergencyRiskScore)
+            : categorySeverityWeight;
+    }
+
     /// <summary>Khử trùng lặp danh sách người nhận thông báo (C-05).</summary>
     public static IReadOnlyList<Guid> DedupeRecipientIds(IEnumerable<Guid> userIds)
         => userIds.Where(id => id != Guid.Empty).Distinct().ToList();

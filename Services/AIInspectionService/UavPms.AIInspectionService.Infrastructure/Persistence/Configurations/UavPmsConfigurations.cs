@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using UavPms.AIInspectionService.Domain.Entities;
+using UavPms.Shared.Contracts.Media;
 
 namespace UavPms.AIInspectionService.Infrastructure.Persistence.Configurations;
 
@@ -190,12 +191,16 @@ public class InspectionMediaConfiguration : IEntityTypeConfiguration<InspectionM
         builder.HasKey(e => e.Id);
         builder.Property(e => e.MissionId).IsRequired(false);
         builder.Property(e => e.Source).HasMaxLength(20).HasDefaultValue(InspectionMedia.SourceUavFlight).IsRequired();
+        builder.Property(e => e.AiProcessingStatus).HasMaxLength(20).HasDefaultValue(InspectionMediaStates.AiQueued).IsRequired();
+        builder.Property(e => e.ReviewStatus).HasMaxLength(20).HasDefaultValue(InspectionMediaStates.ReviewPending).IsRequired();
         builder.Property(e => e.CaptureLocation).HasColumnType("geometry");
         builder.HasIndex(e => e.CaptureLocation).HasMethod("gist");
         builder.Property(e => e.MediaType).HasMaxLength(10);
         builder.Property(e => e.FileUrl).HasMaxLength(2048);
         builder.Property(e => e.Checksum).HasMaxLength(64);
         builder.HasIndex(e => e.Checksum).IsUnique().HasFilter("\"Checksum\" IS NOT NULL");
+        builder.HasIndex(e => e.ParentMediaId);
+        builder.HasIndex(e => new { e.MissionId, e.AiProcessingStatus, e.ReviewStatus });
         builder.Property(e => e.GpsTrackJson).HasColumnType("jsonb");
 
         builder.HasOne(e => e.Mission)
@@ -212,6 +217,18 @@ public class InspectionMediaConfiguration : IEntityTypeConfiguration<InspectionM
         builder.HasOne(e => e.Uploader)
             .WithMany()
             .HasForeignKey(e => e.UploadedBy)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.ParentMedia)
+            .WithMany(p => p.ChildFrames)
+            .HasForeignKey(e => e.ParentMediaId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.ReviewedBy)
+            .WithMany()
+            .HasForeignKey(e => e.ReviewedById)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

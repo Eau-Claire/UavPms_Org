@@ -79,6 +79,10 @@ public class InspectionController : ControllerBase
     /// </summary>
     [HttpGet("mission/{missionId:guid}")]
     [Authorize(Roles = UserRoles.AdminManagerInspectorAnalyst)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetByMission(Guid missionId, CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(new GetInspectionsByMissionQuery(missionId), cancellationToken);

@@ -45,6 +45,30 @@
       "Priority": 100
     },
     {
+      "DownstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/mark-clean",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "localhost", "Port": 5103 }],
+      "UpstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/mark-clean",
+      "UpstreamHttpMethod": ["POST", "OPTIONS"],
+      "Priority": 100
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/captured-frames",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "localhost", "Port": 5103 }],
+      "UpstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/captured-frames",
+      "UpstreamHttpMethod": ["POST", "OPTIONS"],
+      "Priority": 100
+    },
+    {
+      "DownstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/manual-anomalies",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [{ "Host": "localhost", "Port": 5103 }],
+      "UpstreamPathTemplate": "/api/v{version}/missions/{missionId}/media/{mediaId}/manual-anomalies",
+      "UpstreamHttpMethod": ["POST", "OPTIONS"],
+      "Priority": 100
+    },
+    {
       "DownstreamPathTemplate": "/api/v{version}/auth/{everything}",
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [{ "Host": "localhost", "Port": 5101 }],
@@ -234,7 +258,8 @@
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [{ "Host": "localhost", "Port": 5102 }],
       "UpstreamPathTemplate": "/api/v{version}/missions/{everything}",
-      "UpstreamHttpMethod": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+      "UpstreamHttpMethod": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      "Priority": 1
     },
     {
       "DownstreamPathTemplate": "/api/v{version}/missions",

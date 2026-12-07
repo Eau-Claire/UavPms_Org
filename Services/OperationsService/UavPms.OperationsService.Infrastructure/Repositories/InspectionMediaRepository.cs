@@ -46,7 +46,8 @@ public class InspectionMediaRepository : GenericRepository<InspectionMedia>, IIn
             .Include(m => m.DetectedAnomalies)
                 .ThenInclude(a => a.AnalysisRun)
             .Where(m => m.MissionId == missionId)
-            .OrderByDescending(m => m.CapturedAt)
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
             .ToListAsync();
     }
 

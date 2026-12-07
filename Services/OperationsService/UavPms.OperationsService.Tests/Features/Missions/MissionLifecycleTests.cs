@@ -105,12 +105,17 @@ public class MissionLifecycleTests
     }
 
     [Fact]
-    public void InProgressCompletesAndCannotNormallyCancel()
+    public void InProgressCompletesOrCancelsAndCompletedCannotCancel()
     {
         var mission = new Mission { Status = MissionStatus.InProgress };
-        mission.Invoking(x => x.Cancel()).Should().Throw<InvalidOperationException>();
         mission.Complete();
         mission.Status.Should().Be(MissionStatus.Completed);
         mission.EndedAt.Should().NotBeNull();
+        mission.Invoking(x => x.Cancel()).Should().Throw<InvalidOperationException>();
+
+        var aborted = new Mission { Status = MissionStatus.InProgress };
+        aborted.Cancel();
+        aborted.Status.Should().Be(MissionStatus.Cancelled);
+        aborted.EndedAt.Should().NotBeNull();
     }
 }

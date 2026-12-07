@@ -54,6 +54,8 @@ public static class ErdColumnLengths
         ("InspectionMedia", "MediaType", 10),
         ("InspectionMedia", "FileUrl", 2048),
         ("InspectionMedia", "ValidationStatus", 20),
+        ("InspectionMedia", "AiProcessingStatus", 20),
+        ("InspectionMedia", "ReviewStatus", 20),
         ("EmergencyAlerts", "Status", 20),
         ("MaintenanceTickets", "TicketCode", 50),
         ("MaintenanceTickets", "Status", 30),

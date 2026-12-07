@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **145 path / 186 operation.** Thiếu response schema 200: **132/186**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **149/186**.
+> **148 path / 189 operation.** Thiếu response schema 200: **130/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **148/189**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -70,7 +70,7 @@
 | POST | `/field-reports` | FieldReports | multipart(targetAssetType, towerId, spanId, categoryCode, severity, description, sourceTicketId, files) | aiinspection_ApiResponse |  |
 | GET | `/flight-controllers/{uid}/drone` | FlightControllers | — | operations_FlightControllerResolveResponseDto |  |
 | GET | `/gis/infrastructure` | Gis | — | operations_ApiResponse | q: administrativeAreaId |
-| GET | `/inspections/mission/{missionId}` | Inspection | — | — |  |
+| GET | `/inspections/mission/{missionId}` | Inspection | — | operations_ApiResponse |  |
 | GET | `/inspections/report/{id}` | Inspection | — | — |  |
 | POST | `/inspections/upload` | Inspection | multipart(missionId, capturedAt, latitude, longitude, file) | — | W-03 |
 | GET | `/projects` | InspectionProject | — | operations_ApiResponse | q: page,pageSize,regionId,status,search |
@@ -110,7 +110,7 @@
 | POST | `/missions/{id}/check-in` | Mission | operations_MissionCheckInRequest | — |  |
 | GET | `/missions/{id}/communications` | Mission | — | — |  |
 | POST | `/missions/{id}/communications` | Mission | operations_SendCommunicationRequest | — |  |
-| POST | `/missions/{id}/complete` | Mission | — | — |  |
+| POST | `/missions/{id}/complete` | Mission | — | operations_ApiResponse |  |
 | POST | `/missions/{id}/confirm` | Mission | operations_ConfirmMissionRequest | — |  |
 | GET | `/missions/{id}/detections` | Mission | — | — | W-02; q: status,mediaType,isEmergency |
 | POST | `/missions/{id}/dispatch` | Mission | operations_DispatchDraftMissionRequest | — |  |
@@ -138,6 +138,9 @@
 | PUT | `/missions/{missionId}/detections/{detectionId}/review` | Mission | operations_ReviewDetectionRequest | — | W-02 |
 | POST | `/missions/check-resource-conflicts` | Mission | operations_CheckResourceConflictsRequest | — |  |
 | GET | `/missions/my` | Mission | — | — |  |
+| POST | `/missions/{missionId}/media/{mediaId}/captured-frames` | MissionMediaReview | multipart(file, timestampSeconds) | aiinspection_ApiResponse |  |
+| POST | `/missions/{missionId}/media/{mediaId}/manual-anomalies` | MissionMediaReview | aiinspection_CreateManualAnomalyRequest | aiinspection_ApiResponse |  |
+| POST | `/missions/{missionId}/media/{mediaId}/mark-clean` | MissionMediaReview | — | aiinspection_ApiResponse |  |
 | GET | `/monitor/alerts` | Monitor | — | — |  |
 | GET | `/monitor/defects-statistics` | Monitor | — | — |  |
 | GET | `/monitor/inspections` | Monitor | — | — | q: missionId,isDefect,fromDate,toDate,page,pageSize |
