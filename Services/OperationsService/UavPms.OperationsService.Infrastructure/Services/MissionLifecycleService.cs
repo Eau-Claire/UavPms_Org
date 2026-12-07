@@ -2230,7 +2230,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         return false;
     }
 
-    private IQueryable<Tower> AssetsForRegion(Guid regionId) => _db.Towers.Where(x => x.RegionId == regionId || x.Region!.ParentId == regionId);
+    private IQueryable<Tower> AssetsForRegion(Guid regionId) =>
+        _db.Towers.Where(x => x.IsActive && (x.RegionId == regionId || x.Region!.ParentId == regionId));
     private static Geometry? ParseBoundarySafe(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;

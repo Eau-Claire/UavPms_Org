@@ -134,7 +134,8 @@ public class BottomUpModularIntegrationTests
         Guid regionId, tower1Id, tower2Id, droneId;
         await using (var db = scope.CreateContext())
         {
-            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
+            var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = $"Province {tag}", Type = RegionTypes.Province };
+            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = RegionTypes.Ward, ParentId = parent.Id };
             var t1 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = $"T-{tag}-1", Geom = new Point(105.85, 21.03) { SRID = 4326 } };
             var t2 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = $"T-{tag}-2", Geom = new Point(105.851, 21.031) { SRID = 4326 } };
             var drone = new Uav
@@ -156,7 +157,7 @@ public class BottomUpModularIntegrationTests
             tower2Id = t2.Id;
             droneId = drone.Id;
 
-            db.AddRange(region, t1, t2, drone);
+            db.AddRange(parent, region, t1, t2, drone);
             await db.SaveChangesAsync();
         }
 
@@ -255,7 +256,8 @@ public class BottomUpModularIntegrationTests
         Guid regionId, towerId, droneId;
         await using (var db = scope.CreateContext())
         {
-            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
+            var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = $"Province {tag}", Type = RegionTypes.Province };
+            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = RegionTypes.Ward, ParentId = parent.Id };
             var tower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = $"T-{tag}-1", Geom = new Point(105.85, 21.03) { SRID = 4326 } };
             var drone = new Uav
             {
@@ -275,7 +277,7 @@ public class BottomUpModularIntegrationTests
             towerId = tower.Id;
             droneId = drone.Id;
 
-            db.AddRange(region, tower, drone);
+            db.AddRange(parent, region, tower, drone);
             db.DroneTechnicalInspections.Add(new DroneTechnicalInspection
             {
                 Id = Guid.NewGuid(),
@@ -405,7 +407,8 @@ public class BottomUpModularIntegrationTests
         var droneCode = $"UAV-{tag}";
         await using (var db = scope.CreateContext())
         {
-            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
+            var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = $"Province {tag}", Type = RegionTypes.Province };
+            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = RegionTypes.Ward, ParentId = parent.Id };
             var tower = new Tower
             {
                 Id = Guid.NewGuid(),
@@ -429,7 +432,7 @@ public class BottomUpModularIntegrationTests
             regionId = region.Id;
             towerId = tower.Id;
             droneId = drone.Id;
-            db.AddRange(region, tower, drone);
+            db.AddRange(parent, region, tower, drone);
             await db.SaveChangesAsync();
         }
 
@@ -587,11 +590,12 @@ public class BottomUpModularIntegrationTests
         Guid regionId, towerId, missionId, anomalyId;
         await using (var db = scope.CreateContext())
         {
-            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
+            var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = $"Province {tag}", Type = RegionTypes.Province };
+            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = RegionTypes.Ward, ParentId = parent.Id };
             var tower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = $"T-{tag}-1", Geom = new Point(105.85, 21.03) { SRID = 4326 } };
             regionId = region.Id;
             towerId = tower.Id;
-            db.AddRange(region, tower);
+            db.AddRange(parent, region, tower);
             await db.SaveChangesAsync();
         }
 
@@ -799,7 +803,8 @@ public class BottomUpModularIntegrationTests
         var fcUid = $"FC-STM32-{tag}".ToUpperInvariant();
         await using (var db = scope.CreateContext())
         {
-            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
+            var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = $"Province {tag}", Type = RegionTypes.Province };
+            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = RegionTypes.Ward, ParentId = parent.Id };
             var droneA = new Uav
             {
                 Id = Guid.NewGuid(),
@@ -827,7 +832,7 @@ public class BottomUpModularIntegrationTests
             regionId = region.Id;
             droneAId = droneA.Id;
             droneBId = droneB.Id;
-            db.AddRange(region, droneA, droneB);
+            db.AddRange(parent, region, droneA, droneB);
             await db.SaveChangesAsync();
         }
 
@@ -904,7 +909,8 @@ public class BottomUpModularIntegrationTests
         Guid regionId, towerId, missionId, activeConfirmedAnomalyId, supersededAnomalyId, rejectedAnomalyId;
         await using (var db = scope.CreateContext())
         {
-            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
+            var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = $"Province {tag}", Type = RegionTypes.Province };
+            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = RegionTypes.Ward, ParentId = parent.Id };
             var tower = new Tower
             {
                 Id = Guid.NewGuid(),
@@ -914,7 +920,7 @@ public class BottomUpModularIntegrationTests
             };
             regionId = region.Id;
             towerId = tower.Id;
-            db.AddRange(region, tower);
+            db.AddRange(parent, region, tower);
             await db.SaveChangesAsync();
         }
 
@@ -1103,7 +1109,8 @@ public class BottomUpModularIntegrationTests
         var droneCode = $"UAV-LOAD-{tag}";
         await using (var db = scope.CreateContext())
         {
-            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
+            var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = $"Province {tag}", Type = RegionTypes.Province };
+            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = RegionTypes.Ward, ParentId = parent.Id };
             var drone = new Uav
             {
                 Id = Guid.NewGuid(),
@@ -1119,7 +1126,7 @@ public class BottomUpModularIntegrationTests
             };
             regionId = region.Id;
             droneId = drone.Id;
-            db.AddRange(region, drone);
+            db.AddRange(parent, region, drone);
             await db.SaveChangesAsync();
         }
 

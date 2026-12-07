@@ -53,7 +53,8 @@ internal static class Mf01Seed
     public static async Task<Site> SeedSiteAsync(ApplicationDbContext db, int towerCount = 2, double spacingDeg = 0.001)
     {
         var tag = Tag();
-        var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
+        var parent = new Region { Id = Guid.NewGuid(), Code = $"MP-{tag}", Name = $"Province {tag}", Type = "Province" };
+        var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Ward", ParentId = parent.Id };
         var towers = Enumerable.Range(0, towerCount)
             .Select(i => new Tower
             {
@@ -63,6 +64,7 @@ internal static class Mf01Seed
                 Geom = new Point(105.85, 21.03 + i * spacingDeg) { SRID = 4326 }
             })
             .ToList();
+        db.Add(parent);
         db.Add(region);
         db.AddRange(towers);
         await db.SaveChangesAsync();

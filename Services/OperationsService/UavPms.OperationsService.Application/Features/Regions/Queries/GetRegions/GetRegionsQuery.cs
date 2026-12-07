@@ -7,5 +7,7 @@ public record GetRegionsQuery(
     int Page = 1,
     int PageSize = 10,
     string? SearchTerm = null,
-    bool IncludeInactive = false
+    bool IncludeInactive = false,
+    string? Type = null,
+    Guid? ParentId = null
 ) : IRequest<PaginatedRegionsResponse>;

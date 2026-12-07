@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using MediatR;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Features.GeographicScopes.DTOs;
+using UavPms.OperationsService.Application.Features.Regions;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -70,6 +71,11 @@ public class SetUserGeographicScopesCommandHandler : IRequestHandler<SetUserGeog
         if (missing.Count > 0)
         {
             throw new NotFoundException($"Region(s) not found: {string.Join(", ", missing)}");
+        }
+
+        foreach (var region in regions)
+        {
+            RegionOperationalRules.EnsureOperational(region);
         }
 
         // Soft-deleted rows are invisible here and excluded from the unique (UserId, RegionId) index,

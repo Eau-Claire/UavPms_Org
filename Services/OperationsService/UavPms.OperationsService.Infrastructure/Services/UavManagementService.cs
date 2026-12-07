@@ -12,6 +12,7 @@ using UavPms.OperationsService.Application.Features.Assessments.Policies;
 using UavPms.OperationsService.Application.Features.Drones;
 using UavPms.OperationsService.Application.Features.Drones.DTOs;
 using UavPms.OperationsService.Application.Features.FlightControllers.DTOs;
+using UavPms.OperationsService.Application.Features.Regions;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -129,11 +130,12 @@ public sealed class UavManagementService : IUavManagementService
         if (codeExists)
             throw new BusinessRuleException("DUPLICATE_DRONE_CODE", $"Mã Drone {cleanCode} đã tồn tại trong hệ thống.");
 
-        string? regionName = request.AssignedRegionName;
-        if (request.AssignedRegionId.HasValue && string.IsNullOrWhiteSpace(regionName))
+        if (request.AssignedRegionId.HasValue)
         {
-            var region = await _db.Regions.FindAsync(new object[] { request.AssignedRegionId.Value }, ct);
-            regionName = region?.Name;
+            var region = await _db.Regions
+                .FirstOrDefaultAsync(r => r.Id == request.AssignedRegionId.Value, ct)
+                ?? throw new NotFoundException("Region", request.AssignedRegionId.Value);
+            RegionOperationalRules.EnsureOperational(region);
         }
 
         var drone = new Uav
@@ -173,10 +175,17 @@ public sealed class UavManagementService : IUavManagementService
             .SingleOrDefaultAsync(x => x.Id == droneId && !x.IsDeleted, ct)
             ?? throw new NotFoundException("Drone", droneId);
 
-        // Chỉ sửa Drone trong vùng của mình; chuyển vùng thì vùng mới cũng phải thuộc phạm vi người gọi.
+        // Chỉ sửa Drone trong vùng của mình; chuyển vùng thì vùng mới cũng phải thuộc phạm vi người gọi và là Cấp 2 đang hoạt động.
         await DroneRegionScope.EnsureAsync(_db, _current, drone, ct);
+        Region? targetRegion = null;
         if (request.AssignedRegionId.HasValue)
+        {
             await DroneRegionScope.EnsureRegionAsync(_db, _current, request.AssignedRegionId, ct);
+            targetRegion = await _db.Regions
+                .FirstOrDefaultAsync(r => r.Id == request.AssignedRegionId.Value, ct)
+                ?? throw new NotFoundException("Region", request.AssignedRegionId.Value);
+            RegionOperationalRules.EnsureOperational(targetRegion);
+        }
 
         if (!string.IsNullOrWhiteSpace(request.Name))
             drone.Name = request.Name.Trim();
@@ -193,6 +202,7 @@ public sealed class UavManagementService : IUavManagementService
         if (request.AssignedRegionId.HasValue)
         {
             drone.AssignedRegionId = request.AssignedRegionId;
+            drone.AssignedRegion = targetRegion;
         }
 
         if (request.OperationalStatus.HasValue)

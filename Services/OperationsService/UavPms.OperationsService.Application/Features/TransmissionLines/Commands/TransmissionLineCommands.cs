@@ -3,6 +3,7 @@ using MediatR;
 using NetTopologySuite.Geometries;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Common.Interfaces;
+using UavPms.OperationsService.Application.Features.Regions;
 using UavPms.OperationsService.Application.Features.Spans.DTOs;
 using UavPms.OperationsService.Application.Features.Towers.DTOs;
 using UavPms.OperationsService.Application.Features.Towers.Topology;
@@ -86,10 +87,7 @@ public sealed class CreateTransmissionLineCommandHandler : IRequestHandler<Creat
         }
 
         var region = await _regionRepository.GetByIdAsync(request.RegionId, track: false);
-        if (region == null || region.IsDeleted)
-        {
-            throw new NotFoundException("Region", request.RegionId);
-        }
+        RegionOperationalRules.EnsureOperational(region, request.RegionId);
 
         var code = request.LineCode.Trim();
         if (await _lineRepository.LineCodeExistsAsync(code, null, cancellationToken))
@@ -178,10 +176,7 @@ public sealed class UpdateTransmissionLineCommandHandler : IRequestHandler<Updat
         }
 
         var region = await _regionRepository.GetByIdAsync(request.RegionId, track: false);
-        if (region == null || region.IsDeleted)
-        {
-            throw new NotFoundException("Region", request.RegionId);
-        }
+        RegionOperationalRules.EnsureOperational(region, request.RegionId);
 
         if (request.RegionId != line.RegionId && await _lineRepository.HasNonDeletedTowersAsync(line.Id, cancellationToken))
         {

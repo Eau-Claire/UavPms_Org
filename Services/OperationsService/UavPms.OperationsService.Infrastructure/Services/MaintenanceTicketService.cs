@@ -862,7 +862,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             string.Equals(r, UserRoles.Manager, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(r, UserRoles.SystemAdmin, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Proofs and materials belong to the repair, so they are only accepted while the ticket is open for work.</summary>
+    /// <summary>Proofs belong to the repair, so they are only accepted while the ticket is open for work.</summary>
     private static void EnsureTicketEditable(MaintenanceTicket ticket)
     {
         if (ticket.Status is TicketStatus.Closed or TicketStatus.Cancelled)

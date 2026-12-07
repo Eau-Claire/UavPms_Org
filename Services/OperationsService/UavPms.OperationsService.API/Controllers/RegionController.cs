@@ -35,9 +35,11 @@ public class RegionController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
         [FromQuery] string? search = null,
-        [FromQuery] bool includeInactive = false)
+        [FromQuery] bool includeInactive = false,
+        [FromQuery] string? type = null,
+        [FromQuery] Guid? parentId = null)
     {
-        var query = new GetRegionsQuery(page, pageSize, search, includeInactive);
+        var query = new GetRegionsQuery(page, pageSize, search, includeInactive, type, parentId);
         var result = await _mediator.Send(query);
         return Ok(new ApiResponse(true, "Lấy danh sách vùng miền thành công.", result));
     }
@@ -65,7 +67,12 @@ public class RegionController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateRegionRequest request)
     {
-        var command = new CreateRegionCommand(request.Code ?? string.Empty, request.ResolvedName);
+        var command = new CreateRegionCommand(
+            request.Code ?? string.Empty,
+            request.ResolvedName,
+            request.Type,
+            request.ParentId,
+            request.Description);
         var result = await _mediator.Send(command);
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse(true, "Tạo vùng miền thành công.", result));
     }
@@ -80,7 +87,13 @@ public class RegionController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateRegionRequest request)
     {
-        var command = new UpdateRegionCommand(id, request.Code ?? string.Empty, request.ResolvedName);
+        var command = new UpdateRegionCommand(
+            id,
+            request.Code ?? string.Empty,
+            request.ResolvedName,
+            request.Type,
+            request.ParentId,
+            request.Description);
         var result = await _mediator.Send(command);
         return Ok(new ApiResponse(true, "Cập nhật vùng miền thành công.", result));
     }
@@ -122,12 +135,24 @@ public class RegionController : ControllerBase
 // ==========================================
 
 // FE gửi cả `name` lẫn `regionName`; client cũ chỉ gửi `regionName`.
-public record CreateRegionRequest(string? Code, string? Name, string? RegionName)
+public record CreateRegionRequest(
+    string? Code,
+    string? Name,
+    string? RegionName,
+    string? Type = null,
+    Guid? ParentId = null,
+    string? Description = null)
 {
     public string ResolvedName => Name ?? RegionName ?? string.Empty;
 }
 
-public record UpdateRegionRequest(string? Code, string? Name, string? RegionName)
+public record UpdateRegionRequest(
+    string? Code,
+    string? Name,
+    string? RegionName,
+    string? Type = null,
+    Guid? ParentId = null,
+    string? Description = null)
 {
     public string ResolvedName => Name ?? RegionName ?? string.Empty;
 }

@@ -7,6 +7,7 @@ using NetTopologySuite.Geometries;
 using OfficeOpenXml;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Common.Interfaces;
+using UavPms.OperationsService.Application.Features.Regions;
 using UavPms.OperationsService.Application.Features.Towers.DTOs;
 using UavPms.OperationsService.Application.Features.Towers.Topology;
 using UavPms.OperationsService.Domain.Entities;
@@ -154,8 +155,7 @@ public class CreateTowerCommandHandler : IRequestHandler<CreateTowerCommand, Tow
         await _regionScope.EnsureRegionGrantedAsync(request.RegionId, cancellationToken);
 
         var region = await _regionRepository.GetByIdAsync(request.RegionId, track: false);
-        if (region == null || region.IsDeleted)
-            throw new NotFoundException("Region", request.RegionId);
+        RegionOperationalRules.EnsureOperational(region, request.RegionId);
 
         var line = await _lineRepository.GetByIdUnscopedAsync(request.TransmissionLineId, track: false, cancellationToken);
         if (line == null || line.IsDeleted)
@@ -331,8 +331,7 @@ public class UpdateTowerCommandHandler : IRequestHandler<UpdateTowerCommand, Tow
         }
 
         var region = await _regionRepository.GetByIdAsync(request.RegionId, track: false);
-        if (region == null || region.IsDeleted)
-            throw new NotFoundException("Region", request.RegionId);
+        RegionOperationalRules.EnsureOperational(region, request.RegionId);
 
         var line = await _lineRepository.GetByIdUnscopedAsync(request.TransmissionLineId, track: false, cancellationToken);
         if (line == null || line.IsDeleted)
@@ -582,12 +581,19 @@ public class ImportTowersCommandHandler : IRequestHandler<ImportTowersCommand, I
         var linesByCode = lines.ToDictionary(l => l.LineCode, StringComparer.OrdinalIgnoreCase);
 
         // Kiểm quyền vùng của Manager đối với mọi tuyến hợp lệ trong tệp trước khi ghi bất kỳ cột nào.
+        var distinctRegionIds = lines.Select(l => l.RegionId).Distinct().ToList();
         if (_regionScope != null)
         {
-            foreach (var regionId in lines.Select(l => l.RegionId).Distinct())
+            foreach (var regionId in distinctRegionIds)
             {
                 await _regionScope.EnsureRegionGrantedAsync(regionId, cancellationToken);
             }
+        }
+
+        foreach (var regionId in distinctRegionIds)
+        {
+            var region = await _regionRepository.GetByIdAsync(regionId, track: false);
+            RegionOperationalRules.EnsureOperational(region, regionId);
         }
 
         var existingCodesByLine = new Dictionary<Guid, HashSet<string>>();
@@ -725,6 +731,14 @@ public class ImportTowersCommandHandler : IRequestHandler<ImportTowersCommand, I
             {
                 await _regionScope.EnsureRegionGrantedAsync(regionId, cancellationToken);
             }
+        }
+
+        foreach (var targetRegion in rawRows
+            .Select(r => FindRegionByKey(regions, r.ScopeKey))
+            .Where(r => r != null)
+            .DistinctBy(r => r!.Id))
+        {
+            RegionOperationalRules.EnsureOperational(targetRegion!);
         }
 
         var codesByRegion = new Dictionary<Guid, HashSet<string>>();

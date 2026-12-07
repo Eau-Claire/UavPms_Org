@@ -21,7 +21,9 @@ public class RegionRepository : GenericRepository<Region>, IRegionRepository
         int page,
         int pageSize,
         string? searchTerm,
-        bool includeInactive = false)
+        bool includeInactive = false,
+        string? type = null,
+        Guid? parentId = null)
     {
         var query = ReadQuery.Where(r => !r.IsDeleted);
 
@@ -35,16 +37,30 @@ public class RegionRepository : GenericRepository<Region>, IRegionRepository
             query = query.Where(r => r.Name.Contains(searchTerm));
         }
 
+        if (!string.IsNullOrWhiteSpace(type))
+        {
+            query = query.Where(r => r.Type == type);
+        }
+
+        if (parentId.HasValue)
+        {
+            query = query.Where(r => r.ParentId == parentId.Value);
+        }
+
         int totalCount = await query.CountAsync();
 
         var items = await query
-            .OrderBy(r => r.Name)
+            .OrderByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
 
         return (items, totalCount);
     }
+
+    public Task<Region?> GetByIdUnscopedAsync(Guid id, CancellationToken cancellationToken = default) =>
+        _context.Regions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted, cancellationToken);
 
     public async Task<bool> HasActiveAssetsOrChildrenAsync(Guid regionId, CancellationToken cancellationToken = default)
     {

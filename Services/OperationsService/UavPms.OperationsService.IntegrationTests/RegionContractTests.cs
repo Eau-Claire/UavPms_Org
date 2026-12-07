@@ -55,18 +55,19 @@ public class RegionContractTests : IDisposable
         // FE gửi cả name lẫn regionName; mã được trim + in hoa.
         var created = await Be101World.PostJsonAsync(admin, Url, new
         {
-            code = " hcm-test-p9 ", name = "Phường 9 (test)", regionName = "Phường 9 (test)"
+            code = " hcm-test-p9 ", name = "Phường 9 (test)", regionName = "Phường 9 (test)", type = RegionTypes.Province
         });
         created.StatusCode.Should().Be(HttpStatusCode.Created);
         var region = Data(await Be101World.ReadJsonAsync(created));
         var id = region.GetProperty("id").GetGuid();
         region.GetProperty("code").GetString().Should().Be("HCM-TEST-P9");
         region.GetProperty("name").GetString().Should().Be("Phường 9 (test)");
+        region.GetProperty("type").GetString().Should().Be(RegionTypes.Province);
 
-        var duplicate = await Be101World.PostJsonAsync(admin, Url, new { code = "HCM-TEST-P9", name = "Khác" });
+        var duplicate = await Be101World.PostJsonAsync(admin, Url, new { code = "HCM-TEST-P9", name = "Khác", type = RegionTypes.Province });
         duplicate.StatusCode.Should().Be(HttpStatusCode.Conflict);
 
-        var updated = await admin.PutAsJsonAsync($"{Url}/{id}", new { code = "hcm-test-p9b", name = "Phường 9" }, Be101World.Json);
+        var updated = await admin.PutAsJsonAsync($"{Url}/{id}", new { code = "hcm-test-p9b", name = "Phường 9", type = RegionTypes.Province }, Be101World.Json);
         updated.StatusCode.Should().Be(HttpStatusCode.OK);
         var updatedBody = Data(await Be101World.ReadJsonAsync(updated));
         updatedBody.GetProperty("code").GetString().Should().Be("HCM-TEST-P9B");

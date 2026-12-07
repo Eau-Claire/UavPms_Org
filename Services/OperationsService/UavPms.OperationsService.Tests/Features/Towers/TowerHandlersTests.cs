@@ -52,7 +52,7 @@ public class TowerHandlersTests
     {
         var user = CreateUserMock(Guid.NewGuid());
         await using var db = CreateContext(user.Object);
-        var region = new Region { Id = Guid.NewGuid(), Code = "REG-01", Name = "Region 1" };
+        var region = new Region { Id = Guid.NewGuid(), Code = "REG-01", Name = "Region 1", Type = RegionTypes.Ward };
         var line = new TransmissionLine { Id = Guid.NewGuid(), RegionId = region.Id, LineCode = "LN-01", Name = "Line 1" };
         db.Regions.Add(region);
         db.TransmissionLines.Add(line);
@@ -97,7 +97,7 @@ public class TowerHandlersTests
     {
         var user = CreateUserMock(Guid.NewGuid());
         await using var db = CreateContext(user.Object);
-        var region = new Region { Id = Guid.NewGuid(), Code = "REG-01" };
+        var region = new Region { Id = Guid.NewGuid(), Code = "REG-01", Type = RegionTypes.Ward };
         var line = new TransmissionLine { Id = Guid.NewGuid(), RegionId = region.Id, LineCode = "LN-DUP", Name = "Line Dup" };
         db.Regions.Add(region);
         db.TransmissionLines.Add(line);
@@ -128,7 +128,7 @@ public class TowerHandlersTests
     {
         var user = CreateUserMock(Guid.NewGuid());
         await using var db = CreateContext(user.Object);
-        var region = new Region { Id = Guid.NewGuid(), Code = "REG-01", Name = "Region 1" };
+        var region = new Region { Id = Guid.NewGuid(), Code = "REG-01", Name = "Region 1", Type = RegionTypes.Ward };
         var tower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-300" };
         db.Regions.Add(region);
         db.Towers.Add(tower);
@@ -201,7 +201,7 @@ public class TowerHandlersTests
     {
         var user = CreateUserMock(Guid.NewGuid());
         await using var db = CreateContext(user.Object);
-        var region = new Region { Id = Guid.NewGuid(), Code = "REG-01", Name = "Region 1" };
+        var region = new Region { Id = Guid.NewGuid(), Code = "REG-01", Name = "Region 1", Type = RegionTypes.Ward };
         db.Regions.Add(region);
         var tower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-100" };
         var otherTower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-200" };

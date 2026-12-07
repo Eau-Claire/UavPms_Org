@@ -23,8 +23,7 @@ public record RegionDto(
         region.Id,
         region.Code,
         region.Name,
-        // Chưa có cột Description: giữ null; IsActive phản ánh trạng thái hoạt động thật trong DB (BE-REQ-208).
-        null,
+        region.Description,
         region.IsActive,
         region.CreatedAt,
         region.UpdatedAt,

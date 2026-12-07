@@ -43,7 +43,7 @@ public class UserGeographicScopeTests
     private static GetUserGeographicScopesQueryHandler CreateGetHandler(ApplicationDbContext db, ICurrentUserServices user)
         => new(new UserRepository(db), new GenericRepository<UserGeographicScope>(db), new GenericRepository<Region>(db), user);
 
-    private static Region NewRegion(string code) => new() { Id = Guid.NewGuid(), Code = code, Name = code, Type = "Province" };
+    private static Region NewRegion(string code) => new() { Id = Guid.NewGuid(), Code = code, Name = code, Type = RegionTypes.Ward };
 
     [Fact]
     public async Task SetScopes_ReplacesSet_SoftDeletesRemovedAndAddsNew()

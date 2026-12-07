@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **148 path / 189 operation.** Thiếu response schema 200: **125/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **142/189**.
+> **148 path / 189 operation.** Thiếu response schema 200: **122/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **139/189**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -153,7 +153,7 @@
 | GET | `/notifications/history` | Notification | — | — | W-04; q: userId,limit |
 | GET | `/notifications/unread-count` | Notification | — | — | q: userId |
 | GET | `/pre-mission-assessments` | PreMissionAssessmentV | — | — | q: status,page,pageSize,search |
-| POST | `/pre-mission-assessments` | PreMissionAssessmentV | operations_CreateAssessmentRequest | — |  |
+| POST | `/pre-mission-assessments` | PreMissionAssessmentV | operations_CreateAssessmentRequest | operations_PreMissionAssessmentDto |  |
 | GET | `/pre-mission-assessments/{id}` | PreMissionAssessmentV | — | — |  |
 | POST | `/pre-mission-assessments/{id}/cancel` | PreMissionAssessmentV | operations_CancelAssessmentRequest | — |  |
 | POST | `/pre-mission-assessments/{id}/confirm` | PreMissionAssessmentV | — | — |  |
@@ -163,11 +163,11 @@
 | POST | `/pre-mission-assessments/{id}/mark-completed` | PreMissionAssessmentV | operations_MarkAssessmentCompletedRequest | — | W-05 |
 | POST | `/pre-mission-assessments/{id}/re-evaluate` | PreMissionAssessmentV | operations_ReEvaluateAssessmentRequest | — |  |
 | GET | `/pre-mission-assessments/{id}/resource-readiness` | PreMissionAssessmentV | — | — |  |
-| GET | `/regions` | Region | — | operations_ApiResponse | q: page,pageSize,search,includeInactive |
-| POST | `/regions` | Region | operations_CreateRegionRequest | — |  |
+| GET | `/regions` | Region | — | operations_ApiResponse | q: page,pageSize,search,includeInactive,type,parentId |
+| POST | `/regions` | Region | operations_CreateRegionRequest | operations_ApiResponse |  |
 | DELETE | `/regions/{id}` | Region | — | operations_ApiResponse |  |
 | GET | `/regions/{id}` | Region | — | operations_ApiResponse |  |
-| PUT | `/regions/{id}` | Region | operations_UpdateRegionRequest | — |  |
+| PUT | `/regions/{id}` | Region | operations_UpdateRegionRequest | operations_ApiResponse |  |
 | PATCH | `/regions/{id}/status` | Region | operations_SetRegionStatusRequest | operations_ApiResponse |  |
 | GET | `/reports` | Report | — | — | q: page,pageSize,type,status,regionId,search,sortBy,sortOrder |
 | POST | `/reports` | Report | operations_CreateReportRequest | — |  |
@@ -200,7 +200,7 @@
 | GET | `/lines/{id}` | TransmissionLine | — | operations_ApiResponse | q: includeInactive |
 | PUT | `/lines/{id}` | TransmissionLine | operations_UpdateTransmissionLineRequest | operations_ApiResponse |  |
 | PUT | `/lines/{id}/towers/reorder` | TransmissionLine | operations_ReorderLineTowersRequest | operations_ApiResponse |  |
-| GET | `/health` | UavPms.OperationsService.API | — | — |  |
+| GET | `/health` | UavPms.NotificationService.API | — | — |  |
 | GET | `/users` | User | — | — | q: page,pageSize,search |
 | POST | `/users` | User | identity_CreateUserCommand | — |  |
 | DELETE | `/users/{id}` | User | — | — |  |

@@ -22,6 +22,13 @@ public class CreateRegionCommandHandler : IRequestHandler<CreateRegionCommand, R
 
     public async Task<RegionDto> Handle(CreateRegionCommand request, CancellationToken cancellationToken)
     {
+        var (normalizedType, normalizedParentId) = await RegionFieldRules.ValidateHierarchyAsync(
+            _regionRepository,
+            request.Type,
+            request.ParentId,
+            currentRegionId: null,
+            cancellationToken);
+
         var code = RegionFieldRules.NormalizeCode(request.Code);
         if (await _regionRepository.CodeExistsAsync(code, excludeId: null))
             throw new BusinessRuleException(RegionFieldRules.DuplicateCodeError, $"Mã khu vực '{code}' đã tồn tại.");
@@ -31,6 +38,9 @@ public class CreateRegionCommandHandler : IRequestHandler<CreateRegionCommand, R
             Id = Guid.NewGuid(),
             Code = code,
             Name = request.Name.Trim(),
+            Type = normalizedType,
+            ParentId = normalizedParentId,
+            Description = RegionFieldRules.NormalizeDescription(request.Description),
             CreatedAt = DateTime.UtcNow
         };
 
