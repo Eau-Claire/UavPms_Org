@@ -148,13 +148,27 @@ public sealed class Be208NoDeleteDeactivateReactivateGate5Tests : IDisposable
         var tag = $"{suffix}-{Guid.NewGuid():N}"[..14];
         return await WithDbAsync(async db =>
         {
+            var resolvedParentId = parentId;
+            if (!resolvedParentId.HasValue)
+            {
+                var parent = new Region
+                {
+                    Id = Guid.NewGuid(),
+                    Code = $"P208-{tag}",
+                    Name = $"Province 208 {tag}",
+                    Type = "Province"
+                };
+                db.Regions.Add(parent);
+                resolvedParentId = parent.Id;
+            }
+
             var region = new Region
             {
                 Id = Guid.NewGuid(),
                 Code = $"R208-{tag}",
                 Name = $"Region 208 {tag}",
-                Type = parentId.HasValue ? "Ward" : "Province",
-                ParentId = parentId
+                Type = "Ward",
+                ParentId = resolvedParentId
             };
             db.Regions.Add(region);
             await db.SaveChangesAsync();
@@ -162,6 +176,26 @@ public sealed class Be208NoDeleteDeactivateReactivateGate5Tests : IDisposable
             var adminId = await SeedUserSqlAsync(db, tag, UserRoles.SystemAdmin, null);
             var managerId = await SeedUserSqlAsync(db, tag, UserRoles.Manager, region.Id);
             return (region.Id, adminId, managerId);
+        });
+    }
+
+    private async Task<(Guid ProvinceId, Guid AdminId)> SeedProvinceWithAdminAsync(string suffix)
+    {
+        var tag = $"{suffix}-{Guid.NewGuid():N}"[..14];
+        return await WithDbAsync(async db =>
+        {
+            var province = new Region
+            {
+                Id = Guid.NewGuid(),
+                Code = $"P208-{tag}",
+                Name = $"Province 208 {tag}",
+                Type = "Province"
+            };
+            db.Regions.Add(province);
+            await db.SaveChangesAsync();
+
+            var adminId = await SeedUserSqlAsync(db, tag, UserRoles.SystemAdmin, null);
+            return (province.Id, adminId);
         });
     }
 
@@ -305,21 +339,22 @@ public sealed class Be208NoDeleteDeactivateReactivateGate5Tests : IDisposable
     {
         if (!_pg.Available) return;
 
-        var (parentId, adminId, managerId) = await SeedRegionWithAdminAndManagerAsync("B3P");
-        var (childId, _, _) = await SeedRegionWithAdminAndManagerAsync("B3C", parentId);
+        var (provinceId, adminId) = await SeedProvinceWithAdminAsync("B3P");
+        var (childId, _, _) = await SeedRegionWithAdminAndManagerAsync("B3C", provinceId);
         var adminClient = Client(adminId, UserRoles.SystemAdmin);
-        var managerClient = Client(managerId, UserRoles.Manager);
 
         // 1) Còn vùng con đang hoạt động -> 409 REGION_HAS_ACTIVE_ASSETS.
         await AssertErrorAsync(
-            await PatchJsonAsync(adminClient, $"/api/v1/regions/{parentId}/status", new { isActive = false }),
+            await PatchJsonAsync(adminClient, $"/api/v1/regions/{provinceId}/status", new { isActive = false }),
             HttpStatusCode.Conflict, "REGION_HAS_ACTIVE_ASSETS");
 
         // Ngừng vùng con thành công khi không có tài sản.
         (await PatchJsonAsync(adminClient, $"/api/v1/regions/{childId}/status", new { isActive = false }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // 2) Còn tuyến / cột đang hoạt động -> 409 REGION_HAS_ACTIVE_ASSETS.
+        // 2) Còn tuyến / cột đang hoạt động trên vùng Ward -> 409 REGION_HAS_ACTIVE_ASSETS.
+        var (parentId, _, managerId) = await SeedRegionWithAdminAndManagerAsync("B3W");
+        var managerClient = Client(managerId, UserRoles.Manager);
         var lineId = await CreateLineAsync(managerClient, parentId, $"LN-B3-{Guid.NewGuid():N}"[..14]);
         await AssertErrorAsync(
             await PatchJsonAsync(adminClient, $"/api/v1/regions/{parentId}/status", new { isActive = false }),

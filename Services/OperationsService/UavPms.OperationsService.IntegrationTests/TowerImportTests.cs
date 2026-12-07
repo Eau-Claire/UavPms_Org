@@ -161,8 +161,9 @@ public class TowerImportTests
     private async Task<string> SeedRegionAsync(string tag)
     {
         await using var db = _pg.CreateContext();
-        var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = "Region", Type = "Province" };
-        db.Regions.Add(region);
+        var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = "Province", Type = "Province" };
+        var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = "Region", Type = "Ward", ParentId = parent.Id };
+        db.Regions.AddRange(parent, region);
         await db.SaveChangesAsync();
         return region.Code;
     }

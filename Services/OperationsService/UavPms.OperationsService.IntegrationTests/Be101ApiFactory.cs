@@ -121,7 +121,8 @@ public sealed class Be101World : IDisposable
         WithDbAsync(async db =>
         {
             var tag = Guid.NewGuid().ToString("N")[..8];
-            var region = new Region { Code = $"R-{tag}", Name = $"Region {tag}", Type = "Province" };
+            var parent = new Region { Code = $"P-{tag}", Name = $"Province {tag}", Type = "Province" };
+            var region = new Region { Code = $"R-{tag}", Name = $"Region {tag}", Type = "Ward", ParentId = parent.Id };
             var towers = Enumerable.Range(0, 2)
                 .Select(i => new Tower
                 {
@@ -159,7 +160,7 @@ public sealed class Be101World : IDisposable
                     TowerId = tower.Id
                 });
             }
-            db.Regions.Add(region);
+            db.Regions.AddRange(parent, region);
             db.Towers.AddRange(towers);
             db.Users.Add(fixtureManager);
             db.InspectionProjects.Add(project);
