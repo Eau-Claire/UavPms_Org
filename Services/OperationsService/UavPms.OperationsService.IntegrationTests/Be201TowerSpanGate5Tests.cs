@@ -836,7 +836,7 @@ public sealed class Be201TowerSpanGate5Tests : IDisposable
     private Task<Guid> SeedRegionOnlyAsync(string suffix, Guid? parentId = null) =>
         _world.WithDbAsync(async db =>
         {
-            var tag = Guid.NewGuid().ToString("N")[..8];
+            var tag = Guid.NewGuid().ToString("N");
             var resolvedParentId = parentId;
             if (!resolvedParentId.HasValue)
             {
