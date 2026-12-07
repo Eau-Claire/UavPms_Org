@@ -21,7 +21,7 @@
 
 | Mã Spec | Kịch bản kiểm thử | Project Đích | Trạng thái |
 |---|---|---|---|
-| `FR-001` | `GET /api/v1/defect-categories` trả đủ 6 class AI + `OTHER` (`isManualOnly = true`), đúng `SystemSettings` `0.6`/`1.0` & `7`/`1` ngày | `Unit` + `Gate5` | `[ ] RED -> GREEN` |
+| `FR-001` | `GET /api/v1/defect-categories` trả đủ 5 lớp AI (`BIRD_NEST`, `BROKEN_INSULATOR`, `BROKEN_STRAND`, `FLASHOVER`, `FOREIGN_OBJECT`) + `OTHER` (`isManualOnly = true`), đúng `SystemSettings` `0.6`/`1.0` & `7`/`1` ngày | `Unit` + `Gate5` | `[ ] RED -> GREEN` |
 | `FR-002` | Schema DB thật: `DetectedAnomalies.MediaId` nullable, `AnomalyMedia` lưu nhiều ảnh, `InspectionMedia.MissionId` nullable + `Source='FieldReport'`, CHECK XOR chặn `TowerId != null && SpanId != null` và chặn `Confirmed` thiếu tài sản | `Gate5` | `[ ] RED -> GREEN` |
 | `FR-003` | `POST /api/v1/field-reports`: `Inspector`/`Technician` đúng vùng tạo thành công (`201`) cho `Tower` hoặc `Span`, nhiều file, không GPS, không gọi FastAPI/gRPC với `OTHER`; `sourceTicketId` kiểm cùng vùng & không sửa phiếu cũ; mô tả `<10` hoặc `>500` trả `400`; khác vùng trả `403`; `Manager`/`Analyst` trả `403` | `Unit` + `Gate5` | `[ ] RED -> GREEN` |
 | `FR-004` | `GET /api/v1/field-reports` trả trang `page`/`pageSize` 1-based, sắp xếp `CreatedAt DESC, Id DESC`, lọc đúng `UserGeographicScopes` trực tiếp (`SystemAdmin` thấy tất cả) | `Gate5` | `[ ] RED -> GREEN` |

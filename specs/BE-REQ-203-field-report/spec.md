@@ -7,6 +7,7 @@
 - **Named Approver (Judge / Human Owner)**: `Independent Judge + Human Owner`
 - **Human-Approval-Required Zones Touched**: `Production Migration` *(chỉ trong `OperationsService`, apply qua GitHub Actions theo `C-03`; không chạm `IdentityService` hay `.github/workflows/**`)*
 - **Supersede Notice (`C-07` v3.0)**:
+  - Sửa đổi 2026-12-07 (Human Owner): danh mục theo dữ liệu production, bỏ CORROSION/CRACK/HOTSPOT/VEGETATION; migration chỉ thêm OTHER trên DB thật.
   - **Supersede `BE-REQ-005` `FR-012`**: V3 bắt buộc gắn đúng 1 tài sản hợp lệ (`Tower` XOR `Span`) trước khi `Confirmed` lỗi AI và khi lưu lỗi thủ công (thay thế quy tắc cũ cho phép giữ `"Chưa gắn cột"` khi `Confirmed` trên DB hoặc chỉ cho gắn `Tower`).
   - **Supersede `BE-REQ-005` `FR-013`**: Khi `Analyst` (hoặc `SystemAdmin`) duyệt `Confirmed`, hệ thống tự sinh 1 `MaintenanceTicket` ở trạng thái **`Open`** với **`TechnicianId = null`** (không tự gán Technician), kể cả với báo lỗi hiện trường.
   - Không sửa file `specs/BE-REQ-005-final-rc/spec.md`.
@@ -21,7 +22,7 @@
   - `Services/AIInspectionService`: chủ sở hữu nhóm route `/anomalies`, `/field-reports`, `/defect-categories` (tránh `W-02`/`W-03`, không dùng `IncidentReports`), upload media hiện trường (`Source = FieldReport`, không GPS, không FastAPI), thông báo khẩn cho `Analyst` qua `/hubs/notifications`, duyệt defect & sinh `MaintenanceTicket` `Open`.
   - `Shared/UavPms.Shared.Contracts` (`SettingKeys`, `UserRoles`, `NotificationTypes`, `ConflictErrorCodes`) & `UavPms.ApiGateway` (`ocelot.json`, `ocelot.Development.json`).
 - **Mục tiêu đo được**:
-  1. Giữ nguyên 6 class AI đang seed trong `DefectCategories` (`CORROSION`, `CRACK`, `HOTSPOT`, `VEGETATION`, `BIRD_NEST`, `BROKEN_INSULATOR`) + bổ sung mã `OTHER` (chỉ dùng thủ công, mô tả `10..500` ký tự, chọn `Tower`/`Span`, Severity `Normal | Emergency`, RiskScore/SLA mặc định từ `SystemSettings`, bỏ qua gRPC).
+  1. Giữ nguyên 5 lớp AI đang seed trong `DefectCategories` (`BIRD_NEST`, `BROKEN_INSULATOR`, `BROKEN_STRAND`, `FLASHOVER`, `FOREIGN_OBJECT`) + bổ sung mã `OTHER` (chỉ dùng thủ công, mô tả `10..500` ký tự, chọn `Tower`/`Span`, Severity `Normal | Emergency`, RiskScore/SLA mặc định từ `SystemSettings`, bỏ qua gRPC).
   2. Mở rộng `DetectedAnomalies` hỗ trợ `TargetAssetType` (`Tower | Span`), `SpanId`, `TowerId` nullable với ràng buộc XOR bắt buộc khi `Confirmed` hoặc lưu thủ công; `SourceTicketId` nullable; `MediaId` nullable + bảng nối `AnomalyMedia` (nhiều ảnh/video); giữ nguyên chuỗi `"Confirmed"`.
   3. Mở rộng `InspectionMedia`: `MissionId` nullable và thêm `Source` (`UavFlight | FieldReport | ManualFrame`).
   4. Mở luồng báo lỗi hiện trường duy nhất `POST /api/v1/field-reports` & `GET /api/v1/field-reports` (`Inspector` + `Technician` + `SystemAdmin`, phạm vi theo `UserGeographicScopes` trực tiếp, không GPS, không đẩy FastAPI); `Emergency` gửi notification ngay cho mọi `Analyst` có scope vùng đó (dedupe `C-05`).
@@ -42,7 +43,7 @@
 ## 3. Functional Requirements (Cú pháp EARS / GEARS)
 
 - **FR-001 [Config & Reference — Danh mục khuyết tật (`GET /api/v1/defect-categories`)]**:
-  WHERE hệ thống lưu `DefectCategories` gồm 6 class AI (`CORROSION`, `CRACK`, `HOTSPOT`, `VEGETATION`, `BIRD_NEST`, `BROKEN_INSULATOR`) và mã `OTHER` (`IsEmergencyClass = false`, `SeverityWeight = 0.6`), WHEN bất kỳ role hợp lệ nào trong 5 role gọi `GET /api/v1/defect-categories`, THE `AIInspectionService` SHALL trả toàn bộ danh sách danh mục chuẩn `ApiResponse` `camelCase` kèm trường `isManualOnly` (`true` với `OTHER`, `false` với 6 class AI) và đọc các ngưỡng mặc định từ `SystemSettings` (`Defect:OtherNormalRiskScore` = `0.6`, `Defect:OtherEmergencyRiskScore` = `1.0`, `Maintenance:StandardSlaDays` = `7`, `Maintenance:EmergencySlaDays` = `1`).
+  WHERE hệ thống lưu `DefectCategories` gồm 5 lớp AI (`BIRD_NEST`, `BROKEN_INSULATOR`, `BROKEN_STRAND`, `FLASHOVER`, `FOREIGN_OBJECT`) và mã `OTHER` (`IsEmergencyClass = false`, `SeverityWeight = 0.6`), WHEN bất kỳ role hợp lệ nào trong 5 role gọi `GET /api/v1/defect-categories`, THE `AIInspectionService` SHALL trả toàn bộ danh sách danh mục chuẩn `ApiResponse` `camelCase` kèm trường `isManualOnly` (`true` với `OTHER`, `false` với 5 lớp AI) và đọc các ngưỡng mặc định từ `SystemSettings` (`Defect:OtherNormalRiskScore` = `0.6`, `Defect:OtherEmergencyRiskScore` = `1.0`, `Maintenance:StandardSlaDays` = `7`, `Maintenance:EmergencySlaDays` = `1`).
 
 - **FR-002 [Data Integrity — Schema `DetectedAnomalies`, `AnomalyMedia`, `InspectionMedia`]**:
   WHEN lưu trữ khuyết tật hoặc media kiểm tra trên PostgreSQL (`OperationsService` migration + mapping đồng bộ ở `AIInspectionService`), THE hệ thống SHALL:

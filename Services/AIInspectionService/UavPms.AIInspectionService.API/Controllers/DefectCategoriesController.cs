@@ -25,7 +25,7 @@ public class DefectCategoriesController : ControllerBase
     }
 
     /// <summary>
-    /// Danh mục loại khuyết tật (6 class AI + mã OTHER dùng thủ công).
+    /// Danh mục loại khuyết tật (5 class AI + mã OTHER dùng thủ công).
     /// </summary>
     [HttpGet]
     [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]

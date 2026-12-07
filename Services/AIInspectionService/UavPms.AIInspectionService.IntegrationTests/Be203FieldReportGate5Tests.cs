@@ -216,7 +216,7 @@ public sealed class Be203FieldReportGate5Tests
     }
 
     [Fact]
-    public async Task FR001_DefectCategories_Returns6AiClassesPlusManualOther()
+    public async Task FR001_DefectCategories_Returns5AiClassesPlusManualOther()
     {
         if (!_fx.Available) return;
         var w = await SeedWorldAsync();
@@ -233,10 +233,14 @@ public sealed class Be203FieldReportGate5Tests
 
         codes.Select(c => c.Code).Should().Contain(new[]
         {
-            "CORROSION", "CRACK", "HOTSPOT", "VEGETATION", "BIRD_NEST", "BROKEN_INSULATOR", "OTHER"
+            "BIRD_NEST", "BROKEN_INSULATOR", "BROKEN_STRAND", "FLASHOVER", "FOREIGN_OBJECT", "OTHER"
+        });
+        codes.Select(c => c.Code).Should().NotContain(new[]
+        {
+            "CORROSION", "CRACK", "HOTSPOT", "VEGETATION"
         });
         codes.Single(c => c.Code == "OTHER").IsManualOnly.Should().BeTrue();
-        codes.Single(c => c.Code == "HOTSPOT").IsManualOnly.Should().BeFalse();
+        codes.Single(c => c.Code == "FLASHOVER").IsManualOnly.Should().BeFalse();
     }
 
     [Fact]
@@ -398,7 +402,7 @@ public sealed class Be203FieldReportGate5Tests
         r1.StatusCode.Should().Be(HttpStatusCode.Created);
         var id1 = (await r1.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("id").GetGuid();
 
-        using var f2 = BuildFieldReportForm("Tower", w.TowerA2, null, "CORROSION", "Normal", "Báo lỗi thứ hai sẽ bị từ chối khi thẩm định.", includeFiles: true);
+        using var f2 = BuildFieldReportForm("Tower", w.TowerA2, null, "BIRD_NEST", "Normal", "Báo lỗi thứ hai sẽ bị từ chối khi thẩm định.", includeFiles: true);
         var r2 = await inspectorA.PostAsync(FieldReportsUrl, f2);
         r2.StatusCode.Should().Be(HttpStatusCode.Created);
         var id2 = (await r2.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("id").GetGuid();

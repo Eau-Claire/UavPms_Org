@@ -134,6 +134,7 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be202Inspec
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Projects/Be202ProjectRulesUnitTests.cs
 # BE-REQ-203 RED (2026-12-07): Unit 6/6 FAIL (NotImplementedException ở FieldReportRules stub); Gate 5 Integration 4/4 FAIL (endpoint /api/v1/field-reports & /defect-categories trả 404, DetectedAnomalies.MediaId đang NOT NULL)
 # 2026-12-07 (a): Cập nhật Be005ReportScopeTests.cs (.MissionId!.Value do InspectionMedia.MissionId chuyển nullable) và truy vấn jsonb OutboxMessages.Payload trong Be203FieldReportGate5Tests.cs (chuyển Contains về RAM, giữ 100% assertion)
+# 2026-12-07 Human Owner: DefectCategories theo 5 lớp AI production + OTHER (bỏ CORROSION/CRACK/HOTSPOT/VEGETATION) → đổi assertion FR001 Be203FieldReportGate5Tests.cs + setup dòng 405 CORROSION→BIRD_NEST
 Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be203FieldReportGate5Tests.cs
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/FieldReports/Be203FieldReportUnitTests.cs
 # BE-REQ-203 FIX 1 (2026-12-07, JUDGE B-01/B-02): RED 2/2 fail (Span FieldReport ticket thiếu lọc vùng Span.TransmissionLine.RegionId dẫn tới 403/ẩn phiếu trong MaintenanceTicketService; PUT /anomalies/{id}/tower và validate thiếu kiểm tra tồn tại/active/vùng trực tiếp và ManagerId stale khi đổi tài sản)
