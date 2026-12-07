@@ -11,7 +11,9 @@ public record RegionDto(
     bool IsActive,
     DateTime CreatedAt,
     DateTime? UpdatedAt,
-    string? GeomWkt
+    string? GeomWkt,
+    Guid? ParentId = null,
+    string Type = ""
 )
 {
     // Giữ tên cũ vì các màn chọn khu vực ở FE vẫn đọc `regionName`.
@@ -26,5 +28,7 @@ public record RegionDto(
         true,
         region.CreatedAt,
         region.UpdatedAt,
-        region.Geom?.AsText());
+        region.Geom?.AsText(),
+        region.ParentId,
+        region.Type);
 }

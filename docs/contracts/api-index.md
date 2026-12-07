@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **148 path / 189 operation.** Thiếu response schema 200: **129/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **146/189**.
+> **148 path / 189 operation.** Thiếu response schema 200: **127/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **144/189**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -164,10 +164,10 @@
 | POST | `/pre-mission-assessments/{id}/mark-completed` | PreMissionAssessmentV | operations_MarkAssessmentCompletedRequest | — | W-05 |
 | POST | `/pre-mission-assessments/{id}/re-evaluate` | PreMissionAssessmentV | operations_ReEvaluateAssessmentRequest | — |  |
 | GET | `/pre-mission-assessments/{id}/resource-readiness` | PreMissionAssessmentV | — | — |  |
-| GET | `/regions` | Region | — | — | q: page,pageSize,search |
+| GET | `/regions` | Region | — | operations_ApiResponse | q: page,pageSize,search |
 | POST | `/regions` | Region | operations_CreateRegionRequest | — |  |
 | DELETE | `/regions/{id}` | Region | — | — |  |
-| GET | `/regions/{id}` | Region | — | — |  |
+| GET | `/regions/{id}` | Region | — | operations_ApiResponse |  |
 | PUT | `/regions/{id}` | Region | operations_UpdateRegionRequest | — |  |
 | GET | `/reports` | Report | — | — | q: page,pageSize,type,status,regionId,search,sortBy,sortOrder |
 | POST | `/reports` | Report | operations_CreateReportRequest | — |  |
