@@ -735,7 +735,10 @@ public sealed class InspectionProjectService : IInspectionProjectService
             TableName = "InspectionProjects",
             RecordId = projectId,
             ActionType = actionType,
-            NewValues = System.Text.Json.JsonSerializer.Serialize(newValues)
+            OldValues = "{}",
+            NewValues = System.Text.Json.JsonSerializer.Serialize(newValues),
+            IpAddress = _current.IpAddress ?? string.Empty,
+            UserAgent = _current.UserAgent ?? string.Empty
         });
     }
 
