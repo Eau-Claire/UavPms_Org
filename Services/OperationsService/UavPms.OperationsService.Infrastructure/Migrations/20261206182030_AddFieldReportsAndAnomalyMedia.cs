@@ -146,10 +146,10 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                 ON CONFLICT ("CategoryCode") DO NOTHING;
 
                 INSERT INTO "SystemSettings" ("Id", "Key", "Value", "Description", "Category", "DataType", "CreatedAt", "IsDeleted") VALUES
-                ('20261207-0001-0000-0000-000000000001', 'Defect:OtherNormalRiskScore', '0.6', 'Mức rủi ro mặc định cho mã OTHER mức Normal (BE-REQ-203)', 'Defect', 'double', NOW(), false),
-                ('20261207-0001-0000-0000-000000000002', 'Defect:OtherEmergencyRiskScore', '1.0', 'Mức rủi ro mặc định cho mã OTHER mức Emergency (BE-REQ-203)', 'Defect', 'double', NOW(), false),
-                ('20261207-0001-0000-0000-000000000003', 'Maintenance:StandardSlaDays', '7', 'Số ngày SLA mặc định cho phiếu bảo trì thường (BE-REQ-203)', 'Maintenance', 'int', NOW(), false),
-                ('20261207-0001-0000-0000-000000000004', 'Maintenance:EmergencySlaDays', '1', 'Số ngày SLA mặc định cho phiếu bảo trì khẩn cấp (BE-REQ-203)', 'Maintenance', 'int', NOW(), false)
+                ('20261207-0001-0000-0000-000000000001', 'Defect:OtherNormalRiskScore', '0.6', 'Mức rủi ro mặc định cho mã OTHER mức Normal (BE-REQ-203)', 'Defect', 'Double', NOW(), false),
+                ('20261207-0001-0000-0000-000000000002', 'Defect:OtherEmergencyRiskScore', '1.0', 'Mức rủi ro mặc định cho mã OTHER mức Emergency (BE-REQ-203)', 'Defect', 'Double', NOW(), false),
+                ('20261207-0001-0000-0000-000000000003', 'Maintenance:StandardSlaDays', '7', 'Số ngày SLA mặc định cho phiếu bảo trì thường (BE-REQ-203)', 'Maintenance', 'Int', NOW(), false),
+                ('20261207-0001-0000-0000-000000000004', 'Maintenance:EmergencySlaDays', '1', 'Số ngày SLA mặc định cho phiếu bảo trì khẩn cấp (BE-REQ-203)', 'Maintenance', 'Int', NOW(), false)
                 ON CONFLICT ("Key") DO NOTHING;
                 """);
 
