@@ -37,10 +37,11 @@ public class TransmissionLineController : ControllerBase
         [FromQuery] bool? isActive = null,
         [FromQuery] string? search = null,
         [FromQuery] string? sortBy = null,
-        [FromQuery] string? sortOrder = null)
+        [FromQuery] string? sortOrder = null,
+        [FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetTransmissionLinesQuery(
-            page, pageSize, regionId, isActive, search, sortBy, sortOrder));
+            page, pageSize, regionId, isActive, search, sortBy, sortOrder, includeInactive));
         return Ok(new ApiResponse(true, "Lấy danh sách tuyến dây 110kV thành công.", result));
     }
 
@@ -107,7 +108,7 @@ public class TransmissionLineController : ControllerBase
     public async Task<IActionResult> Delete(Guid id)
     {
         await _mediator.Send(new DeleteTransmissionLineCommand(id));
-        return Ok(new ApiResponse(true, "Xóa tuyến dây 110kV thành công."));
+        return Ok(new ApiResponse(true, "Đã ngừng hoạt động tuyến dây 110kV (deprecated, dùng PUT/PATCH isActive)."));
     }
 
     [HttpPut("{id:guid}/towers/reorder")]

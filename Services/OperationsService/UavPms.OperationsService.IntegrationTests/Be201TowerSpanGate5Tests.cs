@@ -83,7 +83,9 @@ public sealed class Be201TowerSpanGate5Tests : IDisposable
 
         var deleteEmptyResp = await managerClient.DeleteAsync($"/api/v1/lines/{emptyLineId}");
         deleteEmptyResp.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await managerClient.GetAsync($"/api/v1/lines/{emptyLineId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var deletedEmptyDetail = await managerClient.GetAsync($"/api/v1/lines/{emptyLineId}");
+        deletedEmptyDetail.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Be101World.ReadJsonAsync(deletedEmptyDetail)).GetProperty("data").GetProperty("isActive").GetBoolean().Should().BeFalse();
     }
 
     [Fact]
@@ -424,6 +426,7 @@ public sealed class Be201TowerSpanGate5Tests : IDisposable
             .GetProperty("data").GetProperty("items");
         allSpansAfterDeactivate.GetArrayLength().Should().Be(2);
         allSpansAfterDeactivate.EnumerateArray().All(s => !s.GetProperty("isActive").GetBoolean()).Should().BeTrue();
+        var oldSpanIds = allSpansAfterDeactivate.EnumerateArray().Select(s => s.GetProperty("id").GetGuid()).OrderBy(x => x).ToList();
 
         var reactivateResp = await PutJsonAsync(client, $"/api/v1/towers/{t2}", new
         {
@@ -442,7 +445,9 @@ public sealed class Be201TowerSpanGate5Tests : IDisposable
         var activeSpansAfterReactivate = (await Be101World.ReadJsonAsync(
             await client.GetAsync($"/api/v1/spans?transmissionLineId={lineId}")))
             .GetProperty("data").GetProperty("items");
-        activeSpansAfterReactivate.GetArrayLength().Should().Be(0, "Q4b: bật lại cột không tự nối lại Span");
+        activeSpansAfterReactivate.GetArrayLength().Should().Be(2, "BE-REQ-208 supersede Q4b: bật lại cột khôi phục 2 Span kề");
+        var restoredSpanIds = activeSpansAfterReactivate.EnumerateArray().Select(s => s.GetProperty("id").GetGuid()).OrderBy(x => x).ToList();
+        restoredSpanIds.Should().BeEquivalentTo(oldSpanIds, "B2: ưu tiên kích hoạt lại Span cũ cùng cặp cột để giữ nguyên Id");
 
         var reorderResp = await PutJsonAsync(client, $"/api/v1/lines/{lineId}/towers/reorder", new
         {
@@ -831,13 +836,28 @@ public sealed class Be201TowerSpanGate5Tests : IDisposable
     private Task<Guid> SeedRegionOnlyAsync(string suffix, Guid? parentId = null) =>
         _world.WithDbAsync(async db =>
         {
+            var tag = Guid.NewGuid().ToString("N");
+            var resolvedParentId = parentId;
+            if (!resolvedParentId.HasValue)
+            {
+                var parent = new Region
+                {
+                    Id = Guid.NewGuid(),
+                    Code = $"P-{suffix}-{tag}"[..16],
+                    Name = $"Province {suffix}",
+                    Type = "Province"
+                };
+                db.Regions.Add(parent);
+                resolvedParentId = parent.Id;
+            }
+
             var region = new Region
             {
                 Id = Guid.NewGuid(),
-                Code = $"R-{suffix}-{Guid.NewGuid():N}"[..16],
+                Code = $"R-{suffix}-{tag}"[..16],
                 Name = $"Region {suffix}",
-                Type = parentId.HasValue ? "District" : "Province",
-                ParentId = parentId
+                Type = "Ward",
+                ParentId = resolvedParentId
             };
             db.Regions.Add(region);
             await db.SaveChangesAsync();

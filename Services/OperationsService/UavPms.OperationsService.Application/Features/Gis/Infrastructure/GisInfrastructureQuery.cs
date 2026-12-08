@@ -41,10 +41,49 @@ public record GisSpanDto(
     string SpanCode,
     int SequenceOrder,
     double[][] Coordinates,
-    double LengthMeters);
+    double LengthMeters,
+    int OpenAnomalyCount = 0,
+    double? MaxSeverity = null);
 
-public record GisAnomalyDto(Guid Id, Guid AnomalyId, Guid? TowerId, string TowerCode, string Category, double Severity, double Latitude, double Longitude, string Status, double ConfidenceScore, string? ImageUrl, DateTime DetectedAt);
-public record GisAlertDto(Guid Id, Guid AnomalyId, Guid? TowerId, string TowerCode, double Latitude, double Longitude, string Status, string Priority, string Title, DateTime TriggeredAt);
+public record GisAnomalyDto(
+    Guid Id,
+    Guid AnomalyId,
+    Guid? TowerId,
+    string? TowerCode,
+    string Category,
+    double Severity,
+    double Latitude,
+    double Longitude,
+    string Status,
+    double ConfidenceScore,
+    string? ImageUrl,
+    DateTime DetectedAt,
+    string TargetAssetType = "Tower",
+    Guid? SpanId = null,
+    string? SpanCode = null,
+    Guid? TransmissionLineId = null,
+    double AnchorLatitude = 0,
+    double AnchorLongitude = 0,
+    bool IsEmergency = false);
+
+public record GisAlertDto(
+    Guid Id,
+    Guid AnomalyId,
+    Guid? TowerId,
+    string? TowerCode,
+    double Latitude,
+    double Longitude,
+    string Status,
+    string Priority,
+    string Title,
+    DateTime TriggeredAt,
+    string TargetAssetType = "Tower",
+    Guid? SpanId = null,
+    string? SpanCode = null,
+    Guid? TransmissionLineId = null,
+    double AnchorLatitude = 0,
+    double AnchorLongitude = 0,
+    bool IsEmergency = false);
 
 public interface IGisRepository
 {

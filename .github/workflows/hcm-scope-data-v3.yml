@@ -1,0 +1,113 @@
+name: HCM Scope Data V3
+
+# Chỉ chạy tay, SAU khi 7 migration V3 đã apply qua ef-core-migrations-apply.yml.
+#   mode = check   : scripts/db/prod_v3_check_select_only.sql (giao dịch READ ONLY, chỉ SELECT).
+#   mode = dry-run : scripts/db/prod_hcm_scope_v3.sql chạy hết rồi ROLLBACK, in kết quả dự kiến.
+#   mode = apply   : pg_dump có timestamp rồi chạy cùng script với COMMIT (chỉ khi Human Owner đã duyệt dry-run).
+# Rollback: pg_restore bản backup in trong log (bên trong container uavpms-db).
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check (SELECT only), dry-run (rollback) or apply (backup + commit)
+        required: true
+        type: choice
+        default: check
+        options:
+          - check
+          - dry-run
+          - apply
+      confirmation:
+        description: Type HCM_SCOPE_V3 to confirm
+        required: true
+        type: string
+
+concurrency:
+  group: production-operations-database-update
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DB_CONTAINER: uavpms-db
+  DB_USER: uavpms
+  DB_NAME: uavpms
+
+jobs:
+  run:
+    name: HCM scope data V3 (${{ inputs.mode }})
+    if: ${{ inputs.confirmation == 'HCM_SCOPE_V3' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Copy scripts to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          source: scripts/db/prod_v3_check_select_only.sql,scripts/db/prod_hcm_scope_v3.sql
+          target: /tmp/uavpms-hcm-v3-${{ github.run_id }}
+          strip_components: 2
+
+      - name: Run over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          MODE: ${{ inputs.mode }}
+          SCRIPT_DIR: /tmp/uavpms-hcm-v3-${{ github.run_id }}
+          DB_CONTAINER: ${{ env.DB_CONTAINER }}
+          DB_USER: ${{ env.DB_USER }}
+          DB_NAME: ${{ env.DB_NAME }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          command_timeout: 15m
+          envs: DEPLOY_PATH,MODE,SCRIPT_DIR,DB_CONTAINER,DB_USER,DB_NAME
+          script: |
+            bash -s <<'HCM_SCRIPT'
+            set +x
+            set -euo pipefail
+            fail() { echo "ERROR: $1"; rm -rf -- "$SCRIPT_DIR"; exit 1; }
+            test -n "${DEPLOY_PATH:-}" || fail "DEPLOY_PATH is not configured."
+            [ "$(docker inspect "$DB_CONTAINER" --format '{{.State.Status}}')" = running ] || fail "$DB_CONTAINER is not running."
+            STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+            case "$MODE" in
+              check) FILE=prod_v3_check_select_only.sql; APPLY=false ;;
+              dry-run) FILE=prod_hcm_scope_v3.sql; APPLY=false ;;
+              apply) FILE=prod_hcm_scope_v3.sql; APPLY=true ;;
+              *) fail "Unknown mode." ;;
+            esac
+            test -s "$SCRIPT_DIR/$FILE" || fail "$FILE not found on server."
+
+            if [ "$APPLY" = true ]; then
+              echo "========== BACKUP =========="
+              BACKUP_DIR="$DEPLOY_PATH/backups"
+              BACKUP="$BACKUP_DIR/${DB_NAME}_before_hcm_scope_v3_${STAMP}.dump"
+              mkdir -p "$BACKUP_DIR"
+              docker exec "$DB_CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" -Fc -f "/tmp/hcm_backup_${STAMP}.dump" || fail "pg_dump failed."
+              docker exec "$DB_CONTAINER" pg_restore --list "/tmp/hcm_backup_${STAMP}.dump" >/dev/null || fail "Backup is not readable."
+              docker cp "$DB_CONTAINER:/tmp/hcm_backup_${STAMP}.dump" "$BACKUP"
+              docker exec "$DB_CONTAINER" rm -f "/tmp/hcm_backup_${STAMP}.dump"
+              test -s "$BACKUP" || fail "Backup file is empty."
+              echo "Backup written to $BACKUP ($(du -h "$BACKUP" | cut -f1), $(stat -c %s "$BACKUP") bytes)"
+            fi
+
+            echo "========== $FILE (mode: $MODE) =========="
+            docker cp "$SCRIPT_DIR/$FILE" "$DB_CONTAINER:/tmp/hcm_v3_${STAMP}.sql"
+            STATUS=0
+            docker exec "$DB_CONTAINER" psql -X -v ON_ERROR_STOP=1 -v apply="$APPLY" -v hcm_code=HCM -v voltage_kv=110 \
+              -U "$DB_USER" -d "$DB_NAME" -f "/tmp/hcm_v3_${STAMP}.sql" || STATUS=$?
+            docker exec "$DB_CONTAINER" rm -f "/tmp/hcm_v3_${STAMP}.sql"
+            rm -rf -- "$SCRIPT_DIR"
+            exit "$STATUS"
+            HCM_SCRIPT

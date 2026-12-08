@@ -45,16 +45,6 @@ public class TicketRealtimeProgressTests
     }
 
     [Fact]
-    public async Task TechnicianLogsMaterial_SupersededByV3_ReturnsEndpointGoneWithoutRealtimeEvent()
-    {
-        var s = await SeedAsync(TicketStatus.InProgress);
-        var act = () => s.As(s.TechnicianId, UserRoles.Technician).LogMaterialAsync(s.TicketId,
-            new LogMaterialRequest { ComponentName = "Dây", Unit = "m", QuantityUsed = 1 });
-        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*ENDPOINT_GONE*");
-        (await TicketEventsAsync(s)).Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task TechnicianProgress_PushesBellToManager_AndTicketEventToBothParties()
     {
         var s = await SeedAsync(TicketStatus.Assigned);

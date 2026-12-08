@@ -15,7 +15,8 @@ public record GetTransmissionLinesQuery(
     bool? IsActive = null,
     string? Search = null,
     string? SortBy = null,
-    string? SortOrder = null) : IRequest<PaginatedTransmissionLinesResponse>;
+    string? SortOrder = null,
+    bool IncludeInactive = false) : IRequest<PaginatedTransmissionLinesResponse>;
 
 public record GetTransmissionLineByIdQuery(Guid Id, bool IncludeInactive = false) : IRequest<TransmissionLineDetailDto>;
 
@@ -40,7 +41,8 @@ public sealed class GetTransmissionLinesQueryHandler : IRequestHandler<GetTransm
             request.Search,
             request.SortBy,
             request.SortOrder,
-            cancellationToken);
+            cancellationToken,
+            request.IncludeInactive);
 
         var totalPages = (int)Math.Ceiling((double)totalCount / request.PageSize);
         return new PaginatedTransmissionLinesResponse(

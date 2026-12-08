@@ -43,6 +43,14 @@ public class UavManagementServiceTests
     private static async Task<Guid> GrantRegionAsync(ApplicationDbContext db, Guid userId)
     {
         var regionId = Guid.NewGuid();
+        db.Regions.Add(new Region
+        {
+            Id = regionId,
+            Code = $"W-{regionId:N}"[..10],
+            Name = "Operational Ward",
+            Type = RegionTypes.Ward,
+            IsActive = true
+        });
         db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = userId, RegionId = regionId });
         await db.SaveChangesAsync();
         return regionId;
@@ -205,7 +213,8 @@ public class UavManagementServiceTests
         deleted.Should().BeTrue();
 
         var refreshedDrone = await db.Uavs.FindAsync(droneId);
-        refreshedDrone!.IsDeleted.Should().BeTrue();
+        refreshedDrone!.IsDeleted.Should().BeFalse();
+        refreshedDrone.OperationalStatus.Should().Be(DroneOperationalStatus.Unavailable);
 
         var refreshedFc = await db.DroneFlightControllers.FindAsync(fc.Id);
         refreshedFc!.UnpairedAt.Should().NotBeNull();

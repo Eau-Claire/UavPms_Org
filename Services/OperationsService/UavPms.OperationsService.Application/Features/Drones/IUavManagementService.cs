@@ -14,7 +14,8 @@ public interface IUavManagementService
         string? technicalHealth = null,
         Guid? regionId = null,
         bool? availableOnly = null,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        bool includeInactive = false);
 
     Task<UavDetailsDto> GetDroneByIdAsync(Guid droneId, CancellationToken ct = default);
 

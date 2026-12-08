@@ -7,11 +7,14 @@ public class Region : BaseEntity
 {
     public const int CodeMaxLength = 50;
     public const int NameMaxLength = 150;
+    public const int DescriptionMaxLength = 500;
 
     public string Name { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;
+    public string? Description { get; set; }
     public Guid? ParentId { get; set; }
+    public bool IsActive { get; set; } = true;
     public Geometry? Geom { get; set; }
 
     public virtual Region? Parent { get; set; }

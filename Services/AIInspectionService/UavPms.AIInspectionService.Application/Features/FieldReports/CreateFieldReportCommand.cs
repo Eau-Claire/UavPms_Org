@@ -147,7 +147,7 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
             mediaDtos.Add(new FieldReportMediaItemDto(media.Id, media.FileUrl, media.MediaType, media.Source, i));
         }
 
-        if (string.Equals(severity, FieldReportRules.SeverityEmergency, StringComparison.Ordinal))
+        if (AnomalySeverityRules.IsEmergency(category.IsEmergencyClass, severity))
         {
             await NotifyRegionAnalystsAsync(anomaly, assetType, tower?.TowerCode ?? span?.SpanCode ?? string.Empty, regionId, now, cancellationToken);
         }

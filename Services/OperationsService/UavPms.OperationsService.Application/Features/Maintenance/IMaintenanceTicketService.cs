@@ -16,7 +16,6 @@ public interface IMaintenanceTicketService
     Task<MaintenanceTicketDto> UpdateTicketStatusAsync(Guid ticketId, UpdateTicketStatusRequest request, CancellationToken ct = default);
     Task<MaintenanceTicketDto> UpdateTicketStatusAsync(Guid ticketId, string newStatus, string? reason = null, CancellationToken ct = default);
     Task<MaintenanceProofDto> UploadProofAsync(Guid ticketId, IFormFile file, string? technicianNotes, string? proofType = null, CancellationToken ct = default);
-    Task<MaterialLogDto> LogMaterialAsync(Guid ticketId, LogMaterialRequest request, CancellationToken ct = default);
     Task<MaintenanceTicketDto> CloseTicketAsync(Guid ticketId, CloseMaintenanceTicketRequest? request, CancellationToken ct = default);
     Task<MaintenanceTicketDto> CloseTicketAsync(Guid ticketId, CancellationToken ct = default);
     Task<IReadOnlyList<MaintenanceTicketDto>> GetMyTicketsAsync(CancellationToken ct = default);

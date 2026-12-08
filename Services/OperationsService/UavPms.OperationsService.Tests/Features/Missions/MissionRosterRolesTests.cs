@@ -134,8 +134,9 @@ public class MissionRosterRolesTests
             .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
             .Options, manager.Object);
 
-        var region = new Region { Id = Guid.NewGuid(), Code = "REG-ROSTER" };
-        db.Regions.Add(region);
+        var parent = new Region { Id = Guid.NewGuid(), Code = "PRV-ROSTER", Name = "Province Roster", Type = "Province" };
+        var region = new Region { Id = Guid.NewGuid(), Code = "REG-ROSTER", Name = "Ward Roster", Type = "Ward", ParentId = parent.Id };
+        db.Regions.AddRange(parent, region);
         db.Users.Add(new User { Id = managerId, Status = "Active" });
         db.UserGeographicScopes.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
         var inspectorId = FieldUsers.Add(db, Guid.NewGuid(), region.Id, UserRoles.Inspector).Id;

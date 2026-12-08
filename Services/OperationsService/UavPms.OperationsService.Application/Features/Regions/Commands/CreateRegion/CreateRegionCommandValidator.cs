@@ -4,5 +4,5 @@ namespace UavPms.OperationsService.Application.Features.Regions.Commands.CreateR
 
 public sealed class CreateRegionCommandValidator : AbstractValidator<CreateRegionCommand>
 {
-    public CreateRegionCommandValidator() => RegionFieldRules.Apply(this, c => c.Code, c => c.Name);
+    public CreateRegionCommandValidator() => RegionFieldRules.Apply(this, c => c.Code, c => c.Name, c => c.Description);
 }

@@ -11,7 +11,9 @@ public record RegionDto(
     bool IsActive,
     DateTime CreatedAt,
     DateTime? UpdatedAt,
-    string? GeomWkt
+    string? GeomWkt,
+    Guid? ParentId = null,
+    string Type = ""
 )
 {
     // Giữ tên cũ vì các màn chọn khu vực ở FE vẫn đọc `regionName`.
@@ -21,10 +23,11 @@ public record RegionDto(
         region.Id,
         region.Code,
         region.Name,
-        // Chưa có cột Description / IsActive (cần migration riêng): mọi khu vực chưa xóa đều đang hoạt động.
-        null,
-        true,
+        region.Description,
+        region.IsActive,
         region.CreatedAt,
         region.UpdatedAt,
-        region.Geom?.AsText());
+        region.Geom?.AsText(),
+        region.ParentId,
+        region.Type);
 }

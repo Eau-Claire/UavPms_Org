@@ -12,7 +12,8 @@ public interface ITransmissionLineRepository : IGenericRepository<TransmissionLi
         string? search,
         string? sortBy = null,
         string? sortOrder = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool includeInactive = false);
 
     /// <summary>Lấy chi tiết tuyến kèm cột và khoảng cột trong phạm vi vùng người gọi (ngoài vùng trả null → 404).</summary>
     Task<TransmissionLine?> GetAccessibleDetailByIdAsync(Guid id, CancellationToken cancellationToken = default);

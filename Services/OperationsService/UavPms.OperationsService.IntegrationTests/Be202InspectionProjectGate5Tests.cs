@@ -634,13 +634,28 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
     private Task<Guid> SeedRegionOnlyAsync(string suffix, Guid? parentId = null) =>
         _world.WithDbAsync(async db =>
         {
+            var tag = Guid.NewGuid().ToString("N");
+            var resolvedParentId = parentId;
+            if (!resolvedParentId.HasValue)
+            {
+                var parent = new Region
+                {
+                    Id = Guid.NewGuid(),
+                    Code = $"P-{suffix}-{tag}"[..16],
+                    Name = $"Province {suffix}",
+                    Type = "Province"
+                };
+                db.Regions.Add(parent);
+                resolvedParentId = parent.Id;
+            }
+
             var region = new Region
             {
                 Id = Guid.NewGuid(),
-                Code = $"R-{suffix}-{Guid.NewGuid():N}"[..16],
+                Code = $"R-{suffix}-{tag}"[..16],
                 Name = $"Region {suffix}",
-                Type = parentId.HasValue ? "District" : "Province",
-                ParentId = parentId
+                Type = "Ward",
+                ParentId = resolvedParentId
             };
             db.Regions.Add(region);
             await db.SaveChangesAsync();

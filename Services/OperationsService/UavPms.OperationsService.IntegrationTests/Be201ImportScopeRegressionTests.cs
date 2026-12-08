@@ -162,14 +162,23 @@ public sealed class Be201ImportScopeRegressionTests : IDisposable
     private Task<Guid> SeedRegionOnlyAsync(string suffix) =>
         _world.WithDbAsync(async db =>
         {
+            var tag = Guid.NewGuid().ToString("N");
+            var parent = new Region
+            {
+                Id = Guid.NewGuid(),
+                Code = $"P-{suffix}-{tag}"[..16],
+                Name = $"Province {suffix}",
+                Type = "Province"
+            };
             var region = new Region
             {
                 Id = Guid.NewGuid(),
-                Code = $"R-{suffix}-{Guid.NewGuid():N}"[..16],
+                Code = $"R-{suffix}-{tag}"[..16],
                 Name = $"Region {suffix}",
-                Type = "Province"
+                Type = "Ward",
+                ParentId = parent.Id
             };
-            db.Regions.Add(region);
+            db.Regions.AddRange(parent, region);
             await db.SaveChangesAsync();
             return region.Id;
         });

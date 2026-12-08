@@ -4,6 +4,7 @@ using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Common.Interfaces;
 using UavPms.OperationsService.Application.Features.Projects;
 using UavPms.OperationsService.Application.Features.Projects.DTOs;
+using UavPms.OperationsService.Application.Features.Regions;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -114,6 +115,7 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
         var region = await _db.Regions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.RegionId, ct)
             ?? throw new NotFoundException("Region", request.RegionId);
+        RegionOperationalRules.EnsureOperational(region);
 
         var duplicateCode = await _db.InspectionProjects.AsNoTracking()
             .AnyAsync(p => p.ProjectCode.ToLower() == code.ToLower(), ct);
@@ -172,11 +174,12 @@ public sealed class InspectionProjectService : IInspectionProjectService
                 || await _db.Missions.AnyAsync(m => m.ProjectId == project.Id, ct);
             if (hasLinkedData)
                 throw new BusinessRuleException(ConflictErrorCodes.ProjectRegionLocked, "Không thể đổi vùng khi dự án đã kích hoạt hoặc đã có dữ liệu liên kết.");
-
-            var regionExists = await _db.Regions.AsNoTracking().AnyAsync(r => r.Id == request.RegionId, ct);
-            if (!regionExists)
-                throw new NotFoundException("Region", request.RegionId);
         }
+
+        // Kiểm tra lại vùng ngay cả khi giữ nguyên regionId cũ để chặn sửa dự án gắn vùng Cấp 1 / ngừng hoạt động.
+        var targetRegion = await _db.Regions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.RegionId, ct)
+            ?? throw new NotFoundException("Region", request.RegionId);
+        RegionOperationalRules.EnsureOperational(targetRegion);
 
         var code = request.ProjectCode.Trim();
         var duplicateCode = await _db.InspectionProjects.AsNoTracking()

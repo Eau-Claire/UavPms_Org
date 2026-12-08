@@ -40,10 +40,11 @@ public class TowerController : ControllerBase
         [FromQuery] Guid? transmissionLineId = null,
         [FromQuery] bool? isActive = null,
         [FromQuery] string? sortBy = null,
-        [FromQuery] string? sortOrder = null)
+        [FromQuery] string? sortOrder = null,
+        [FromQuery] bool includeInactive = false)
     {
         var result = await _mediator.Send(new GetTowersQuery(
-            page, pageSize, regionId, search, transmissionLineId, isActive, sortBy, sortOrder));
+            page, pageSize, regionId, search, transmissionLineId, isActive, sortBy, sortOrder, includeInactive));
         return Ok(new ApiResponse(true, "Lấy danh sách cột điện thành công.", result));
     }
 
@@ -159,7 +160,7 @@ public class TowerController : ControllerBase
     public async Task<IActionResult> Delete(Guid id)
     {
         await _mediator.Send(new DeleteTowerCommand(id));
-        return Ok(new ApiResponse(true, "Xóa cột điện thành công."));
+        return Ok(new ApiResponse(true, "Đã ngừng hoạt động cột điện (deprecated, dùng PUT/PATCH isActive)."));
     }
 
     /// <summary>

@@ -156,3 +156,19 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be205Missio
 # 2026-12-07 (b): Be202InspectionProjectGate5Tests.cs: superseded by BE-REQ-205 FR-006 (bổ sung FR-008: seed 1 InspectionMedia Completed ở FR007 trước /complete, giữ 100% assertion; file vẫn khóa)
 # BE-REQ-205 FIX 1 (2026-12-07, JUDGE L9): RED 1/1 fail (hủy Mission InProgress không truyền reason trả 200 thay vì 400 CANCEL_REASON_REQUIRED)
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be205CancelInProgressRegressionTests.cs
+# BE-REQ-207 RED (2026-12-07): Gate 5 5/5 FAIL (thiếu targetAssetType/spanId/anchorLatitude/anchorLongitude trên GisAnomalyDto & GisAlertDto, thiếu openAnomalyCount/maxSeverity trên GisSpanDto, thiếu ProducesResponseType trên RegionController, thiếu parentId/type trên RegionDto)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be207GisAssetAnchorGate5Tests.cs
+# BE-REQ-208 supersede Q4b theo Human Owner 2026-12-07 (không xóa, kích hoạt lại được):
+# - Cập nhật hẹp Be201TowerSpanGate5Tests.cs (L86 GET /lines/{id} sau DELETE -> 200 isActive=false; FR006_Q4b giữ assert tắt cột 0 active / 2 inactive, bật lại khôi phục đúng 2 Span cũ cùng Id)
+# - Cập nhật hẹp DeleteInUseGuardTests.cs (IsActive=false / Unavailable, giữ 100% assert 409 RESOURCE_IN_ACTIVE_MISSION)
+# - BE-REQ-208 RED (2026-12-07, CI=true PostgreSQL): Be208 9/10 FAIL, Be201 2/2 FAIL, DeleteInUseGuard 4/10 FAIL (15 fail đúng lý do)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be208NoDeleteDeactivateReactivateGate5Tests.cs
+# 2026-12-07 (BE-REQ-204b): BE-REQ-204b gỡ API vật tư theo Human Owner 2026-12-07 (supersede BE-REQ-204 FR-001 410) — cập nhật hẹp Be204MaintenanceV3Gate5Tests.cs (410 -> 404, bỏ materialLogs), TicketRealtimeProgressTests.cs (gỡ case LogMaterialAsync), TicketWorkByTechnicianTests.cs (bỏ LogMaterialAsync, giữ UploadProofAsync 403); 3 file vẫn khóa
+# 2026-12-07 (Q3): BE-REQ-209 Region 2 cấp — Human Owner duyệt 2026-12-07 — cập nhật hẹp chỉ đổi seed Region sang Cấp 2 Ward (có parent Cấp 1) trong 7 file khóa (Be101ApiFactory.cs, Be201TowerSpanGate5Tests.cs, Be201ImportScopeRegressionTests.cs, Be202InspectionProjectGate5Tests.cs, Be208NoDeleteDeactivateReactivateGate5Tests.cs, TowerImportTests.cs, MissionRosterRolesTests.cs); giữ 100% assertion gốc
+# BE-REQ-209 RED (2026-12-07, CI=true PostgreSQL): 5/7 FAIL (FR001_FR002 type="", FR002 POST type="" 201, FR003 POST /lines Cấp 1 201 thay vì 400 REGION_LEVEL_NOT_OPERATIONAL, FR004 GET /regions chưa lọc type/parentId, FR005a scope/resolve vẫn trả cột IsActive=false); 2/7 PASS (FR005b ProducesResponseType & FR006 401/403/404 đã có sẵn)
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be209TwoLevelRegionGate5Tests.cs
+# 2026-12-07 setup-only: tag 8→32 ký tự vì [..16] ném ArgumentOutOfRange khi suffix < 5 ký tự (lỗi do 5e9a1ba); assertion giữ nguyên — Control Tower duyệt
+# BE-REQ-210 RED (2026-12-07, CI=true PostgreSQL + Unit): 7/8 FAIL đúng lý do (AI Unit 3/3 FAIL: NotImplementedException stub + gRPC Critical thắng + SeverityWeight=5 tạo Priority Emergency; Ops Unit 3/3 FAIL: EmergencySeverityWeight + EmergencyAlerts.Any + DeadlineReminderJob SeverityWeight>=4; Ops Gate 5 PostgreSQL 1/2 FAIL: thiếu additive field isEmergency trên GisAnomalyDto/GisAlertDto, FR005 RBAC 401/404/SystemAdmin PASS)
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/Be210EmergencyByCategoryUnitTests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Be210EmergencyByCategoryUnitTests.cs
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be210EmergencyByCategoryGate5Tests.cs

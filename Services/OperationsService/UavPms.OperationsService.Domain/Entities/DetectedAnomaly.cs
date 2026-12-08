@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NetTopologySuite.Geometries;
 using UavPms.OperationsService.Domain.Common;
+using UavPms.Shared.Contracts.Constants;
 
 namespace UavPms.OperationsService.Domain.Entities;
 
@@ -17,9 +18,6 @@ public class DetectedAnomaly : BaseEntity
     public const string AssetTypeSpan = "Span";
     public const string SeverityNormal = "Normal";
     public const string SeverityEmergency = "Emergency";
-
-    /// <summary>Loại lỗi có SeverityWeight từ mức này trở lên được coi là khẩn (cùng luật với IsEmergencySeverity).</summary>
-    public const int EmergencySeverityWeight = 4;
 
     /// <summary>NULL khi báo lỗi hiện trường đính kèm nhiều media qua bảng nối AnomalyMedia.</summary>
     public Guid? MediaId { get; set; }
@@ -120,19 +118,8 @@ public class DetectedAnomaly : BaseEntity
             Reject(analystId, notes);
     }
 
-    public bool IsEmergencySeverity(string? overrideSeverity = null)
-    {
-        if (string.Equals(overrideSeverity, "Critical", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(overrideSeverity, "Critical Risk", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(overrideSeverity, "Emergency", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(overrideSeverity, "Urgent", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(Severity, SeverityEmergency, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return Category != null && (Category.IsEmergencyClass || Category.SeverityWeight >= EmergencySeverityWeight);
-    }
+    public bool IsEmergencySeverity(string? overrideSeverity = null) =>
+        AnomalySeverityRules.IsEmergency(Category?.IsEmergencyClass, Severity, overrideSeverity);
 
     public static bool TryParseReviewDecision(string? decisionOrStatus, out bool isApproved)
     {

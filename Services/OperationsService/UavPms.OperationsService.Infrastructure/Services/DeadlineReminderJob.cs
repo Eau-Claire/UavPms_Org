@@ -228,7 +228,7 @@ public sealed class DeadlineReminderJob : BackgroundService
             db, SettingKeys.ReminderEmergencyReviewMinutes, DefaultEmergencyReviewMinutes, ct);
         var detectedBefore = now.AddMinutes(-minutes);
 
-        // Cùng luật khẩn với DetectedAnomaly.IsEmergencySeverity, viết dạng SQL để không tải mọi defect lên RAM.
+        // Cùng luật với AnomalySeverityRules.IsEmergency (BE-REQ-210): Severity lưu riêng thắng cờ danh mục; bỏ SeverityWeight >= 4.
         var anomalies = await db.DetectedAnomalies
             .Include(a => a.Category)
             .Include(a => a.Media!).ThenInclude(m => m.Mission!).ThenInclude(m => m.Assignments)
@@ -240,7 +240,8 @@ public sealed class DeadlineReminderJob : BackgroundService
                             || a.ValidationStatus == "")
                         && a.CreatedAt <= detectedBefore
                         && a.Category != null
-                        && (a.Category.IsEmergencyClass || a.Category.SeverityWeight >= DetectedAnomaly.EmergencySeverityWeight)
+                        && ((a.Severity != null && a.Severity != "" && a.Severity == DetectedAnomaly.SeverityEmergency)
+                            || ((a.Severity == null || a.Severity == "") && a.Category.IsEmergencyClass))
                         && a.Media != null
                         && a.Media.Mission != null
                         && !a.Media.Mission.MissionCode.StartsWith(MissionCodes.StandalonePrefix))

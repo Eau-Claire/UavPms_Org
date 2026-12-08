@@ -625,9 +625,6 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         };
     }
 
-    public Task<MaterialLogDto> LogMaterialAsync(Guid ticketId, LogMaterialRequest request, CancellationToken ct = default) =>
-        throw new BusinessRuleException("ENDPOINT_GONE", "Material logging endpoint has been retired in V3; historical MaterialLogs remain read-only.");
-
     public Task<MaintenanceTicketDto> CloseTicketAsync(Guid ticketId, CancellationToken ct = default) =>
         CloseTicketAsync(ticketId, null, ct);
 
@@ -709,7 +706,6 @@ public class MaintenanceTicketService : IMaintenanceTicketService
     private IQueryable<MaintenanceTicket> TicketsForCommandQuery() =>
         _db.MaintenanceTickets
             .Include(t => t.MaintenanceProofs)
-            .Include(t => t.MaterialLogs)
             .Include(t => t.Reworks)
             .Where(t => !t.IsDeleted);
 
@@ -727,7 +723,6 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             .Include(t => t.Manager)
             .Include(t => t.Technician)
             .Include(t => t.MaintenanceProofs)
-            .Include(t => t.MaterialLogs)
             .Include(t => t.Reworks)
                 .ThenInclude(r => r.RequestedBy)
             .AsSplitQuery()
@@ -867,7 +862,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             string.Equals(r, UserRoles.Manager, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(r, UserRoles.SystemAdmin, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Proofs and materials belong to the repair, so they are only accepted while the ticket is open for work.</summary>
+    /// <summary>Proofs belong to the repair, so they are only accepted while the ticket is open for work.</summary>
     private static void EnsureTicketEditable(MaintenanceTicket ticket)
     {
         if (ticket.Status is TicketStatus.Closed or TicketStatus.Cancelled)
@@ -974,18 +969,6 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 AfterRepairImageUrl = p.ProofType == MaintenanceProof.ProofTypeAfter ? p.FileUrl : string.Empty,
                 TechnicianNotes = p.TechnicianNotes,
                 UploadedAt = p.UploadedAt
-            }).ToList() ?? new(),
-            MaterialLogs = t.MaterialLogs?.Where(m => !m.IsDeleted).Select(m => new MaterialLogDto
-            {
-                Id = m.Id,
-                TicketId = m.TicketId,
-                LoggedBy = m.LoggedBy,
-                ComponentName = m.ComponentName,
-                ComponentCode = m.ComponentCode,
-                QuantityUsed = m.QuantityUsed,
-                Unit = m.Unit,
-                FieldObservations = m.FieldObservations,
-                LoggedAt = m.LoggedAt
             }).ToList() ?? new(),
             Reworks = t.Reworks?
                 .Where(r => !r.IsDeleted)

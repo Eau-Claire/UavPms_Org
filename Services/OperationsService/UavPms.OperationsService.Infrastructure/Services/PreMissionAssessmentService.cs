@@ -9,6 +9,7 @@ using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Features.Assessments.DTOs;
 using UavPms.OperationsService.Application.Features.Assessments.Policies;
 using UavPms.OperationsService.Application.Features.Projects;
+using UavPms.OperationsService.Application.Features.Regions;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -71,6 +72,16 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         if (maxDronesLimit < 1)
             throw new BusinessRuleException("INVALID_DRONE_COUNT", "maxDronesLimit phải >= 1.");
 
+        // Kiểm tra tồn tại, quyền vùng và điều kiện vùng Cấp 2 đang hoạt động trước khi kiểm tra danh sách cột.
+        var region = await _db.Regions.SingleOrDefaultAsync(x => x.Id == regionId, ct)
+            ?? throw new NotFoundException("Region", regionId);
+
+        if (!_current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase) &&
+            !await _db.UserGeographicScopes.AnyAsync(x => x.UserId == _current.UserId && x.RegionId == regionId, ct))
+            throw new ForbiddenException("REGION_MANAGEMENT_SCOPE_REQUIRED");
+
+        RegionOperationalRules.EnsureOperational(region);
+
         // BR-14: a missing tower list is an empty scope (400), not a NullReferenceException (500).
         if (towerIds == null || towerIds.Count == 0 || towerIds.Any(id => id == Guid.Empty) ||
             towerIds.Count != towerIds.Distinct().Count())
@@ -93,14 +104,6 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         }
 
         EnsureValidPlannedTime(plannedStart, plannedEnd);
-
-        // A soft-deleted (inactive) region is hidden by the query filter, so it is reported as 404 Region not found.
-        var region = await _db.Regions.SingleOrDefaultAsync(x => x.Id == regionId, ct)
-            ?? throw new NotFoundException("Region", regionId);
-
-        if (!_current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase) &&
-            !await _db.UserGeographicScopes.AnyAsync(x => x.UserId == _current.UserId && x.RegionId == regionId, ct))
-            throw new ForbiddenException("REGION_MANAGEMENT_SCOPE_REQUIRED");
 
         var project = await EnsureAssessmentProjectConstraintsAsync(
             projectId.Value, regionId, plannedStart, plannedEnd, towerIds, ct);
@@ -565,9 +568,10 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                         (x.RegionId == assessment.RegionId || x.Region!.ParentId == assessment.RegionId))
             .ToListAsync(ct);
 
-        // A region soft-deleted after the assessment was created is hidden by the query filter.
-        var region = assessment.Region ?? await _db.Regions.SingleOrDefaultAsync(x => x.Id == assessment.RegionId, ct)
-            ?? throw new BusinessRuleException("REGION_INACTIVE", "Khu vực của bản đánh giá không còn hoạt động.");
+        // Khu vực bị xóa mềm hoặc ngừng hoạt động sau khi tạo hồ sơ không được phép đánh giá tiếp.
+        var region = assessment.Region ?? await _db.Regions.SingleOrDefaultAsync(x => x.Id == assessment.RegionId, ct);
+        if (region == null || !region.IsActive)
+            throw new BusinessRuleException("REGION_INACTIVE", "Khu vực của bản đánh giá không còn hoạt động.");
         var siteResult = SiteFeasibilityPolicy.Evaluate(region, towers, assessment.ProposedBoundary, towerIds);
         assessment.SiteFeasibilityStatus = siteResult.Status;
 
