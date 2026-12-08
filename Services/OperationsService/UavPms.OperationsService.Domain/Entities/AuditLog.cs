@@ -9,8 +9,9 @@ public class AuditLog
     public string TableName { get; set; } = string.Empty;
     public Guid RecordId { get; set; }
     public string ActionType { get; set; } = string.Empty;
-    public string OldValues { get; set; } = string.Empty; // Will be mapped to jsonb
-    public string NewValues { get; set; } = string.Empty; // Will be mapped to jsonb
+    // Mặc định object JSON rỗng vì PostgreSQL ánh xạ 2 cột này là jsonb (C-03).
+    public string OldValues { get; set; } = "{}"; // Will be mapped to jsonb
+    public string NewValues { get; set; } = "{}"; // Will be mapped to jsonb
     public string IpAddress { get; set; } = string.Empty;
     public string UserAgent { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
