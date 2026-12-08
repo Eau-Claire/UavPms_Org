@@ -122,12 +122,13 @@ jobs:
             set +x
             set -euo pipefail
             fail() { echo "ERROR: $1"; rm -rf -- "$STAGE"; exit 1; }
+            trap 'rm -rf -- "$STAGE"' EXIT
             SQL="$STAGE/migration.sql"
             test -n "${DEPLOY_PATH:-}" || fail "DEPLOY_PATH is not configured."
             test -s "$SQL" || fail "migration.sql not found on server."
             [ "$(sha256sum -- "$SQL" | cut -d' ' -f1)" = "$DIGEST" ] || fail "SQL checksum mismatch on server."
             [ "$(docker inspect "$DB_CONTAINER" --format '{{.State.Status}}')" = running ] || fail "$DB_CONTAINER is not running."
-            psql_q() { docker exec -i "$DB_CONTAINER" psql -X -qAt -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" "$@"; }
+            psql_q() { docker exec "$DB_CONTAINER" psql -X -qAt -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" "$@" </dev/null; }
 
             echo "========== PREFLIGHT (SELECT only) =========="
             current="$(psql_q -c "SELECT coalesce(max(\"MigrationId\"), '0') FROM \"__EFMigrationsHistory\";")" ||
@@ -147,11 +148,11 @@ jobs:
               BACKUP_DIR="$DEPLOY_PATH/backups"
               BACKUP="$BACKUP_DIR/${DB_NAME}_before_c3_${TO_MIGRATION%%_*}_${STAMP}.dump"
               mkdir -p "$BACKUP_DIR"
-              docker exec "$DB_CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" -Fc -f "/tmp/c3_backup_${STAMP}.dump" || fail "pg_dump failed."
+              docker exec "$DB_CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" -Fc -f "/tmp/c3_backup_${STAMP}.dump" </dev/null || fail "pg_dump failed."
               # Bản dump phải đọc được trước khi đụng vào schema.
-              docker exec "$DB_CONTAINER" pg_restore --list "/tmp/c3_backup_${STAMP}.dump" >/dev/null || fail "Backup is not readable."
+              docker exec "$DB_CONTAINER" pg_restore --list "/tmp/c3_backup_${STAMP}.dump" </dev/null >/dev/null || fail "Backup is not readable."
               docker cp "$DB_CONTAINER:/tmp/c3_backup_${STAMP}.dump" "$BACKUP"
-              docker exec "$DB_CONTAINER" rm -f "/tmp/c3_backup_${STAMP}.dump"
+              docker exec "$DB_CONTAINER" rm -f "/tmp/c3_backup_${STAMP}.dump" </dev/null
               test -s "$BACKUP" || fail "Backup file is empty."
               echo "Backup written to $BACKUP ($(du -h "$BACKUP" | cut -f1), $(stat -c %s "$BACKUP") bytes)"
 
@@ -159,8 +160,8 @@ jobs:
               docker cp "$SQL" "$DB_CONTAINER:/tmp/c3_migration_${STAMP}.sql"
               STATUS=0
               docker exec "$DB_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" \
-                -f "/tmp/c3_migration_${STAMP}.sql" >/dev/null || STATUS=$?
-              docker exec "$DB_CONTAINER" rm -f "/tmp/c3_migration_${STAMP}.sql"
+                -f "/tmp/c3_migration_${STAMP}.sql" </dev/null >/dev/null || STATUS=$?
+              docker exec "$DB_CONTAINER" rm -f "/tmp/c3_migration_${STAMP}.sql" </dev/null
               [ "$STATUS" -eq 0 ] || fail "Migration apply failed (exit $STATUS). Restore from $BACKUP if needed."
             fi
 
