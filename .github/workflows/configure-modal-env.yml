@@ -1,0 +1,77 @@
+name: Configure Modal Env
+
+# Manual only. Writes the Modal__* settings into the server .env (backup kept as .env.bak.<timestamp>) and
+# optionally recreates aiinspectionservice so it picks the values up.
+#
+# Credentials come from the GitHub "production" environment secrets MODAL_URL, MODAL_KEY and MODAL_SECRET
+# (Settings > Environments > production); they are masked in the log and never stored in the repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      restart_service:
+        description: Recreate aiinspectionservice afterwards
+        required: true
+        type: boolean
+        default: true
+      confirmation:
+        description: Type CONFIGURE_MODAL_ENV to confirm
+        required: true
+        type: string
+
+concurrency:
+  group: production-ai-config
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  configure:
+    name: Write Modal__* to server .env
+    if: ${{ inputs.confirmation == 'CONFIGURE_MODAL_ENV' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - name: Check secrets
+        env:
+          MODAL_URL: ${{ secrets.MODAL_URL }}
+          MODAL_KEY: ${{ secrets.MODAL_KEY }}
+          MODAL_SECRET: ${{ secrets.MODAL_SECRET }}
+        run: |
+          if [ -z "$MODAL_URL" ] || [ -z "$MODAL_KEY" ] || [ -z "$MODAL_SECRET" ]; then
+            echo "ERROR: add MODAL_URL, MODAL_KEY and MODAL_SECRET to the 'production' environment secrets first."
+            exit 1
+          fi
+
+      - name: Update .env over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          MODAL_URL: ${{ secrets.MODAL_URL }}
+          MODAL_KEY: ${{ secrets.MODAL_KEY }}
+          MODAL_SECRET: ${{ secrets.MODAL_SECRET }}
+          RESTART_SERVICE: ${{ inputs.restart_service }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          command_timeout: 20m
+          envs: DEPLOY_PATH,MODAL_URL,MODAL_KEY,MODAL_SECRET,RESTART_SERVICE
+          script_stop: true
+          script: |
+            set -euo pipefail
+            test -n "${DEPLOY_PATH:-}" || { echo "ERROR: DEPLOY_PATH is not configured."; exit 1; }
+            cd "$DEPLOY_PATH"
+            test -f scripts/ai/set_modal_env.sh || { echo "ERROR: scripts/ai/set_modal_env.sh missing; run Deploy first."; exit 1; }
+
+            bash scripts/ai/set_modal_env.sh .env
+
+            if [ "$RESTART_SERVICE" = "true" ]; then
+              echo "Recreating aiinspectionservice with the new environment..."
+              RUN_MIGRATIONS=false docker compose up -d --no-deps aiinspectionservice
+              sleep 10
+              docker compose logs --tail=20 aiinspectionservice
+            fi
