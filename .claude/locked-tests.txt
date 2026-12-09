@@ -186,3 +186,6 @@ Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysi
 # BE-REQ-213 RED: real broker incorrectly accepts an unroutable publish as successful.
 # 2026-12-09 Human Owner approved updating WithWaitStrategy to UntilMessageIsLogged("Server startup complete") in Be213MandatoryBrokerTests.cs for CI readiness (assertions unchanged).
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be213MandatoryBrokerTests.cs
+
+# BE-REQ-206 RED 4 scenarios on real PostgreSQL: Analyst can access API, no V1 on Complete or Close, retired tables still exist.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be206ReportsV3Gate5Tests.cs
