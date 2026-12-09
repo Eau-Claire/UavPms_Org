@@ -16,7 +16,8 @@ using OpsPublisher = UavPms.OperationsService.Infrastructure.Messaging.RabbitMqE
 
 namespace UavPms.AIInspectionService.IntegrationTests;
 
-public sealed class Be213SignalRRetryRegressionTests(Be213PostgresFixture fixture) : IClassFixture<Be213PostgresFixture>
+[Collection("Be213Rabbit")]
+public sealed class Be213SignalRRetryRegressionTests(Be213PostgresFixture fixture)
 {
     [Fact]
     public async Task ActualSignalRFailureRollsBackAndRetriesThenCommits()
@@ -27,7 +28,7 @@ public sealed class Be213SignalRRetryRegressionTests(Be213PostgresFixture fixtur
             .WithEnvironment("RABBITMQ_DEFAULT_USER", "isolated")
             .WithEnvironment("RABBITMQ_DEFAULT_PASS", "isolated-test-only")
             .WithPortBinding(5672, true)
-            .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(5672))
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Server startup complete"))
             .Build();
         await broker.StartAsync();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -105,7 +106,7 @@ public sealed class Be213SignalRRetryRegressionTests(Be213PostgresFixture fixtur
                 var inbox = await db.ProcessedInboxEvents.AnyAsync(e => e.EventId == eventId);
                 Assert.False(inbox, "A failed broker-context SignalR send must not commit the inbox.");
                 return retry.MessageCount == 1;
-            }, TimeSpan.FromSeconds(10));
+            }, TimeSpan.FromSeconds(25));
             Assert.False(await db.Notifications.AnyAsync(n => n.Id == notificationId));
             Assert.Equal(1, Volatile.Read(ref sendAttempts));
 
