@@ -97,3 +97,7 @@ Drops happen **only** via an OperationsService EF Core migration applied by GitH
 - Reports have no stored files; PDF/Excel are generated on download from `DateFrom/DateTo/RegionId/ReportMissions` (or read from `Snapshot` if status is `Approved` for audit immutability).
 - Incident reports have no file attachment.
 - `InspectionMedia.FileUrl`, `MaintenanceProofs.FileUrl`, `DetectedAnomalies.ImageUrl/CropUrl` store a storage key (`bucket/object`) for files in MinIO; services rebuild the path-style public URL `{Minio:PublicBaseUrl}/{bucket}/{object}` on read (`UavPms.Shared.Contracts.Settings.StorageKeys` + EF value converter). Local paths (`/images/...`) and URLs of other hosts are stored as-is. Any service mapping these columns must apply the same converter.
+
+### BE-REQ-213 messaging persistence
+
+The Operations-owned additive migration adds nullable UTC NextAttemptAt and DeadLetteredAt to OutboxMessages and a ProcessedInboxEvents table keyed by (EventId, ConsumerName) with UTC ProcessedAt.

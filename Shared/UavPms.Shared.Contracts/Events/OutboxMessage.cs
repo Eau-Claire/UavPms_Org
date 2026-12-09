@@ -8,6 +8,8 @@ public sealed class OutboxMessage
     public string Payload { get; set; } = string.Empty;
     public DateTime OccurredAt { get; set; }
     public DateTime? PublishedAt { get; set; }
+    public DateTime? NextAttemptAt { get; set; }
+    public DateTime? DeadLetteredAt { get; set; }
     public int Attempts { get; set; }
     public string? LastError { get; set; }
 }

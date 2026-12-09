@@ -22,7 +22,7 @@ public class NotificationPushConsumer : BackgroundService
     private readonly RabbitMqConnection _rabbitMqConnection;
     private readonly IServiceScopeFactory _scopeFactory;
 
-    private const string QueueName = "notification.push-notification";
+    private const string QueueName = "notification.push-notification" + ".v2";
     private const string RoutingKey = "identity.event.notificationpushevent";
 
     public NotificationPushConsumer(
@@ -43,23 +43,17 @@ public class NotificationPushConsumer : BackgroundService
         {
             try
             {
-                await using var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
+                var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
                 await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
-                await RabbitMqExchangeBinding.DeclareAndBindDualExchangeAsync(
-                    channel,
-                    QueueName,
-                    stoppingToken,
-                    RoutingKey);
+                await NotificationDelivery.DeclareAsync(channel, QueueName, stoppingToken, RoutingKey);
 
                 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                connection.ConnectionShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
                 channel.ChannelShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
 
                 var consumer = new AsyncEventingBasicConsumer(channel);
-                consumer.ReceivedAsync += async (sender, ea) =>
-                {
-                    try
+                consumer.ReceivedAsync += (_, ea) => NotificationDelivery.HandleAsync(connection, channel, ea,
+                    QueueName, _scopeFactory, _logger, async services =>
                     {
                         var body = ea.Body.ToArray();
                         var json = Encoding.UTF8.GetString(body);
@@ -67,13 +61,10 @@ public class NotificationPushConsumer : BackgroundService
 
                         if (pushEvent != null && pushEvent.UserId != Guid.Empty)
                         {
-                            _logger.LogInformation("Received NotificationPushEvent for user {UserId}: {Title}",
-                                pushEvent.UserId, pushEvent.Title);
 
-                            using var scope = _scopeFactory.CreateScope();
-                            var notificationRepo = scope.ServiceProvider.GetRequiredService<INotificationRepository>();
-                            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-                            var realtimeService = scope.ServiceProvider.GetRequiredService<IRealtimeNotificationService>();
+                            var notificationRepo = services.GetRequiredService<INotificationRepository>();
+                            var unitOfWork = services.GetRequiredService<IUnitOfWork>();
+                            var realtimeService = services.GetRequiredService<IRealtimeNotificationService>();
 
                             var existing = await notificationRepo.GetByIdAsync(pushEvent.NotificationId);
                             Notification notification;
@@ -104,15 +95,7 @@ public class NotificationPushConsumer : BackgroundService
 
                             await realtimeService.SendToUserAsync(pushEvent.UserId, notification, stoppingToken);
                         }
-
-                        await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error processing NotificationPushEvent");
-                        await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
-                    }
-                };
+                    }, stoppingToken);
 
                 await channel.BasicConsumeAsync(
                     queue: QueueName,
@@ -132,7 +115,7 @@ public class NotificationPushConsumer : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "NotificationPushConsumer disconnected; retrying in {DelaySeconds}s.", ReconnectDelay.TotalSeconds);
+                _logger.LogWarning("NotificationPushConsumer disconnected; retrying in {DelaySeconds}s. Error: {ErrorType}", ReconnectDelay.TotalSeconds, ex.GetType().Name);
             }
 
             if (!stoppingToken.IsCancellationRequested)

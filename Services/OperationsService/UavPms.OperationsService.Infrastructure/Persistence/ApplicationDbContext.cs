@@ -53,6 +53,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<TrustedDevice> TrustedDevices => Set<TrustedDevice>();
     public DbSet<AIAnalysisRun> AIAnalysisRuns => Set<AIAnalysisRun>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<ProcessedInboxEvent> ProcessedInboxEvents => Set<ProcessedInboxEvent>();
     public DbSet<PreMissionAssessment> PreMissionAssessments => Set<PreMissionAssessment>();
     public DbSet<PreMissionAssessmentTower> PreMissionAssessmentTowers => Set<PreMissionAssessmentTower>();
     public DbSet<PreMissionAssessmentPersonnel> PreMissionAssessmentPersonnel => Set<PreMissionAssessmentPersonnel>();

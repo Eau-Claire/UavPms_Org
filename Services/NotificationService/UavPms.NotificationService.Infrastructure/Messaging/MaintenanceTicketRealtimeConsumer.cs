@@ -20,7 +20,7 @@ public class MaintenanceTicketRealtimeConsumer : BackgroundService
     private readonly RabbitMqConnection _rabbitMqConnection;
     private readonly IServiceScopeFactory _scopeFactory;
 
-    private const string QueueName = "notification.maintenance-ticket-realtime";
+    private const string QueueName = "notification.maintenance-ticket-realtime" + ".v2";
     private const string RoutingKey = "identity.event.maintenanceticketrealtimeevent";
 
     public MaintenanceTicketRealtimeConsumer(
@@ -41,23 +41,17 @@ public class MaintenanceTicketRealtimeConsumer : BackgroundService
         {
             try
             {
-                await using var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
+                var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
                 await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
-                await RabbitMqExchangeBinding.DeclareAndBindDualExchangeAsync(
-                    channel,
-                    QueueName,
-                    stoppingToken,
-                    RoutingKey);
+                await NotificationDelivery.DeclareAsync(channel, QueueName, stoppingToken, RoutingKey);
 
                 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                connection.ConnectionShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
                 channel.ChannelShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
 
                 var consumer = new AsyncEventingBasicConsumer(channel);
-                consumer.ReceivedAsync += async (sender, ea) =>
-                {
-                    try
+                consumer.ReceivedAsync += (_, ea) => NotificationDelivery.HandleAsync(connection, channel, ea,
+                    QueueName, _scopeFactory, _logger, async services =>
                     {
                         var body = ea.Body.ToArray();
                         var json = Encoding.UTF8.GetString(body);
@@ -68,19 +62,10 @@ public class MaintenanceTicketRealtimeConsumer : BackgroundService
 
                         if (evt != null && evt.TicketId != Guid.Empty)
                         {
-                            using var scope = _scopeFactory.CreateScope();
-                            var realtimeService = scope.ServiceProvider.GetRequiredService<IRealtimeNotificationService>();
+                            var realtimeService = services.GetRequiredService<IRealtimeNotificationService>();
                             await realtimeService.SendMaintenanceTicketEventAsync(evt, stoppingToken);
                         }
-
-                        await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error processing MaintenanceTicketRealtimeEvent");
-                        await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
-                    }
-                };
+                    }, stoppingToken);
 
                 await channel.BasicConsumeAsync(
                     queue: QueueName,
@@ -100,7 +85,7 @@ public class MaintenanceTicketRealtimeConsumer : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "MaintenanceTicketRealtimeConsumer disconnected; retrying in {DelaySeconds}s.", ReconnectDelay.TotalSeconds);
+                _logger.LogWarning("MaintenanceTicketRealtimeConsumer disconnected; retrying in {DelaySeconds}s. Error: {ErrorType}", ReconnectDelay.TotalSeconds, ex.GetType().Name);
             }
 
             if (!stoppingToken.IsCancellationRequested)

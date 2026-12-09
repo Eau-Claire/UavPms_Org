@@ -1,3 +1,5 @@
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Options;
@@ -43,6 +45,14 @@ public sealed class ModalDefectDetector(HttpClient http, IOptions<ModalOptions> 
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             throw new InferenceException("AI_PROVIDER_TIMEOUT", transient: true);
+        }
+        catch (TimeoutRejectedException)
+        {
+            throw new InferenceException("AI_PROVIDER_TIMEOUT", transient: true);
+        }
+        catch (BrokenCircuitException)
+        {
+            throw new InferenceException("AI_PROVIDER_UNAVAILABLE", transient: true);
         }
         catch (HttpRequestException)
         {

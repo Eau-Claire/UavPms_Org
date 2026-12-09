@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Http.Resilience;
+using Polly;
 using UavPms.Shared.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -32,14 +34,27 @@ public static class DependencyInjection
         });
         services.AddHttpClient<IDefectDetector, ModalDefectDetector>(client =>
         {
-            client.Timeout = TimeSpan.FromSeconds(130);
+            // Also bound response buffering after the inner pipeline returns headers.
+            client.Timeout = TimeSpan.FromSeconds(135);
             client.MaxResponseContentBufferSize = 10 * 1024 * 1024;
         })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10)
             })
-            .RemoveAllLoggers();
+            .RemoveAllLoggers()
+            .AddResilienceHandler("modal", pipeline =>
+            {
+                // Retry remains in the persisted job: one budget across every frame.
+                pipeline.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
+                {
+                    FailureRatio = 0.75,
+                    MinimumThroughput = 6,
+                    SamplingDuration = TimeSpan.FromMinutes(5),
+                    BreakDuration = TimeSpan.FromSeconds(30)
+                });
+                pipeline.AddTimeout(TimeSpan.FromSeconds(130));
+            });
         services.AddScoped<IDirectAiMediaStore, DirectAiMediaStore>();
         services.AddScoped<IDirectAiAnalysis, DirectAiAnalysis>();
 

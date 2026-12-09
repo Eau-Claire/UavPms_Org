@@ -3,7 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
+using UavPms.IdentityService.Domain.Contracts;
 using UavPms.IdentityService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Events;
 
@@ -23,39 +24,21 @@ public class RabbitMqEventPublisher : IEventPublisher
     private static string GetRoutingKey(string eventName)
         => $"identity.event.{eventName.ToLowerInvariant()}";
 
-    public async Task PublishAsync<T>(T @event) where T : class
+    public async Task PublishAsync<T>(T message) where T : class
     {
+        var eventName = message.GetType().Name;
         try
         {
-            using var connection = await _rabbitMqConnection.CreateConnectionAsync();
-            using var channel = await connection.CreateChannelAsync();
-
-            var exchangeName = EventTopologyConstants.Exchange;
-            await channel.ExchangeDeclareAsync(
-                exchange: exchangeName,
-                type: ExchangeType.Topic,
-                durable: true,
-                autoDelete: false,
-                arguments: null);
-
-            var eventName = @event.GetType().Name;
-            var routingKey = GetRoutingKey(eventName);
-
-            var json = JsonSerializer.Serialize(@event);
-            var body = Encoding.UTF8.GetBytes(json);
-
-            // In RabbitMQ.Client 7.x, we use BasicPublishAsync
-            await channel.BasicPublishAsync(
-                exchange: exchangeName,
-                routingKey: routingKey,
-                body: body);
-
-            _logger.LogInformation("Published event {EventName} to exchange {ExchangeName} with routing key {RoutingKey}", 
-                eventName, exchangeName, routingKey);
+            await _rabbitMqConnection.Transport.PublishAsync(message, GetRoutingKey(eventName));
+        }
+        catch (PublishException ex) when (message is OtpGenerated && ex.IsReturn)
+        {
+            // The OTP email is sent directly; this legacy event has no consumer.
+            _logger.LogInformation("OTP_LEGACY_EVENT_UNROUTED");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to publish event {EventName} to RabbitMQ", @event.GetType().Name);
+            _logger.LogWarning("RabbitMQ publish failed for {EventType} ({FailureType})", eventName, ex.GetType().Name);
             throw;
         }
     }

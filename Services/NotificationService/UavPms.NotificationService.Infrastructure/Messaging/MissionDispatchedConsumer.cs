@@ -16,6 +16,7 @@ namespace UavPms.NotificationService.Infrastructure.Messaging;
 
 public class MissionDispatchedConsumer : BackgroundService
 {
+    private const string QueueName = EventTopologyConstants.Queues.NotificationsMissionDispatch + ".v2";
     private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(5);
     private readonly ILogger<MissionDispatchedConsumer> _logger;
     private readonly RabbitMqConnection _rabbitMqConnection;
@@ -39,37 +40,17 @@ public class MissionDispatchedConsumer : BackgroundService
         {
             try
             {
-                await using var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
+                var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
                 await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
-                await channel.ExchangeDeclareAsync(
-                    exchange: EventTopologyConstants.Exchange,
-                    type: ExchangeType.Topic,
-                    durable: true,
-                    autoDelete: false,
-                    cancellationToken: stoppingToken);
-
-                await channel.QueueDeclareAsync(
-                    queue: EventTopologyConstants.Queues.NotificationsMissionDispatch,
-                    durable: true,
-                    exclusive: false,
-                    autoDelete: false,
-                    cancellationToken: stoppingToken);
-
-                await channel.QueueBindAsync(
-                    queue: EventTopologyConstants.Queues.NotificationsMissionDispatch,
-                    exchange: EventTopologyConstants.Exchange,
-                    routingKey: EventTopologyConstants.RoutingKeys.MissionDispatched,
-                    cancellationToken: stoppingToken);
+                await NotificationDelivery.DeclareAsync(channel, QueueName, stoppingToken, EventTopologyConstants.RoutingKeys.MissionDispatched);
 
                 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                connection.ConnectionShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
                 channel.ChannelShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
 
                 var consumer = new AsyncEventingBasicConsumer(channel);
-                consumer.ReceivedAsync += async (_, ea) =>
-                {
-                    try
+                consumer.ReceivedAsync += (_, ea) => NotificationDelivery.HandleAsync(connection, channel, ea,
+                    QueueName, _scopeFactory, _logger, async services =>
                     {
                         var body = ea.Body.ToArray();
                         var json = Encoding.UTF8.GetString(body);
@@ -79,9 +60,7 @@ public class MissionDispatchedConsumer : BackgroundService
                         {
                             _logger.LogInformation("Received MissionDispatchedEvent for mission {MissionId} ({MissionCode})",
                                 dispatchedEvent.MissionId, dispatchedEvent.MissionCode);
-
-                            using var scope = _scopeFactory.CreateScope();
-                            var mediator = scope.ServiceProvider.GetRequiredService<ISender>();
+                            var mediator = services.GetRequiredService<ISender>();
 
                             // Notify each assigned pilot
                             if (dispatchedEvent.AssignedPilotIds != null)
@@ -112,24 +91,16 @@ public class MissionDispatchedConsumer : BackgroundService
                                 ), stoppingToken);
                             }
                         }
-
-                        await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error processing MissionDispatchedEvent");
-                        await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
-                    }
-                };
+                    }, stoppingToken);
 
                 await channel.BasicConsumeAsync(
-                    queue: EventTopologyConstants.Queues.NotificationsMissionDispatch,
+                    queue: QueueName,
                     autoAck: false,
                     consumer: consumer,
                     cancellationToken: stoppingToken);
 
                 _logger.LogInformation("MissionDispatchedConsumer is now listening on queue '{QueueName}'",
-                    EventTopologyConstants.Queues.NotificationsMissionDispatch);
+                    QueueName);
 
                 await disconnected.Task.WaitAsync(stoppingToken);
                 _logger.LogWarning("MissionDispatchedConsumer RabbitMQ connection lost; reconnecting.");
@@ -141,7 +112,7 @@ public class MissionDispatchedConsumer : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "MissionDispatchedConsumer disconnected; retrying in {DelaySeconds}s.", ReconnectDelay.TotalSeconds);
+                _logger.LogWarning("MissionDispatchedConsumer disconnected; retrying in {DelaySeconds}s. Error: {ErrorType}", ReconnectDelay.TotalSeconds, ex.GetType().Name);
             }
 
             if (!stoppingToken.IsCancellationRequested)

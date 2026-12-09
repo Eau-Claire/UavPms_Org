@@ -229,6 +229,26 @@ app.UseCors("AllowFrontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { service = "notification", status = "healthy" }));
+app.MapGet("/_internal/health", async (IServiceProvider services, CancellationToken ct) =>
+{
+    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    deadline.CancelAfter(TimeSpan.FromSeconds(3));
+    try
+    {
+        var database = services.GetRequiredService<ApplicationDbContext>();
+        if (!await database.Database.CanConnectAsync(deadline.Token))
+            return Results.StatusCode(503);
+        var rabbit = services.GetService<UavPms.NotificationService.Infrastructure.Messaging.RabbitMqConnection>();
+        if (rabbit != null && !(await rabbit.CreateConnectionAsync(deadline.Token)).IsOpen)
+            return Results.StatusCode(503);
+
+        return Results.Ok();
+    }
+    catch (Exception)
+    {
+        return Results.StatusCode(503);
+    }
+}).ExcludeFromDescription();
 app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications").RequireAuthorization();
 app.Run();

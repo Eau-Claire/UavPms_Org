@@ -7,3 +7,4 @@ FR-003: All nine Notification queues shall use .v2 paths, prefetch 10, bounded T
 FR-004: Internal health checks shall expose dependency status without changing or publishing the Gateway contract. Preserve Modal policy unless necessary to meet the approved resilience behavior.
 HC-01: Preserve existing routing/business events and no REST/OpenAPI/index changes.
 HC-02: No refactoring auth/session, CI edits, production access, old queue purge, or schema owner changes. Identity scope only publisher/connection and internal health wiring.
+Human Owner adjustment: legacy OtpGenerated must still use mandatory confirms, but Identity publisher may suppress only the confirmed Basic.Return (unroutable) for that event; no OTP service changes or queue.

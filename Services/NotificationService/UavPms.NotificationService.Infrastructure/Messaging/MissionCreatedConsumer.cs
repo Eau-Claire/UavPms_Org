@@ -21,7 +21,7 @@ public class MissionCreatedConsumer : BackgroundService
     private readonly RabbitMqConnection _rabbitMqConnection;
     private readonly IServiceScopeFactory _scopeFactory;
 
-    private const string QueueName = "notification.mission-created";
+    private const string QueueName = "notification.mission-created" + ".v2";
     private const string RoutingKey = "identity.event.missioncreatedevent";
     private const string AssessmentRoutingKey = "identity.event.missioncreatedfromassessmentevent";
 
@@ -43,37 +43,28 @@ public class MissionCreatedConsumer : BackgroundService
         {
             try
             {
-                await using var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
+                var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
                 await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
-                await RabbitMqExchangeBinding.DeclareAndBindDualExchangeAsync(
-                    channel,
-                    QueueName,
-                    stoppingToken,
-                    RoutingKey,
-                    AssessmentRoutingKey);
+                await NotificationDelivery.DeclareAsync(channel, QueueName, stoppingToken, RoutingKey, AssessmentRoutingKey);
 
                 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                connection.ConnectionShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
                 channel.ChannelShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
 
                 var consumer = new AsyncEventingBasicConsumer(channel);
-                consumer.ReceivedAsync += async (sender, ea) =>
-                {
-                    try
+                consumer.ReceivedAsync += (_, ea) => NotificationDelivery.HandleAsync(connection, channel, ea,
+                    QueueName, _scopeFactory, _logger, async services =>
                     {
                         var body = ea.Body.ToArray();
                         var json = Encoding.UTF8.GetString(body);
 
-                        if (ea.RoutingKey.Equals(AssessmentRoutingKey, StringComparison.OrdinalIgnoreCase))
+                        if (NotificationDelivery.OriginalRoute(ea).Equals(AssessmentRoutingKey, StringComparison.OrdinalIgnoreCase))
                         {
                             var assessmentEvent = JsonSerializer.Deserialize<MissionCreatedFromAssessmentEvent>(json);
                             if (assessmentEvent != null)
                             {
                                 _logger.LogInformation("Received MissionCreatedFromAssessmentEvent for mission {MissionId}", assessmentEvent.MissionId);
-
-                                using var scope = _scopeFactory.CreateScope();
-                                var mediator = scope.ServiceProvider.GetRequiredService<ISender>();
+                                var mediator = services.GetRequiredService<ISender>();
 
                                 if (assessmentEvent.ManagerId != Guid.Empty)
                                 {
@@ -95,9 +86,7 @@ public class MissionCreatedConsumer : BackgroundService
                             if (missionEvent != null)
                             {
                                 _logger.LogInformation("Received MissionCreatedEvent for mission {MissionId}", missionEvent.MissionId);
-
-                                using var scope = _scopeFactory.CreateScope();
-                                var mediator = scope.ServiceProvider.GetRequiredService<ISender>();
+                                var mediator = services.GetRequiredService<ISender>();
 
                                 // Notify the assigned inspector
                                 await mediator.Send(new CreateNotificationCommand(
@@ -123,15 +112,7 @@ public class MissionCreatedConsumer : BackgroundService
                                 }
                             }
                         }
-
-                        await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error processing MissionCreatedEvent / MissionCreatedFromAssessmentEvent");
-                        await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
-                    }
-                };
+                    }, stoppingToken);
 
                 await channel.BasicConsumeAsync(
                     queue: QueueName,
@@ -151,7 +132,7 @@ public class MissionCreatedConsumer : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "MissionCreatedConsumer disconnected; retrying in {DelaySeconds}s.", ReconnectDelay.TotalSeconds);
+                _logger.LogWarning("MissionCreatedConsumer disconnected; retrying in {DelaySeconds}s. Error: {ErrorType}", ReconnectDelay.TotalSeconds, ex.GetType().Name);
             }
 
             if (!stoppingToken.IsCancellationRequested)
