@@ -70,7 +70,7 @@ Services/NotificationService/UavPms.NotificationService.Tests/Features/Notificat
 # P1-4 (Human Owner duyệt vùng Auth 2026-12-01): JWT ký theo Auth:AccessTokenExpiryMinutes, login/otp-send trả otpExpiresInSeconds/otpExpiresAt/resendCooldownSeconds, IdentityService đọc setting không qua cache RAM (RED: không biên dịch)
 Services/IdentityService/UavPms.IdentityService.Tests/Features/Auth/AuthSettingsFromSystemSettingsTests.cs
 # P1-4: InspectionEvaluationService chấm theo ngưỡng Ai:* gửi kèm request, ngưỡng thiếu/ngoài khoảng thì dùng cấu hình tĩnh (2026-12-01; RED 1/2 fail trên code cũ)
-Services/InspectionEvaluationService/UavPms.InspectionEvaluationService.Tests/DynamicThresholdTests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/DynamicThresholdTests.cs
 # P1-4: màn System Settings ẩn khóa đã seed nhưng chưa có nơi dùng (2026-12-01; RED 1/1 fail trên code cũ)
 Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/UnusedSettingKeysHiddenTests.cs
 # 2026-12-01: Human Owner duyệt (BRL-09 + sửa fixture): đổi hẹp ca phiếu tự sinh trong Be005WorkflowRulesTests, MaintenanceNotificationRecipientsTests, ReviewTicketNotificationTests sang phiếu Open / chỉ báo Manager; xóa LeadTechnicianActiveAccountTests (F4 không còn áp dụng); thêm Headers cho FormFile trong MissionMediaExifFallbackTests
@@ -175,3 +175,8 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be210Emerge
 
 # BE-REQ-211 RED: local evaluator expected; existing GrpcInspectionEvaluationClient confirmed as actual (1 test failed).
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/Be211LocalEvaluationGate5Tests.cs
+
+# BE-REQ-211 Human Owner approved moving DynamicThresholdTests + adapting AiSettingsFromSystemSettingsTests solely for removal of the gRPC transport. Scoring outcomes and live DB reads remain covered.
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/LocalInspectionEvaluationScoringTests.cs
+
+# BE-REQ-211: Human Owner approved transport-only rename in locked Be203FieldReportUnitTests; assertions unchanged.

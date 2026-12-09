@@ -2,16 +2,13 @@ using UavPms.Shared.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Grpc.Net.Client;
 using UavPms.AIInspectionService.Application.Interfaces;
-using UavPms.AIInspectionService.Infrastructure.Grpc;
 using UavPms.AIInspectionService.Infrastructure.Persistence;
 using UavPms.AIInspectionService.Infrastructure.Messaging;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Infrastructure.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using UavPms.AIInspectionService.Infrastructure.Services;
-using UavPms.Grpc.InspectionEvaluation;
 using UavPms.AIInspectionService.Application.Common.Options;
 using UavPms.Shared.Contracts.Interfaces;
 
@@ -67,12 +64,11 @@ public static class DependencyInjection
             services.AddScoped<IEventPublisher, NoOpEventPublisher>();
         }
 
-        var inspectionEvaluationUrl = configuration["GrpcServices:InspectionEvaluationUrl"]
-            ?? "http://inspectionevaluationservice:8080";
-        services.AddSingleton(_ => GrpcChannel.ForAddress(inspectionEvaluationUrl));
-        services.AddSingleton(sp =>
-            new InspectionEvaluation.InspectionEvaluationClient(sp.GetRequiredService<GrpcChannel>()));
-        services.AddScoped<IInspectionEvaluationClient, GrpcInspectionEvaluationClient>();
+        services.AddOptions<EvaluationThresholdOptions>()
+            .Bind(configuration.GetSection(EvaluationThresholdOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddScoped<IInspectionEvaluationClient, LocalInspectionEvaluationClient>();
         services.AddScoped<IMissionTowerLocator, MissionTowerLocator>();
         services.AddScoped<ISystemSettingService, SystemSettingService>();
 

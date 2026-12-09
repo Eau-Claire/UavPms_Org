@@ -218,7 +218,6 @@ jobs:
               "UavPms.AIInspectionService.Tests",
               "UavPms.AIInspectionService.IntegrationTests",
               "UavPms.IdentityService.Tests",
-              "UavPms.InspectionEvaluationService.Tests",
               "UavPms.NotificationService.Tests",
               "UavPms.OperationsService.IntegrationTests",
               "UavPms.OperationsService.Tests",

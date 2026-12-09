@@ -1,6 +1,6 @@
 # UAV-GridGuard PMS
 
-Backend for UAV-based power-line inspection management. The system is organized as a moderate distributed architecture: Ocelot API Gateway, four ASP.NET Core business services, one internal gRPC service, RabbitMQ background consumers, Redis, PostgreSQL, MinIO object storage for media, and the existing independent FastAPI AI service integration.
+Backend for UAV-based power-line inspection management. The system is organized as a moderate distributed architecture: Ocelot API Gateway, four ASP.NET Core business services, RabbitMQ background consumers, Redis, PostgreSQL, MinIO object storage for media, and the existing independent FastAPI AI service integration.
 
 ## Architecture
 
@@ -10,7 +10,7 @@ Client / Swagger
       -> IdentityService REST
       -> OperationsService REST
       -> AIInspectionService REST
-            -> InspectionEvaluationService gRPC
+            -> local detection evaluation inside AIInspectionService
             -> RabbitMQ publish DefectDetectedEvent
       -> NotificationService REST + SignalR + Hangfire
             -> RabbitMQ consumers
@@ -26,11 +26,11 @@ Client / Swagger
 | OperationsService | Regions, substations, lines, towers, assets, missions, inspections, devices, monitor, audit logs | `Services/OperationsService` |
 | AIInspectionService | AI upload/orchestration, result-event processing, Vision Bridge, FastAPI/RabbitMQ integration | `Services/AIInspectionService` |
 | NotificationService | Notifications, SignalR hub, Hangfire jobs, RabbitMQ consumers | `Services/NotificationService` |
-| InspectionEvaluationService | Internal gRPC severity/risk evaluation for AI detections | `Services/InspectionEvaluationService` |
+| Detection evaluation | In-process severity/risk calculation | `Services/AIInspectionService` |
 
 ## Technology Stack
 
-ASP.NET Core 9, Ocelot, MediatR, EF Core, PostgreSQL, MinIO (S3), Redis, RabbitMQ, Hangfire, SignalR, JWT Bearer auth, Swagger/OpenAPI, gRPC, Docker Compose.
+ASP.NET Core 9, Ocelot, MediatR, EF Core, PostgreSQL, MinIO (S3), Redis, RabbitMQ, Hangfire, SignalR, JWT Bearer auth, Swagger/OpenAPI, Docker Compose.
 
 ## Run
 
@@ -53,8 +53,6 @@ dotnet test Services/NotificationService/UavPms.NotificationService.Tests/UavPms
 Gateway: `http://localhost:5194`
 
 RabbitMQ management: `http://localhost:15672` (`guest` / `guest` by default)
-
-Internal gRPC: `inspectionevaluationservice:8080`; health endpoint: `inspectionevaluationservice:8081/health`.
 
 The FastAPI AI service source is not part of this repository. If you have its image, run it on the same Compose network with:
 
@@ -129,22 +127,9 @@ Other route groups:
 
 Swagger is exposed by each REST service when running in Development. For direct local development, run a service and open `/swagger`.
 
-## gRPC Workflow
+## Detection Evaluation
 
-Contract: `Protos/inspection_evaluation.proto`
-
-Shared RabbitMQ event contracts: `Shared/UavPms.Shared.Contracts/Events`
-
-Server: `Services/InspectionEvaluationService/Services/InspectionEvaluationGrpcService.cs`
-
-Client: `Services/AIInspectionService/Infrastructure/Grpc/GrpcInspectionEvaluationClient.cs`
-
-Workflow:
-
-1. Python AI worker publishes AI result events to RabbitMQ.
-2. `ProcessAiAnalysisResultCommandHandler` resolves media/category and calls `InspectionEvaluationService.EvaluateDetection`.
-3. gRPC returns severity, risk level, priority score, and immediate-alert decision.
-4. AIInspectionService saves anomaly/alert metadata and preserves fallback behavior if gRPC is temporarily unavailable.
+The RabbitMQ AI-result consumer passes completed detections to the existing result handler. AIInspectionService computes severity, risk level, priority score, and the immediate-alert flag in-process via `IInspectionEvaluationClient`. It reads current `Ai:*` settings for each evaluation; invalid thresholds use the configured defaults.
 
 ## RabbitMQ Workflow
 
@@ -203,12 +188,12 @@ RabbitMQ consumers are also meaningful background workers and are suitable for l
 | Global exception handling | `Middlewares/GlobalExceptionHandler.cs` |
 | Background processing | RabbitMQ `BackgroundService` consumers, Hangfire jobs |
 | Message broker | RabbitMQ producer/consumer workflows |
-| Independent gRPC service | `Services/InspectionEvaluationService` |
-| RabbitMQ to gRPC interaction | AI result consumer calls `IInspectionEvaluationClient` |
+| In-process detection evaluation | `Services/AIInspectionService` |
+| AI result handling | The handler uses the local implementation of `IInspectionEvaluationClient` |
 | Docker containerization | Dockerfile per service |
 | Docker Compose deployment | `docker-compose.yml` |
 | Swagger/OpenAPI | `ConfigureSwaggerOptions.cs` in REST services |
-| End-to-end workflow | AI result event -> gRPC evaluation -> DB save -> RabbitMQ event -> notification consumer |
+| End-to-end workflow | AI result event -> local evaluation -> DB save -> RabbitMQ event -> notification consumer |
 | README | This document |
 
 ## Team Responsibilities
@@ -217,7 +202,7 @@ RabbitMQ consumers are also meaningful background workers and are suitable for l
 |---|---|
 | Member 1 | Identity, JWT, users, roles |
 | Member 2 | Operations CRUD, EF Core, PostgreSQL schema |
-| Member 3 | AIInspectionService, FastAPI integration, gRPC integration |
+| Member 3 | AIInspectionService, FastAPI integration, detection evaluation |
 | Member 4 | NotificationService, RabbitMQ consumers, Hangfire, deployment |
 
 ## Defense 1.1 Changes
@@ -250,5 +235,4 @@ Shipped on `main` and `defense-1.1` (same commit on both branches).
 - If `docker compose config` fails, check `.env` quoting first, especially secret values.
 - If Hangfire does not start, configure `HANGFIRE_DB_CONNECTION` or `DB_CONNECTION`.
 - If RabbitMQ consumers do not start, verify `rabbitmq` is healthy and `RabbitMQ__HostName=rabbitmq`.
-- If gRPC evaluation is unavailable, AIInspectionService logs a warning and uses its fallback critical-alert rule to preserve existing AI result processing behavior.
 - If Docker restore fails without `network: host`, run the compose build path, which is configured with host networking for restore.

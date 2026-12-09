@@ -68,12 +68,12 @@ public sealed class Be203FieldReportUnitTests
     }
 
     [Fact]
-    public void RequiresGrpcEvaluation_SkipsOtherAndKeepsAiClasses()
+    public void RequiresDetectionEvaluation_SkipsOtherAndKeepsAiClasses()
     {
-        FieldReportRules.RequiresGrpcEvaluation("OTHER").Should().BeFalse();
-        FieldReportRules.RequiresGrpcEvaluation("other").Should().BeFalse();
-        FieldReportRules.RequiresGrpcEvaluation("HOTSPOT").Should().BeTrue();
-        FieldReportRules.RequiresGrpcEvaluation("CORROSION").Should().BeTrue();
+        FieldReportRules.RequiresDetectionEvaluation("OTHER").Should().BeFalse();
+        FieldReportRules.RequiresDetectionEvaluation("other").Should().BeFalse();
+        FieldReportRules.RequiresDetectionEvaluation("HOTSPOT").Should().BeTrue();
+        FieldReportRules.RequiresDetectionEvaluation("CORROSION").Should().BeTrue();
     }
 
     [Fact]

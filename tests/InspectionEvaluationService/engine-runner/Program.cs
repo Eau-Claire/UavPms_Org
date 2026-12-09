@@ -1,9 +1,9 @@
 using System;
 using System.Reflection;
 using System.Text.Json;
-using UavPms.InspectionEvaluationService.Application.Common.Options;
-using UavPms.InspectionEvaluationService.Application.Common.Utilities;
-using UavPms.InspectionEvaluationService.Domain.Enums;
+using UavPms.AIInspectionService.Application.Common.Options;
+using UavPms.AIInspectionService.Application.Common.Utilities;
+using UavPms.AIInspectionService.Application.Common.Enums;
 
 if (args.Length == 0)
 {

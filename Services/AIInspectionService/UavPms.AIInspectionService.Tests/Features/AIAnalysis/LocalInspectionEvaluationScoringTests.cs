@@ -1,41 +1,37 @@
+using System;
+using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
-using UavPms.Grpc.InspectionEvaluation;
-using UavPms.InspectionEvaluationService.Application.Common.Options;
-using UavPms.InspectionEvaluationService.Infrastructure.Services;
+using UavPms.AIInspectionService.Application.Interfaces;
+using UavPms.AIInspectionService.Application.Common.Options;
+using UavPms.AIInspectionService.Infrastructure.Services;
 using Xunit;
 
-namespace UavPms.InspectionEvaluationService.Tests;
+namespace UavPms.AIInspectionService.Tests.Features.AIAnalysis;
 
-public class InspectionEvaluationGrpcServiceTests
+public class LocalInspectionEvaluationScoringTests
 {
-    private readonly Mock<ILogger<InspectionEvaluationGrpcService>> _loggerMock;
-    private readonly InspectionEvaluationGrpcService _service;
+    private readonly Mock<ILogger<LocalInspectionEvaluationClient>> _loggerMock;
+    private readonly LocalInspectionEvaluationClient _service;
 
-    public InspectionEvaluationGrpcServiceTests()
+    public LocalInspectionEvaluationScoringTests()
     {
-        _loggerMock = new Mock<ILogger<InspectionEvaluationGrpcService>>();
+        _loggerMock = new Mock<ILogger<LocalInspectionEvaluationClient>>();
         var options = Options.Create(new EvaluationThresholdOptions());
-        _service = new InspectionEvaluationGrpcService(options, _loggerMock.Object);
+        _service = new LocalInspectionEvaluationClient(options, _loggerMock.Object);
     }
 
     [Fact]
     public async Task EvaluateDetection_EmergencyClassWithHighConfidence_ReturnsCriticalSeverityAndImmediateAction()
     {
         // Arrange
-        var request = new EvaluateDetectionRequest
-        {
-            DetectionId = "det-1",
-            CategoryCode = "FIRE_01",
-            Confidence = 0.95f,
-            IsEmergencyClass = true
-        };
+        var request = new DetectionEvaluationRequest("FIRE_01", "", 0.95f, true, null, Guid.Empty, "det-1");
 
         // Act
-        var response = await _service.EvaluateDetection(request, null!);
+        var response = await _service.EvaluateAsync(request, CancellationToken.None);
 
         // Assert
         response.Should().NotBeNull();
@@ -50,16 +46,10 @@ public class InspectionEvaluationGrpcServiceTests
     public async Task EvaluateDetection_NonEmergencyClassWithLowConfidence_ReturnsLowSeverityAndMonitor()
     {
         // Arrange
-        var request = new EvaluateDetectionRequest
-        {
-            DetectionId = "det-2",
-            CategoryCode = "RUST_01",
-            Confidence = 0.30f,
-            IsEmergencyClass = false
-        };
+        var request = new DetectionEvaluationRequest("RUST_01", "", 0.30f, false, null, Guid.Empty, "det-2");
 
         // Act
-        var response = await _service.EvaluateDetection(request, null!);
+        var response = await _service.EvaluateAsync(request, CancellationToken.None);
 
         // Assert
         response.Should().NotBeNull();

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace UavPms.InspectionEvaluationService.Application.Common.Options;
+namespace UavPms.AIInspectionService.Application.Common.Options;
 
 public class EvaluationThresholdOptions
 {
