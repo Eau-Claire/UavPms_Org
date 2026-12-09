@@ -1168,3 +1168,13 @@ public class DroneTelemetryConfiguration : IEntityTypeConfiguration<DroneTelemet
 }
 
 
+
+public sealed class ProcessedInboxEventConfiguration : IEntityTypeConfiguration<ProcessedInboxEvent>
+{
+    public void Configure(EntityTypeBuilder<ProcessedInboxEvent> builder)
+    {
+        builder.ToTable("ProcessedInboxEvents");
+        builder.HasKey(row => new { row.EventId, row.ConsumerName });
+        builder.Property(row => row.ConsumerName).HasMaxLength(120);
+    }
+}

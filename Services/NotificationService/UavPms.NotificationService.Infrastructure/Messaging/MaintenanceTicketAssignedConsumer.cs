@@ -19,6 +19,7 @@ namespace UavPms.NotificationService.Infrastructure.Messaging;
 
 public class MaintenanceTicketAssignedConsumer : BackgroundService
 {
+    private const string QueueName = EventTopologyConstants.Queues.NotificationsTicketAssign + ".v2";
     private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(5);
     private readonly ILogger<MaintenanceTicketAssignedConsumer> _logger;
     private readonly RabbitMqConnection _rabbitMqConnection;
@@ -42,37 +43,17 @@ public class MaintenanceTicketAssignedConsumer : BackgroundService
         {
             try
             {
-                await using var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
+                var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
                 await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
-                await channel.ExchangeDeclareAsync(
-                    exchange: EventTopologyConstants.Exchange,
-                    type: ExchangeType.Topic,
-                    durable: true,
-                    autoDelete: false,
-                    cancellationToken: stoppingToken);
-
-                await channel.QueueDeclareAsync(
-                    queue: EventTopologyConstants.Queues.NotificationsTicketAssign,
-                    durable: true,
-                    exclusive: false,
-                    autoDelete: false,
-                    cancellationToken: stoppingToken);
-
-                await channel.QueueBindAsync(
-                    queue: EventTopologyConstants.Queues.NotificationsTicketAssign,
-                    exchange: EventTopologyConstants.Exchange,
-                    routingKey: EventTopologyConstants.RoutingKeys.MaintenanceTicketAssigned,
-                    cancellationToken: stoppingToken);
+                await NotificationDelivery.DeclareAsync(channel, QueueName, stoppingToken, EventTopologyConstants.RoutingKeys.MaintenanceTicketAssigned);
 
                 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                connection.ConnectionShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
                 channel.ChannelShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
 
                 var consumer = new AsyncEventingBasicConsumer(channel);
-                consumer.ReceivedAsync += async (_, ea) =>
-                {
-                    try
+                consumer.ReceivedAsync += (_, ea) => NotificationDelivery.HandleAsync(connection, channel, ea,
+                    QueueName, _scopeFactory, _logger, async services =>
                     {
                         var body = ea.Body.ToArray();
                         var json = Encoding.UTF8.GetString(body);
@@ -82,9 +63,7 @@ public class MaintenanceTicketAssignedConsumer : BackgroundService
                         {
                             _logger.LogInformation("Received MaintenanceTicketAssignedEvent for ticket {TicketCode} to user {UserId}",
                                 ticketEvent.TicketCode, ticketEvent.AssignedToUserId);
-
-                            using var scope = _scopeFactory.CreateScope();
-                            var notificationRepo = scope.ServiceProvider.GetRequiredService<INotificationRepository>();
+                            var notificationRepo = services.GetRequiredService<INotificationRepository>();
                             var existing = (await notificationRepo.FindAsync(n =>
                                 n.UserId == ticketEvent.AssignedToUserId &&
                                 n.ReferenceId == ticketEvent.TicketId &&
@@ -92,12 +71,12 @@ public class MaintenanceTicketAssignedConsumer : BackgroundService
 
                             if (existing != null)
                             {
-                                var realtimeService = scope.ServiceProvider.GetRequiredService<IRealtimeNotificationService>();
+                                var realtimeService = services.GetRequiredService<IRealtimeNotificationService>();
                                 await realtimeService.SendToUserAsync(existing.UserId, existing, stoppingToken);
                             }
                             else
                             {
-                                var mediator = scope.ServiceProvider.GetRequiredService<ISender>();
+                                var mediator = services.GetRequiredService<ISender>();
                                 await mediator.Send(new CreateNotificationCommand(
                                     ticketEvent.AssignedToUserId,
                                     "TicketAssigned",
@@ -108,24 +87,16 @@ public class MaintenanceTicketAssignedConsumer : BackgroundService
                                 ), stoppingToken);
                             }
                         }
-
-                        await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error processing MaintenanceTicketAssignedEvent");
-                        await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
-                    }
-                };
+                    }, stoppingToken);
 
                 await channel.BasicConsumeAsync(
-                    queue: EventTopologyConstants.Queues.NotificationsTicketAssign,
+                    queue: QueueName,
                     autoAck: false,
                     consumer: consumer,
                     cancellationToken: stoppingToken);
 
                 _logger.LogInformation("MaintenanceTicketAssignedConsumer is now listening on queue '{QueueName}'",
-                    EventTopologyConstants.Queues.NotificationsTicketAssign);
+                    QueueName);
 
                 await disconnected.Task.WaitAsync(stoppingToken);
                 _logger.LogWarning("MaintenanceTicketAssignedConsumer RabbitMQ connection lost; reconnecting.");
@@ -137,7 +108,7 @@ public class MaintenanceTicketAssignedConsumer : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "MaintenanceTicketAssignedConsumer disconnected; retrying in {DelaySeconds}s.", ReconnectDelay.TotalSeconds);
+                _logger.LogWarning("MaintenanceTicketAssignedConsumer disconnected; retrying in {DelaySeconds}s. Error: {ErrorType}", ReconnectDelay.TotalSeconds, ex.GetType().Name);
             }
 
             if (!stoppingToken.IsCancellationRequested)

@@ -3,6 +3,7 @@ using UavPms.NotificationService.Domain.Contracts;
 using UavPms.NotificationService.Domain.Entities;
 using UavPms.NotificationService.Domain.Interfaces.Services;
 using UavPms.NotificationService.API.Hubs;
+using UavPms.NotificationService.Infrastructure.Messaging;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using AIAnalysisStatusChangedEvent = UavPms.NotificationService.Domain.Contracts.AIAnalysisStatusChangedEvent;
@@ -17,15 +18,18 @@ public class RealtimeNotificationService : IRealtimeNotificationService
     private readonly IHubContext<NotificationHub> _hubContext;
     private readonly INotificationConnectionRegistry _connectionRegistry;
     private readonly ILogger<RealtimeNotificationService> _logger;
+    private readonly BrokerDeliveryScope? _deliveryScope;
 
     public RealtimeNotificationService(
         IHubContext<NotificationHub> hubContext,
         INotificationConnectionRegistry connectionRegistry,
-        ILogger<RealtimeNotificationService> logger)
+        ILogger<RealtimeNotificationService> logger,
+        BrokerDeliveryScope? deliveryScope = null)
     {
         _hubContext = hubContext;
         _connectionRegistry = connectionRegistry;
         _logger = logger;
+        _deliveryScope = deliveryScope;
     }
 
     public async Task SendToUserAsync(Guid userId, Notification notification, CancellationToken cancellationToken = default)
@@ -43,7 +47,7 @@ public class RealtimeNotificationService : IRealtimeNotificationService
                 "Notification pushed to user. UserId={UserId}, NotificationId={NotificationId}, ConnectionIds={ConnectionIds}",
                 userId, notification.Id, connectionIds);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (_deliveryScope?.IsActive != true)
         {
             _logger.LogError(
                 ex,
@@ -110,7 +114,7 @@ public class RealtimeNotificationService : IRealtimeNotificationService
                 "AI analysis status pushed. UserId={UserId}, MissionId={MissionId}, RequestId={RequestId}, Status={Status}, ConnectionIds={ConnectionIds}",
                 userId, statusChanged.MissionId, statusChanged.RequestId, statusChanged.Status, connectionIds);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (_deliveryScope?.IsActive != true)
         {
             _logger.LogError(
                 ex,
@@ -149,7 +153,7 @@ public class RealtimeNotificationService : IRealtimeNotificationService
 
             _logger.LogInformation("Realtime mission event broadcasted. MissionId={MissionId}, Type={Type}", evt.MissionId, evt.Type);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (_deliveryScope?.IsActive != true)
         {
             _logger.LogError(ex, "Failed to broadcast realtime mission event. MissionId={MissionId}, Type={Type}", evt.MissionId, evt.Type);
         }
@@ -178,7 +182,7 @@ public class RealtimeNotificationService : IRealtimeNotificationService
 
             _logger.LogInformation("Realtime assessment event broadcasted. AssessmentId={AssessmentId}, Type={Type}", evt.AssessmentId, evt.Type);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (_deliveryScope?.IsActive != true)
         {
             _logger.LogError(ex, "Failed to broadcast realtime assessment event. AssessmentId={AssessmentId}, Type={Type}", evt.AssessmentId, evt.Type);
         }
@@ -219,7 +223,7 @@ public class RealtimeNotificationService : IRealtimeNotificationService
             await SendOnceToGroupsAsync(targetGroups, MaintenanceTicketEventName, evt, cancellationToken);
             _logger.LogInformation("Realtime maintenance ticket event broadcasted. TicketId={TicketId}, Type={Type}", evt.TicketId, evt.Type);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (_deliveryScope?.IsActive != true)
         {
             _logger.LogError(ex, "Failed to broadcast realtime maintenance ticket event. TicketId={TicketId}, Type={Type}", evt.TicketId, evt.Type);
         }

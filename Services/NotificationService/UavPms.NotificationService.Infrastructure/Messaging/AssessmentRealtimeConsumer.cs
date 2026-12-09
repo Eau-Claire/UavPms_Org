@@ -20,7 +20,7 @@ public class AssessmentRealtimeConsumer : BackgroundService
     private readonly RabbitMqConnection _rabbitMqConnection;
     private readonly IServiceScopeFactory _scopeFactory;
 
-    private const string QueueName = "notification.assessment-realtime";
+    private const string QueueName = "notification.assessment-realtime" + ".v2";
     private const string RoutingKey = "identity.event.assessmentrealtimeintegrationevent";
 
     public AssessmentRealtimeConsumer(
@@ -41,49 +41,33 @@ public class AssessmentRealtimeConsumer : BackgroundService
         {
             try
             {
-                await using var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
+                var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
                 await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
-                await RabbitMqExchangeBinding.DeclareAndBindDualExchangeAsync(
-                    channel,
-                    QueueName,
-                    stoppingToken,
-                    RoutingKey);
+                await NotificationDelivery.DeclareAsync(channel, QueueName, stoppingToken, RoutingKey);
 
                 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                connection.ConnectionShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
                 channel.ChannelShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
 
                 var consumer = new AsyncEventingBasicConsumer(channel);
-                consumer.ReceivedAsync += async (sender, ea) =>
-                {
-                    try
+                consumer.ReceivedAsync += (_, ea) => NotificationDelivery.HandleAsync(connection, channel, ea,
+                    QueueName, _scopeFactory, _logger, async services =>
                     {
-                        var body = ea.Body.ToArray();
-                        var json = Encoding.UTF8.GetString(body);
-                        var realtimeEvent = JsonSerializer.Deserialize<AssessmentRealtimeIntegrationEvent>(json, new JsonSerializerOptions
-                        {
-                            PropertyNameCaseInsensitive = true
-                        });
-
-                        if (realtimeEvent?.Event != null && !string.IsNullOrWhiteSpace(realtimeEvent.Event.AssessmentId))
-                        {
-                            var evt = realtimeEvent.Event;
-                            _logger.LogInformation("Received AssessmentRealtimeIntegrationEvent for assessment {AssessmentId}, type {Type}", evt.AssessmentId, evt.Type);
-
-                            using var scope = _scopeFactory.CreateScope();
-                            var realtimeService = scope.ServiceProvider.GetRequiredService<IRealtimeNotificationService>();
-                            await realtimeService.SendAssessmentEventAsync(evt, stoppingToken);
-                        }
-
-                        await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
-                    }
-                    catch (Exception ex)
+                    var body = ea.Body.ToArray();
+                    var json = Encoding.UTF8.GetString(body);
+                    var realtimeEvent = JsonSerializer.Deserialize<AssessmentRealtimeIntegrationEvent>(json, new JsonSerializerOptions
                     {
-                        _logger.LogError(ex, "Error processing AssessmentRealtimeIntegrationEvent");
-                        await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
+                        PropertyNameCaseInsensitive = true
+                    });
+
+                    if (realtimeEvent?.Event != null && !string.IsNullOrWhiteSpace(realtimeEvent.Event.AssessmentId))
+                    {
+                        var evt = realtimeEvent.Event;
+                        _logger.LogInformation("Received AssessmentRealtimeIntegrationEvent for assessment {AssessmentId}, type {Type}", evt.AssessmentId, evt.Type);
+                        var realtimeService = services.GetRequiredService<IRealtimeNotificationService>();
+                        await realtimeService.SendAssessmentEventAsync(evt, stoppingToken);
                     }
-                };
+                    }, stoppingToken);
 
                 await channel.BasicConsumeAsync(
                     queue: QueueName,
@@ -103,7 +87,7 @@ public class AssessmentRealtimeConsumer : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "AssessmentRealtimeConsumer disconnected; retrying in {DelaySeconds}s.", ReconnectDelay.TotalSeconds);
+                _logger.LogWarning("AssessmentRealtimeConsumer disconnected; retrying in {DelaySeconds}s. Error: {ErrorType}", ReconnectDelay.TotalSeconds, ex.GetType().Name);
             }
 
             if (!stoppingToken.IsCancellationRequested)

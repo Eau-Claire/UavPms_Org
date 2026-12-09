@@ -27,6 +27,9 @@
     <ProjectReference Include="..\UavPms.AIInspectionService.API\UavPms.AIInspectionService.API.csproj" />
     <!-- OperationsService sở hữu migration của DB dùng chung: dùng để dựng đúng schema thật cho PostgreSQL test. -->
     <ProjectReference Include="..\..\OperationsService\UavPms.OperationsService.Infrastructure\UavPms.OperationsService.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\NotificationService\UavPms.NotificationService.Infrastructure\UavPms.NotificationService.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\NotificationService\UavPms.NotificationService.API\UavPms.NotificationService.API.csproj" />
+    <ProjectReference Include="..\..\IdentityService\UavPms.IdentityService.Infrastructure\UavPms.IdentityService.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

@@ -21,42 +21,65 @@ public sealed class OutboxDispatcher : BackgroundService
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var publisher = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
-            var messages = await db.OutboxMessages.Where(x => x.PublishedAt == null &&
-                    (
-                     x.MessageType == nameof(DefectDetectedEvent) ||
-                     x.MessageType == nameof(AiDetectionCompletedEvent) ||
-                     x.MessageType == nameof(AIAnalysisStatusChangedEvent)))
-                .OrderBy(x => x.OccurredAt).Take(20).ToListAsync(stoppingToken);
-            foreach (var message in messages)
+            try { await RunBatchAsync(DateTime.UtcNow, stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception ex)
             {
-                try
-                {
-                    await PublishAsync(publisher, message.MessageType, message.Payload);
-                    message.PublishedAt = DateTime.UtcNow;
-                }
-                catch (Exception ex)
-                {
-                    message.Attempts++;
-                    message.LastError = ex.Message.Length > 2000 ? ex.Message[..2000] : ex.Message;
-                    _logger.LogWarning(ex, "Failed to publish outbox message {MessageId}", message.Id);
-                }
+                _logger.LogWarning("Outbox dispatch iteration failed ({ErrorType})", ex.GetType().Name);
             }
-            if (messages.Count > 0) await db.SaveChangesAsync(stoppingToken);
             await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
         }
     }
 
-    private static Task PublishAsync(IEventPublisher publisher, string messageType, string payload) => messageType switch
+    public async Task<int> RunBatchAsync(DateTime utcNow, CancellationToken ct)
     {
-        nameof(DefectDetectedEvent) => publisher.PublishAsync(
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var publisher = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
+        var owned = db.OutboxMessages.Where(row => row.MessageType == nameof(DefectDetectedEvent) ||
+            row.MessageType == nameof(AiDetectionCompletedEvent) || row.MessageType == nameof(AIAnalysisStatusChangedEvent));
+        var rows = await OutboxRetry.Due(owned, utcNow).OrderBy(row => row.OccurredAt).ThenBy(row => row.Id)
+            .Take(20).ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            try
+            {
+                if (publisher is IOutboxEventPublisher confirmed)
+                    await DispatchAsync(publisher, row.MessageType, row.Payload, confirmed, row.Id, ct);
+                else
+                    await PublishAsync(publisher, row.MessageType, row.Payload);
+                OutboxRetry.Publish(row, utcNow);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                OutboxRetry.Fail(row, utcNow, ex.GetType().Name);
+                _logger.LogWarning("Outbox message {MessageId} attempt {Attempts} failed ({ErrorType}); parked: {Parked}",
+                    row.Id, row.Attempts, row.LastError, row.DeadLetteredAt.HasValue);
+            }
+        }
+        if (rows.Count != 0)
+            await db.SaveChangesAsync(ct);
+        return rows.Count;
+    }
+    private static Task PublishAsync(IEventPublisher publisher, string messageType, string payload)
+        => DispatchAsync(publisher, messageType, payload, null, Guid.Empty, CancellationToken.None);
+
+    private static Task DispatchAsync(IEventPublisher publisher, string messageType, string payload,
+        IOutboxEventPublisher? confirmed, Guid eventId, CancellationToken ct)
+    {
+        Task Send<T>(T message) where T : class
+            => confirmed == null ? publisher.PublishAsync(message) : confirmed.PublishAsync(message, eventId, ct);
+
+        return messageType switch
+    {
+        nameof(DefectDetectedEvent) => Send(
             JsonSerializer.Deserialize<DefectDetectedEvent>(payload) ?? throw new JsonException("Invalid defect outbox payload.")),
-        nameof(AiDetectionCompletedEvent) => publisher.PublishAsync(
+        nameof(AiDetectionCompletedEvent) => Send(
             JsonSerializer.Deserialize<AiDetectionCompletedEvent>(payload) ?? throw new JsonException("Invalid AI detection completed outbox payload.")),
-        nameof(AIAnalysisStatusChangedEvent) => publisher.PublishAsync(
+        nameof(AIAnalysisStatusChangedEvent) => Send(
             JsonSerializer.Deserialize<AIAnalysisStatusChangedEvent>(payload) ?? throw new JsonException("Invalid status outbox payload.")),
         _ => throw new InvalidOperationException($"Unsupported outbox message type {messageType}.")
-    };
+        };
+    }
 }

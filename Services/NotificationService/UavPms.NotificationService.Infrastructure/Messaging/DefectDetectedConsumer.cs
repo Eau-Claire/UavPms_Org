@@ -21,7 +21,7 @@ public class DefectDetectedConsumer : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
 
     private const string ExchangeName = EventTopologyConstants.Exchange;
-    private const string QueueName = EventTopologyConstants.Queues.NotificationsDefectAlert;
+    private const string QueueName = EventTopologyConstants.Queues.NotificationsDefectAlert + ".v2";
     private const string RoutingKey = EventTopologyConstants.RoutingKeys.AiDetectionCompleted;
     private const string LegacyRoutingKey = EventTopologyConstants.RoutingKeys.LegacyDefectDetected;
 
@@ -43,78 +43,30 @@ public class DefectDetectedConsumer : BackgroundService
         {
             try
             {
-                await using var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
+                var connection = await _rabbitMqConnection.CreateConnectionAsync(stoppingToken);
                 await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
-                await channel.ExchangeDeclareAsync(
-                    exchange: ExchangeName,
-                    type: ExchangeType.Topic,
-                    durable: true,
-                    autoDelete: false,
-                    cancellationToken: stoppingToken);
-
-                await channel.QueueDeclareAsync(
-                    queue: QueueName,
-                    durable: true,
-                    exclusive: false,
-                    autoDelete: false,
-                    cancellationToken: stoppingToken);
-
-                await channel.QueueBindAsync(
-                    queue: QueueName,
-                    exchange: ExchangeName,
-                    routingKey: RoutingKey,
-                    cancellationToken: stoppingToken);
-
-                await channel.QueueBindAsync(
-                    queue: QueueName,
-                    exchange: ExchangeName,
-                    routingKey: LegacyRoutingKey,
-                    cancellationToken: stoppingToken);
-
-                // Also support legacy exchange binding
-                await channel.ExchangeDeclareAsync(
-                    exchange: EventTopologyConstants.LegacyExchange,
-                    type: ExchangeType.Topic,
-                    durable: true,
-                    autoDelete: false,
-                    cancellationToken: stoppingToken);
-                await channel.QueueBindAsync(
-                    queue: QueueName,
-                    exchange: EventTopologyConstants.LegacyExchange,
-                    routingKey: LegacyRoutingKey,
-                    cancellationToken: stoppingToken);
+                await NotificationDelivery.DeclareAsync(channel, QueueName, stoppingToken, RoutingKey, LegacyRoutingKey);
 
                 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                connection.ConnectionShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
                 channel.ChannelShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
 
                 var consumer = new AsyncEventingBasicConsumer(channel);
-                consumer.ReceivedAsync += async (sender, ea) =>
-                {
-                    try
+                consumer.ReceivedAsync += (_, ea) => NotificationDelivery.HandleAsync(connection, channel, ea,
+                    QueueName, _scopeFactory, _logger, async services =>
                     {
-                        var body = ea.Body.ToArray();
-                        var json = Encoding.UTF8.GetString(body);
+                    var body = ea.Body.ToArray();
+                    var json = Encoding.UTF8.GetString(body);
 
-                        // Sự kiện xác nhận defect (DefectDetectedEvent) đi chung routing key nhưng không mang AnomalyId /
-                        // IsEmergencyClass, nên notifier tự bỏ qua: Analyst vừa xác nhận thì không cần tự báo lại.
-                        var detection = JsonSerializer.Deserialize<AiDetectionCompletedEvent>(json);
-                        if (detection != null)
-                        {
-                            using var scope = _scopeFactory.CreateScope();
-                            var aiResultNotifier = scope.ServiceProvider.GetRequiredService<IAiResultNotifier>();
-                            await aiResultNotifier.NotifyEmergencyDefectAsync(detection, stoppingToken);
-                        }
-
-                        await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
-                    }
-                    catch (Exception ex)
+                    // Sự kiện xác nhận defect (DefectDetectedEvent) đi chung routing key nhưng không mang AnomalyId /
+                    // IsEmergencyClass, nên notifier tự bỏ qua: Analyst vừa xác nhận thì không cần tự báo lại.
+                    var detection = JsonSerializer.Deserialize<AiDetectionCompletedEvent>(json);
+                    if (detection != null)
                     {
-                        _logger.LogError(ex, "Error processing DefectDetectedEvent / AiDetectionCompletedEvent");
-                        await channel.BasicNackAsync(ea.DeliveryTag, false, false, stoppingToken);
+                        var aiResultNotifier = services.GetRequiredService<IAiResultNotifier>();
+                        await aiResultNotifier.NotifyEmergencyDefectAsync(detection, stoppingToken);
                     }
-                };
+                    }, stoppingToken);
 
                 await channel.BasicConsumeAsync(
                     queue: QueueName,
@@ -134,7 +86,7 @@ public class DefectDetectedConsumer : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "DefectDetectedConsumer disconnected; retrying in {DelaySeconds}s.", ReconnectDelay.TotalSeconds);
+                _logger.LogWarning("DefectDetectedConsumer disconnected; retrying in {DelaySeconds}s. Error: {ErrorType}", ReconnectDelay.TotalSeconds, ex.GetType().Name);
             }
 
             if (!stoppingToken.IsCancellationRequested)

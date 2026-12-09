@@ -40,7 +40,7 @@ public sealed class InspectionMediaUploadedConsumer : BackgroundService
         {
             try
             {
-                await using var connection = await _connectionFactory.CreateConnectionAsync(stoppingToken);
+                var connection = await _connectionFactory.CreateConnectionAsync(stoppingToken);
                 await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
                 
                 // Declare primary standardized exchange
@@ -62,7 +62,6 @@ public sealed class InspectionMediaUploadedConsumer : BackgroundService
                 await channel.BasicQosAsync(0, 1, false, stoppingToken);
 
                 var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                connection.ConnectionShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
                 channel.ChannelShutdownAsync += (_, _) => { disconnected.TrySetResult(); return Task.CompletedTask; };
 
                 var consumer = new AsyncEventingBasicConsumer(channel);

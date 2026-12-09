@@ -34,88 +34,86 @@ public sealed class OutboxDispatcher : BackgroundService
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            try
-            {
-                using var scope = _scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-                var publisher = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
-                var messages = await PendingForDispatch(db.OutboxMessages).Take(20).ToListAsync(stoppingToken);
-                foreach (var message in messages)
-                {
-                    try
-                    {
-                        await PublishAsync(publisher, message.MessageType, message.Payload);
-                        message.PublishedAt = DateTime.UtcNow;
-
-                    }
-                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        message.Attempts++;
-                        message.LastError = ex.Message.Length > 2000 ? ex.Message[..2000] : ex.Message;
-                        _logger.LogWarning(ex, "Failed to publish outbox message {MessageId} of type {MessageType}", message.Id, message.MessageType);
-                    }
-                }
-
-                if (messages.Count > 0)
-                    await db.SaveChangesAsync(stoppingToken);
-
-                await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
+            try { await RunBatchAsync(DateTime.UtcNow, stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Outbox dispatch iteration failed; retrying after a bounded delay.");
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
+                _logger.LogWarning("Outbox dispatch iteration failed ({ErrorType})", ex.GetType().Name);
             }
+            await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
         }
     }
 
-    private static Task PublishAsync(IEventPublisher publisher, string messageType, string payload) => messageType switch
+    public async Task<int> RunBatchAsync(DateTime utcNow, CancellationToken ct)
     {
-        nameof(InspectionMediaUploadedEvent) => publisher.PublishAsync(
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var publisher = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
+        var owned = db.OutboxMessages.Where(row => !AiInspectionOwnedMessageTypes.Contains(row.MessageType));
+        var rows = await OutboxRetry.Due(owned, utcNow).OrderBy(row => row.OccurredAt).ThenBy(row => row.Id)
+            .Take(20).ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            try
+            {
+                if (publisher is IOutboxEventPublisher confirmed)
+                    await DispatchAsync(publisher, row.MessageType, row.Payload, confirmed, row.Id, ct);
+                else
+                    await PublishAsync(publisher, row.MessageType, row.Payload);
+                OutboxRetry.Publish(row, utcNow);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                OutboxRetry.Fail(row, utcNow, ex.GetType().Name);
+                _logger.LogWarning("Outbox message {MessageId} attempt {Attempts} failed ({ErrorType}); parked: {Parked}",
+                    row.Id, row.Attempts, row.LastError, row.DeadLetteredAt.HasValue);
+            }
+        }
+        if (rows.Count != 0)
+            await db.SaveChangesAsync(ct);
+        return rows.Count;
+    }
+    private static Task PublishAsync(IEventPublisher publisher, string messageType, string payload)
+        => DispatchAsync(publisher, messageType, payload, null, Guid.Empty, CancellationToken.None);
+
+    private static Task DispatchAsync(IEventPublisher publisher, string messageType, string payload,
+        IOutboxEventPublisher? confirmed, Guid eventId, CancellationToken ct)
+    {
+        Task Send<T>(T message) where T : class
+            => confirmed == null ? publisher.PublishAsync(message) : confirmed.PublishAsync(message, eventId, ct);
+
+        return messageType switch
+    {
+        nameof(InspectionMediaUploadedEvent) => Send(
             JsonSerializer.Deserialize<InspectionMediaUploadedEvent>(payload)
             ?? throw new JsonException("Invalid inspection media outbox payload.")),
 
-        nameof(MissionDispatchedEvent) => publisher.PublishAsync(
+        nameof(MissionDispatchedEvent) => Send(
             JsonSerializer.Deserialize<MissionDispatchedEvent>(payload)
             ?? throw new JsonException("Invalid mission dispatched outbox payload.")),
 
-        nameof(NotificationPushEvent) => publisher.PublishAsync(
+        nameof(NotificationPushEvent) => Send(
             JsonSerializer.Deserialize<NotificationPushEvent>(payload)
             ?? throw new JsonException("Invalid notification push outbox payload.")),
 
-        nameof(MaintenanceTicketAssignedEvent) => publisher.PublishAsync(
+        nameof(MaintenanceTicketAssignedEvent) => Send(
             JsonSerializer.Deserialize<MaintenanceTicketAssignedEvent>(payload)
             ?? throw new JsonException("Invalid maintenance ticket assigned outbox payload.")),
 
-        nameof(MaintenanceTicketRealtimeEvent) => publisher.PublishAsync(
+        nameof(MaintenanceTicketRealtimeEvent) => Send(
             JsonSerializer.Deserialize<MaintenanceTicketRealtimeEvent>(payload)
             ?? throw new JsonException("Invalid maintenance ticket realtime outbox payload.")),
 
-        "MissionCreatedFromAssessment" or nameof(MissionCreatedFromAssessmentEvent) => publisher.PublishAsync(
+        "MissionCreatedFromAssessment" or nameof(MissionCreatedFromAssessmentEvent) => Send(
             JsonSerializer.Deserialize<MissionCreatedFromAssessmentEvent>(payload)
             ?? throw new JsonException("Invalid mission created from assessment outbox payload.")),
 
-        nameof(MissionCreatedEvent) => publisher.PublishAsync(
+        nameof(MissionCreatedEvent) => Send(
             JsonSerializer.Deserialize<MissionCreatedEvent>(payload)
             ?? throw new JsonException("Invalid mission created outbox payload.")),
 
-        _ => publisher.PublishAsync(
-            JsonSerializer.Deserialize<Dictionary<string, object>>(payload)
-            ?? new Dictionary<string, object>())
-    };
+        _ => throw new InvalidOperationException("Unsupported outbox message type.")
+            };
+    }
 }
