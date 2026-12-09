@@ -172,3 +172,6 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be209TwoLev
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/Be210EmergencyByCategoryUnitTests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Be210EmergencyByCategoryUnitTests.cs
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be210EmergencyByCategoryGate5Tests.cs
+
+# BE-REQ-211 RED: local evaluator expected; existing GrpcInspectionEvaluationClient confirmed as actual (1 test failed).
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/Be211LocalEvaluationGate5Tests.cs
