@@ -15,7 +15,7 @@ public sealed class Be213MandatoryBrokerTests
             .WithEnvironment("RABBITMQ_DEFAULT_USER", "isolated")
             .WithEnvironment("RABBITMQ_DEFAULT_PASS", "isolated-test-only")
             .WithPortBinding(5672, true)
-            .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(5672))
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Server startup complete"))
             .Build();
         await broker.StartAsync();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

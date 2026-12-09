@@ -32,7 +32,11 @@ using OtpGenerated = UavPms.IdentityService.Domain.Contracts.OtpGenerated;
 
 namespace UavPms.AIInspectionService.IntegrationTests;
 
-public sealed class Be213RabbitDeliveryGate5Tests(Be213PostgresFixture fixture) : IClassFixture<Be213PostgresFixture>
+[CollectionDefinition("Be213Rabbit")]
+public sealed class Be213RabbitCollection : ICollectionFixture<Be213PostgresFixture> { }
+
+[Collection("Be213Rabbit")]
+public sealed class Be213RabbitDeliveryGate5Tests(Be213PostgresFixture fixture)
 {
     private const string PushQueue = "notification.push-notification.v2";
     private const string PushRoute = "identity.event.notificationpushevent";
@@ -65,6 +69,7 @@ public sealed class Be213RabbitDeliveryGate5Tests(Be213PostgresFixture fixture) 
         Assert.NotNull(outbox.NextAttemptAt);
 
         Assert.Equal(0, (await broker.ExecAsync(["su-exec", "rabbitmq", "rabbitmqctl", "start_app"])).ExitCode);
+        await WaitAsync(async () => (await broker.ExecAsync(["su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_port_connectivity"])).ExitCode == 0, TimeSpan.FromSeconds(30));
         Assert.Equal(port, broker.GetMappedPublicPort(5672));
         var received = new ConcurrentDictionary<Guid, int>();
         await using var notify = UseNotification(config, received);
@@ -200,7 +205,7 @@ public sealed class Be213RabbitDeliveryGate5Tests(Be213PostgresFixture fixture) 
         .WithEnvironment("RABBITMQ_DEFAULT_USER", "isolated")
         .WithEnvironment("RABBITMQ_DEFAULT_PASS", "isolated-test-only")
         .WithPortBinding(5672, true)
-        .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(5672))
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Server startup complete"))
         .Build();
 
     private IConfiguration Configuration(IContainer broker) => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
