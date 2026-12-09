@@ -23,22 +23,38 @@ public static class DependencyInjection
 
     public static IServiceCollection AddInfrastructureServices(this IServiceCollection services, IConfiguration configuration)
     {
-        // Đăng ký Strongly-Typed Options với Validation & ValidateOnStart
-        services.AddOptions<PythonAIOptions>()
-            .Bind(configuration.GetSection(PythonAIOptions.SectionName))
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-
-        services.AddOptions<RabbitMQOptions>()
-            .Bind(configuration.GetSection(RabbitMQOptions.SectionName))
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-
-        services.Configure<AIAnalysisResultMessagingOptions>(configuration.GetSection(AIAnalysisResultMessagingOptions.SectionName));
+        services.AddOptions<ModalOptions>().Configure(options =>
+        {
+            // Process environment only: never bind checked-in Modal credentials.
+            options.Url = Environment.GetEnvironmentVariable("Modal__Url");
+            options.Key = Environment.GetEnvironmentVariable("Modal__Key");
+            options.Secret = Environment.GetEnvironmentVariable("Modal__Secret");
+        });
+        services.AddHttpClient<IDefectDetector, ModalDefectDetector>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(130);
+            client.MaxResponseContentBufferSize = 10 * 1024 * 1024;
+        })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10)
+            })
+            .RemoveAllLoggers();
+        services.AddScoped<IDirectAiMediaStore, DirectAiMediaStore>();
+        services.AddScoped<IDirectAiAnalysis, DirectAiAnalysis>();
 
         // Truyền Connection String vào cấu hình UseNpgsql
-        services.AddDbContext<ApplicationDbContext>(options =>
+        services.AddScoped<DirectAiWorkerSession>();
+        services.AddDbContext<ApplicationDbContext>((provider, options) =>
         {
+            var workerConnection = provider.GetRequiredService<DirectAiWorkerSession>().Connection;
+            if (workerConnection != null)
+            {
+                options.UseNpgsql(workerConnection, o => o.UseNetTopologySuite());
+                options.AddInterceptors(RejectWorkerReconnect.Instance);
+                return;
+            }
+
             options.UseNpgsql(
                 configuration.GetConnectionString("DefaultConnection"),
                 o => {

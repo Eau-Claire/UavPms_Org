@@ -6,14 +6,12 @@ using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
-using UavPms.AIInspectionService.Domain.Contracts;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Enums;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Media;
-using System.Text.Json;
 
 using UavPms.AIInspectionService.Application.Common.Security;
 
@@ -26,11 +24,9 @@ public class AnalyzeExistingMediaCommandHandler
     private readonly IGenericRepository<InspectionMedia> _mediaRepository;
     private readonly IGenericRepository<AIAnalysisRun> _runRepository;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IEventPublisher _eventPublisher;
     private readonly ICurrentUserServices _currentUser;
     private readonly IMissionAccessPolicy _accessPolicy;
     private readonly ILogger<AnalyzeExistingMediaCommandHandler> _logger;
-    private readonly IGenericRepository<OutboxMessage>? _outboxRepository;
 
     [ActivatorUtilitiesConstructor]
     public AnalyzeExistingMediaCommandHandler(
@@ -48,10 +44,8 @@ public class AnalyzeExistingMediaCommandHandler
         _mediaRepository = mediaRepository;
         _runRepository = runRepository;
         _unitOfWork = unitOfWork;
-        _eventPublisher = eventPublisher;
         _currentUser = currentUser;
         _accessPolicy = accessPolicy;
-        _outboxRepository = outboxRepository;
         _logger = logger;
     }
 
@@ -132,33 +126,12 @@ public class AnalyzeExistingMediaCommandHandler
         };
         await _runRepository.AddAsync(run);
 
-        var workerEvent = new AIAnalysisRequestedEvent
-        {
-            RequestId = run.Id, FileUrl = media.FileUrl, MediaType = media.MediaType,
-            AnalysisType = run.AnalysisType.ToString(), Notes = request.Notes,
-            UploadedBy = currentUserId, RequestedAt = run.CreatedAt, MediaId = media.Id,
-            MissionId = media.MissionId, AssetId = media.TowerId, TowerId = media.TowerId,
-            PreferredModel = run.ModelName
-        };
-        if (_outboxRepository != null)
-        {
-            await _outboxRepository.AddAsync(new OutboxMessage
-            {
-                Id = Guid.NewGuid(), MessageType = nameof(AIAnalysisRequestedEvent),
-                Payload = JsonSerializer.Serialize(workerEvent), OccurredAt = DateTime.UtcNow
-            });
-        }
-
-        // 5. Lưu xuống DB
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         _logger.LogInformation(
             "Created AI analysis run for existing media: RunId={RunId}, MediaId={MediaId}, MissionId={MissionId}",
             run.Id, media.Id, request.MissionId);
 
-        // 6. Phát sự kiện AIAnalysisRequestedEvent lên RabbitMQ để Python consumer xử lý
-        if (_outboxRepository == null)
-            await _eventPublisher.PublishAsync(workerEvent);
 
         return new AIAnalysisReanalysisResult
         {

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
@@ -12,7 +11,6 @@ using Microsoft.Extensions.Logging;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
 using UavPms.AIInspectionService.Application.Common.Security;
 using UavPms.AIInspectionService.Application.Features.AIAnalysis.Queries.GetMissionAiDetections;
-using UavPms.AIInspectionService.Domain.Contracts;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Enums;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
@@ -31,9 +29,7 @@ public sealed class UploadStandaloneAnalysisCommandHandler
     private readonly IGenericRepository<Tower> _towerRepository;
     private readonly IGenericRepository<InspectionMedia> _mediaRepository;
     private readonly IGenericRepository<AIAnalysisRun> _runRepository;
-    private readonly IGenericRepository<OutboxMessage>? _outboxRepository;
     private readonly IFileStorageService _fileStorageService;
-    private readonly IEventPublisher _eventPublisher;
     private readonly ICurrentUserServices _currentUser;
     private readonly IMissionAccessPolicy _accessPolicy;
     private readonly IUnitOfWork _unitOfWork;
@@ -58,12 +54,10 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         _mediaRepository = mediaRepository;
         _runRepository = runRepository;
         _fileStorageService = fileStorageService;
-        _eventPublisher = eventPublisher;
         _currentUser = currentUser;
         _accessPolicy = accessPolicy;
         _unitOfWork = unitOfWork;
         _logger = logger;
-        _outboxRepository = outboxRepository;
     }
 
     public async Task<UploadStandaloneAnalysisResult> Handle(
@@ -117,7 +111,6 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         var batchId = Guid.NewGuid();
         var now = DateTime.UtcNow;
         var createdRuns = new List<UploadedMediaRunItemDto>(validFiles.Count);
-        var pendingEvents = new List<AIAnalysisRequestedEvent>(validFiles.Count);
 
         foreach (var file in validFiles)
         {
@@ -194,36 +187,6 @@ public sealed class UploadStandaloneAnalysisCommandHandler
 
                 await _runRepository.AddAsync(run);
 
-                var workerEvent = new AIAnalysisRequestedEvent
-                {
-                    RequestId = run.Id,
-                    FileUrl = media.FileUrl,
-                    MediaType = media.MediaType,
-                    AnalysisType = run.AnalysisType.ToString(),
-                    Notes = request.Notes,
-                    UploadedBy = currentUserId,
-                    RequestedAt = now,
-                    MediaId = media.Id,
-                    MissionId = media.MissionId,
-                    AssetId = media.TowerId,
-                    TowerId = media.TowerId,
-                    PreferredModel = run.ModelName
-                };
-
-                if (_outboxRepository != null)
-                {
-                    await _outboxRepository.AddAsync(new OutboxMessage
-                    {
-                        Id = Guid.NewGuid(),
-                        MessageType = nameof(AIAnalysisRequestedEvent),
-                        Payload = JsonSerializer.Serialize(workerEvent),
-                        OccurredAt = now
-                    });
-                }
-                else
-                {
-                    pendingEvents.Add(workerEvent);
-                }
             }
 
             createdRuns.Add(new UploadedMediaRunItemDto
@@ -238,11 +201,6 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        foreach (var evt in pendingEvents)
-        {
-            await _eventPublisher.PublishAsync(evt);
-        }
 
         _logger.LogInformation(
             "Uploaded {FileCount} file(s) to MinIO and queued AI analysis batch {BatchId} under mission {MissionId}",

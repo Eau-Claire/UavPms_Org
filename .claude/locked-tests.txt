@@ -180,3 +180,5 @@ Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysi
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/LocalInspectionEvaluationScoringTests.cs
 
 # BE-REQ-211: Human Owner approved transport-only rename in locked Be203FieldReportUnitTests; assertions unchanged.
+
+# BE-REQ-212: Human Owner approved only the replacement of the legacy request-outbox check with durable queued-run and no Rabbit request assertions in AiBottomUpModularIntegrationTests.

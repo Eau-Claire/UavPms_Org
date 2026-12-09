@@ -46,14 +46,6 @@ x-service-environment: &service-environment
   RabbitMQ__Port: 5672
 
 
-  AIAnalysisResultMessaging__ExchangeName: ${AI_RESULT_EXCHANGE:-identity-exchange}
-  AIAnalysisResultMessaging__RoutingKey: ${AI_RESULT_ROUTING_KEY:-identity.event.aianalysisresultevent}
-  AIAnalysisResultMessaging__QueueName: ${AI_RESULT_QUEUE_NAME:-ai.analysis.result}
-  AIAnalysisResultMessaging__RetryQueueName: ${AI_RESULT_RETRY_QUEUE_NAME:-ai.analysis.result.retry}
-  AIAnalysisResultMessaging__DeadLetterExchangeName: ${AI_RESULT_DLX:-ai.analysis.result.dlx}
-  AIAnalysisResultMessaging__DeadLetterQueueName: ${AI_RESULT_DLQ:-ai.analysis.result.dead-letter}
-  AIAnalysisResultMessaging__RetryLimit: ${AI_RESULT_RETRY_LIMIT:-3}
-  AIAnalysisResultMessaging__RetryDelayMs: ${AI_RESULT_RETRY_DELAY_MS:-15000}
 
   # HiveMQ Cloud MQTT Telemetry Subscriber (TR-03..TR-06). Credentials live in server .env only.
   Mqtt__Enabled: ${MQTT_ENABLED:-false}
@@ -201,6 +193,9 @@ services:
 
     environment:
       <<: *service-environment
+      Modal__Url: ${Modal__Url:-}
+      Modal__Key: ${Modal__Key:-}
+      Modal__Secret: ${Modal__Secret:-}
 
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -214,22 +209,6 @@ services:
       - uavpms-infra
 
     restart: always
-
-
-  fastapi-ai:
-    image: ${FASTAPI_AI_IMAGE:-uavpms-fastapi-ai:latest}
-    container_name: uav-fastapi-ai
-
-    profiles:
-      - fastapi-ai
-
-    expose:
-      - "8000"
-
-    environment:
-      AI_SERVICE_KEY: ${AIService_ServiceKey}
-
-    restart: unless-stopped
 
 
   notificationservice:

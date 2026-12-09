@@ -30,13 +30,6 @@ public class RabbitMqEventPublisher : IEventPublisher
             return EventTopologyConstants.RoutingKeys.AiDetectionCompleted;
 
         var baseRoutingKey = $"identity.event.{eventName.ToLowerInvariant()}";
-        if (@event is AIAnalysisRequestedEvent aiAnalysisRequestedEvent)
-        {
-            return AIAnalysisRequestTopology.GetRoutingKey(
-                aiAnalysisRequestedEvent.PreferredModel,
-                aiAnalysisRequestedEvent.MediaType);
-        }
-
         return baseRoutingKey;
     }
 
@@ -47,9 +40,7 @@ public class RabbitMqEventPublisher : IEventPublisher
             using var connection = await _rabbitMqConnection.CreateConnectionAsync();
             using var channel = await connection.CreateChannelAsync();
 
-            var exchangeName = (@event is AIAnalysisRequestedEvent)
-                ? AIAnalysisRequestTopology.ExchangeName
-                : EventTopologyConstants.Exchange;
+            var exchangeName = EventTopologyConstants.Exchange;
 
             await channel.ExchangeDeclareAsync(
                 exchange: exchangeName,

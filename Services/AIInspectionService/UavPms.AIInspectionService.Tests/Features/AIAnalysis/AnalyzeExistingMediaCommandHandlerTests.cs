@@ -239,14 +239,6 @@ public class AnalyzeExistingMediaCommandHandlerTests
 
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
 
-        _eventPublisherMock.Verify(e => e.PublishAsync(It.Is<AIAnalysisRequestedEvent>(evt =>
-            evt.FileUrl == "http://storage/existing.jpg" &&
-            evt.MediaId == media.Id &&
-            evt.MissionId == missionId &&
-            evt.AssetId == towerId &&
-            evt.TowerId == towerId &&
-            evt.PreferredModel == "YOLO11" &&
-            evt.AnalysisType == "DefectDetection"
-        )), Times.Once);
+        _eventPublisherMock.VerifyNoOtherCalls();
     }
 }

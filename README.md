@@ -1,6 +1,6 @@
 # UAV-GridGuard PMS
 
-Backend for UAV-based power-line inspection management. The system is organized as a moderate distributed architecture: Ocelot API Gateway, four ASP.NET Core business services, RabbitMQ background consumers, Redis, PostgreSQL, MinIO object storage for media, and the existing independent FastAPI AI service integration.
+Backend for UAV-based power-line inspection management. The system is organized as a moderate distributed architecture: Ocelot API Gateway, four ASP.NET Core business services, RabbitMQ background consumers, Redis, PostgreSQL, MinIO object storage for media, and the existing direct Modal GPU integration.
 
 ## Architecture
 
@@ -14,7 +14,7 @@ Client / Swagger
             -> RabbitMQ publish DefectDetectedEvent
       -> NotificationService REST + SignalR + Hangfire
             -> RabbitMQ consumers
-      -> FastAPI AI service over HTTP when attached to the network
+      -> Modal GPU HTTPS via a PostgreSQL-backed background worker
 ```
 
 ## Services
@@ -24,7 +24,7 @@ Client / Swagger
 | API Gateway | Public routing, CORS, gateway health | `UavPms.ApiGateway` |
 | IdentityService | Login, OTP, refresh token, users, roles | `Services/IdentityService` |
 | OperationsService | Regions, substations, lines, towers, assets, missions, inspections, devices, monitor, audit logs | `Services/OperationsService` |
-| AIInspectionService | AI upload/orchestration, result-event processing, Vision Bridge, FastAPI/RabbitMQ integration | `Services/AIInspectionService` |
+| AIInspectionService | AI upload/orchestration, result handling, direct Modal HTTPS, business event publishing | `Services/AIInspectionService` |
 | NotificationService | Notifications, SignalR hub, Hangfire jobs, RabbitMQ consumers | `Services/NotificationService` |
 | Detection evaluation | In-process severity/risk calculation | `Services/AIInspectionService` |
 
@@ -54,11 +54,7 @@ Gateway: `http://localhost:5194`
 
 RabbitMQ management: `http://localhost:15672` (`guest` / `guest` by default)
 
-The FastAPI AI service source is not part of this repository. If you have its image, run it on the same Compose network with:
-
-```bash
-FASTAPI_AI_IMAGE=<your-fastapi-image> docker compose --profile fastapi-ai up -d --build
-```
+Pass the Modal HTTPS endpoint and proxy credentials to AIInspectionService via `Modal__Url`, `Modal__Key`, and `Modal__Secret` from the environment. Do not store credentials in version control. Both images and videos are processed as durable background jobs; the video path uses ffmpeg in the service image. Existing inter-service events continue to use RabbitMQ.
 
 ## Environment
 
@@ -202,7 +198,7 @@ RabbitMQ consumers are also meaningful background workers and are suitable for l
 |---|---|
 | Member 1 | Identity, JWT, users, roles |
 | Member 2 | Operations CRUD, EF Core, PostgreSQL schema |
-| Member 3 | AIInspectionService, FastAPI integration, detection evaluation |
+| Member 3 | AIInspectionService, Modal integration, detection evaluation |
 | Member 4 | NotificationService, RabbitMQ consumers, Hangfire, deployment |
 
 ## Defense 1.1 Changes

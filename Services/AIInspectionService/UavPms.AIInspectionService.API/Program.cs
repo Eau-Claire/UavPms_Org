@@ -85,21 +85,12 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
-
-if (!string.IsNullOrEmpty(builder.Configuration["RabbitMQ:HostName"]) &&
-    builder.Configuration.GetValue<bool>("MockAI:Enabled"))
-{
-    builder.Services.AddHostedService<MockAIAnalysisConsumer>();
-}
+builder.Services.AddHostedService<UavPms.AIInspectionService.Infrastructure.Services.DirectAiAnalysisWorker>();
 
 if (!string.IsNullOrEmpty(builder.Configuration["RabbitMQ:HostName"]))
 {
-    builder.Services.AddHostedService<AIAnalysisRequestTopologyInitializer>();
-    builder.Services.AddHostedService<AIAnalysisResultConsumer>();
     builder.Services.AddHostedService<InspectionMediaUploadedConsumer>();
     builder.Services.AddHostedService<OutboxDispatcher>();
-    // F3: lượt AI kẹt quá ngưỡng chuyển Failed để chạy lại được; chỉ cần khi có pipeline RabbitMQ thật.
-    builder.Services.AddHostedService<UavPms.AIInspectionService.Infrastructure.Services.AiRunTimeoutJob>();
 }
 
 builder.Services.AddCors(options =>
