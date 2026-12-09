@@ -1,8 +1,8 @@
 using System;
-using UavPms.InspectionEvaluationService.Application.Common.Options;
-using UavPms.InspectionEvaluationService.Domain.Enums;
+using UavPms.AIInspectionService.Application.Common.Options;
+using UavPms.AIInspectionService.Application.Common.Enums;
 
-namespace UavPms.InspectionEvaluationService.Application.Common.Utilities;
+namespace UavPms.AIInspectionService.Application.Common.Utilities;
 
 public static class DetectionEvaluationEngine
 {

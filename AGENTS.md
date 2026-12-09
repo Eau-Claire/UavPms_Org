@@ -44,7 +44,7 @@ node scripts/sync/generate-api-index.mjs                                        
 | OperationsService | `Services/OperationsService/` | Tài sản, UAV, MF01–MF03, check-in, MQTT telemetry RAM, bảo trì, báo cáo, settings; **sở hữu EF migration** |
 | AIInspectionService | `Services/AIInspectionService/` | Media, AI run (RabbitMQ ↔ FastAPI worker), review defect |
 | NotificationService | `Services/NotificationService/` | `Notifications`, SignalR `/hubs/notifications`, email Brevo, Hangfire |
-| InspectionEvaluationService | `Services/InspectionEvaluationService/` | Chấm detection qua gRPC (`Protos/`) |
+| Detection evaluation | `Services/AIInspectionService/` | Chấm detection nội bộ bằng `IInspectionEvaluationClient` |
 | Gateway | `UavPms.ApiGateway/` | Ocelot routing, auth, Swagger gộp |
 | Shared | `Shared/UavPms.Shared.Contracts/` | DTO/Enum/hằng dùng chung (`UserRoles`, events, `ApiResponse`) |
 
@@ -92,7 +92,7 @@ Không đọc: `docs/reports/**` (báo cáo đồ án, bị chặn), `../UavPms_
 | `spec-contract-architect` | Chốt yêu cầu mới thành `specs/<REQ-ID>/` (pha `SPEC`, không sửa code) |
 | `tdd-red-author` | Viết test RED cho FR/HC rồi khóa (pha `RED`) |
 | `dotnet-microservice-feature` | Thêm/sửa REST endpoint theo spec (pha `CODE`) |
-| `be-schema-and-async` | Chạm EF migration, PostGIS, gRPC, RabbitMQ, Hangfire, MQTT telemetry, SignalR |
+| `be-schema-and-async` | Chạm EF migration, PostGIS, RabbitMQ, Hangfire, MQTT telemetry, SignalR |
 | `cross-stack-bugfix` | Bug tích hợp BE–FE (`403`, thiếu field, lệch status/realtime) |
 | `uav-security-gate` | Sửa/review Identity, scope/IDOR, upload/EXIF/MinIO, tọa độ, logging, AuditLogs |
 | `qa-contract-verifier` | Phiên sạch sau code: kiểm route trùng, envelope, `401/403/404` |

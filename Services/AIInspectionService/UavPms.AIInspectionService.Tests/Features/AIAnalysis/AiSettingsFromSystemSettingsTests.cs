@@ -1,18 +1,17 @@
+using Microsoft.Extensions.Options;
+using UavPms.AIInspectionService.Application.Common.Options;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
-using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Moq;
 using UavPms.AIInspectionService.Application.Interfaces;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
-using UavPms.AIInspectionService.Infrastructure.Grpc;
 using UavPms.AIInspectionService.Infrastructure.Persistence;
 using UavPms.AIInspectionService.Infrastructure.Services;
-using UavPms.Grpc.InspectionEvaluation;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Interfaces;
 using UavPms.Shared.Contracts.Settings;
@@ -20,36 +19,30 @@ using Xunit;
 
 namespace UavPms.AIInspectionService.Tests.Features.AIAnalysis;
 
-/// <summary>
-/// P1-4: ngưỡng chấm Ai:* Admin chỉnh trên System Settings phải tới được InspectionEvaluationService (gửi kèm request gRPC),
-/// và AIInspectionService đọc setting không qua cache RAM 60 giây (Ops ghi DB, không xóa được cache của service này).
-/// </summary>
+/// <summary>Checks live Ai:* configuration without the old gRPC transport.</summary>
 public class AiSettingsFromSystemSettingsTests
 {
     [Fact]
-    public async Task EvaluationRequest_CarriesThresholdsFromSystemSettings()
+    public async Task Evaluation_UsesFreshThresholdsFromSystemSettings()
     {
-        EvaluateDetectionRequest? sent = null;
-        var grpc = new Mock<InspectionEvaluation.InspectionEvaluationClient>();
-        grpc.Setup(c => c.EvaluateDetectionAsync(It.IsAny<EvaluateDetectionRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
-            .Callback<EvaluateDetectionRequest, Metadata, DateTime?, CancellationToken>((r, _, _, _) => sent = r)
-            .Returns(new AsyncUnaryCall<EvaluateDetectionResponse>(
-                Task.FromResult(new EvaluateDetectionResponse { Severity = "Critical", RiskLevel = "ImmediateAction" }),
-                Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => new Metadata(), () => { }));
         var settings = new Mock<ISystemSettingService>();
-        settings.Setup(s => s.GetAiEvaluationSettingsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new AiEvaluationSettingsDto(0.7, 50, 40, 30, 40, 60));
-        var client = new GrpcInspectionEvaluationClient(grpc.Object, Mock.Of<ILogger<GrpcInspectionEvaluationClient>>(), settings.Object);
+        settings.SetupSequence(s => s.GetAiEvaluationSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiEvaluationSettingsDto(0.7, 50, 40, 30, 40, 60))
+            .ReturnsAsync(new AiEvaluationSettingsDto(0.8, 95, 75, 50, 45, 55));
+        var evaluator = new LocalInspectionEvaluationClient(
+            Options.Create(new EvaluationThresholdOptions()), Mock.Of<ILogger<LocalInspectionEvaluationClient>>(), settings.Object);
+        var request = new DetectionEvaluationRequest("RUST", "Rust", 0.9, true, Guid.NewGuid(), Guid.NewGuid(), "d1");
 
-        await client.EvaluateAsync(new DetectionEvaluationRequest("RUST", "Rust", 0.9, false, Guid.NewGuid(), Guid.NewGuid(), "d1"), CancellationToken.None);
+        var first = await evaluator.EvaluateAsync(request, CancellationToken.None);
+        var second = await evaluator.EvaluateAsync(request, CancellationToken.None);
 
-        sent!.Thresholds.Should().NotBeNull();
-        sent.Thresholds.EmergencyConfidenceThreshold.Should().Be(0.7);
-        sent.Thresholds.CriticalScoreThreshold.Should().Be(50);
-        sent.Thresholds.HighScoreThreshold.Should().Be(40);
-        sent.Thresholds.MediumScoreThreshold.Should().Be(30);
-        sent.Thresholds.EmergencyWeight.Should().Be(40);
-        sent.Thresholds.MaxConfidenceWeight.Should().Be(60);
+        first.PriorityScore.Should().Be(94);
+        first.Severity.Should().Be("Critical");
+        first.RiskLevel.Should().Be("ImmediateAction");
+        first.RequiresImmediateAlert.Should().BeTrue();
+        second.PriorityScore.Should().Be(95);
+        second.Severity.Should().Be("Critical");
+        settings.Verify(s => s.GetAiEvaluationSettingsAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]

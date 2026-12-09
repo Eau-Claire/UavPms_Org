@@ -85,8 +85,8 @@ public static class FieldReportRules
         throw new BusinessRuleException("INVALID_SEVERITY", "Severity must be 'Normal' or 'Emergency'.");
     }
 
-    /// <summary>Mã OTHER không gọi gRPC InspectionEvaluationService; các class AI vẫn gọi.</summary>
-    public static bool RequiresGrpcEvaluation(string? categoryCode)
+    /// <summary>Mã OTHER bỏ qua bộ chấm điểm detection; các class AI vẫn chấm.</summary>
+    public static bool RequiresDetectionEvaluation(string? categoryCode)
         => !string.Equals(categoryCode?.Trim(), OtherCategoryCode, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Đọc RiskScore &amp; SLA mặc định cho mã OTHER từ SystemSettings (0.6/7d Normal, 1.0/1d Emergency).</summary>
@@ -112,7 +112,7 @@ public static class FieldReportRules
         return (risk > 0 ? risk : defaultRisk, sla > 0 ? sla : defaultSla);
     }
 
-    /// <summary>Tính RiskScore thủ công/hiện trường: mã OTHER đọc SystemSettings (bỏ qua gRPC), class AI dùng SeverityWeight.</summary>
+    /// <summary>Tính RiskScore thủ công/hiện trường: mã OTHER đọc SystemSettings (bỏ qua bộ chấm điểm detection), class AI dùng SeverityWeight.</summary>
     public static async Task<double> ResolveManualRiskScoreAsync(
         string? categoryCode,
         double categorySeverityWeight,
@@ -120,7 +120,7 @@ public static class FieldReportRules
         ISystemSettingService? settingService,
         CancellationToken cancellationToken = default)
     {
-        if (!RequiresGrpcEvaluation(categoryCode))
+        if (!RequiresDetectionEvaluation(categoryCode))
         {
             var (risk, _) = await ResolveOtherRiskAndSlaAsync(severity, settingService, cancellationToken);
             return risk;

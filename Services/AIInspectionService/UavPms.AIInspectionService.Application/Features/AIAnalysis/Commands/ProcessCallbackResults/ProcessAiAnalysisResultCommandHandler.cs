@@ -311,7 +311,7 @@ public class ProcessAiAnalysisResultCommandHandler
                     }
 
                     DetectionEvaluationResult? evaluation = null;
-                    if (FieldReportRules.RequiresGrpcEvaluation(category.CategoryCode))
+                    if (FieldReportRules.RequiresDetectionEvaluation(category.CategoryCode))
                     {
                         evaluation = await _inspectionEvaluationClient.EvaluateAsync(
                             new DetectionEvaluationRequest(
@@ -329,7 +329,7 @@ public class ProcessAiAnalysisResultCommandHandler
                         ? anomaly.AnalystNotes
                         : $"AI evaluation: severity={evaluation.Severity}, risk={evaluation.RiskLevel}, score={evaluation.PriorityScore}. {evaluation.Reason}";
 
-                    // BE-REQ-210: mức khẩn của lỗi AI xác định duy nhất theo DefectCategory.IsEmergencyClass (bỏ gRPC Critical/RequiresImmediateAlert).
+                    // BE-REQ-210: mức khẩn của lỗi AI xác định duy nhất theo DefectCategory.IsEmergencyClass (không dùng Critical/RequiresImmediateAlert từ bộ chấm điểm).
                     var isEmergency = AnomalySeverityRules.IsEmergency(category.IsEmergencyClass, anomaly.Severity);
                     var resolvedSeverity = isEmergency
                         ? AnomalySeverityRules.SeverityEmergency

@@ -45,7 +45,6 @@ x-service-environment: &service-environment
   RabbitMQ__Password: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set in .env}
   RabbitMQ__Port: 5672
 
-  GrpcServices__InspectionEvaluationUrl: http://inspectionevaluationservice:8080
 
   AIAnalysisResultMessaging__ExchangeName: ${AI_RESULT_EXCHANGE:-identity-exchange}
   AIAnalysisResultMessaging__RoutingKey: ${AI_RESULT_ROUTING_KEY:-identity.event.aianalysisresultevent}
@@ -127,27 +126,6 @@ services:
       - operationsservice
       - aiinspectionservice
       - notificationservice
-      - inspectionevaluationservice
-
-    restart: always
-
-
-  inspectionevaluationservice:
-    image: uavpms-inspection-evaluation-service:latest
-    container_name: uav-inspection-evaluation-service
-
-    build:
-      context: .
-      dockerfile: Services/InspectionEvaluationService/UavPms.InspectionEvaluationService.API/Dockerfile
-
-    expose:
-      - "8080"
-      - "8081"
-
-    environment:
-      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
-      Grpc__Port: 8080
-      Health__Port: 8081
 
     restart: always
 
@@ -230,8 +208,6 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
-      inspectionevaluationservice:
-        condition: service_started
 
     networks:
       - default

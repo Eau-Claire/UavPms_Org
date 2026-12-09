@@ -26,9 +26,8 @@ flowchart LR
     subgraph BE["Backend (D:\UavPms_BEE — .NET 9 Microservices)"]
         ID["IdentityService (Auth, Silent Refresh, OTP, Users, Scope)"]
         OPS["OperationsService (Assets, Drone BIST/FC, Pre-Mission, Missions, Check-in GPS, MQTT Telemetry RAM-only, Maintenance, Reports, Settings)"]
-        AI_SVC["AIInspectionService (Upload EXIF/Video, AI Runs, Anomalies)"]
+        AI_SVC["AIInspectionService (Upload EXIF/Video, AI Runs, Anomalies, chấm điểm detection nội bộ)"]
         NOTIF["NotificationService (NotificationHub, SMTP Email, Hangfire Cron)"]
-        EVAL["InspectionEvaluationService (Internal gRPC)"]
         FASTAPI["FastAPI AI Worker (Defect Detection & Video Frame Capture)"]
     end
 
@@ -43,7 +42,6 @@ flowchart LR
     GIS --- UI
     MP -->|"MQTT Telemetry thật (RAM-only, delay <= 10s)"| OPS
     OCELOT --> ID & OPS & AI_SVC & NOTIF
-    OPS <-->|"gRPC"| EVAL
     AI_SVC <-->|"RabbitMQ"| FASTAPI
     ID & OPS & AI_SVC & NOTIF --> PG
     ID --> REDIS
@@ -251,7 +249,7 @@ flowchart LR
 #### 4C. Báo lỗi hiện trường & Gắn tài sản lỗi ([V3] — supersede `BE-REQ-005` FR-012)
 - **Gắn tài sản lỗi bắt buộc:** `DetectedAnomalies` bổ sung `TargetAssetType` (`Tower | Span`) + `SpanId` (nullable) song song `TowerId` (nullable); bắt buộc gắn đúng `Tower` hoặc `Span` trước khi duyệt (`Confirmed`) lỗi AI hoặc lưu lỗi thủ công *(thay thế quy tắc cho phép giữ `"Chưa gắn cột"` ở mục 4A và `BE-REQ-005` FR-012)*.
 - **Chuẩn chuỗi trạng thái DB/API:** Giữ nguyên chuỗi **`"Confirmed"`** trong DB và API (`UI: "Đã xác nhận"`); thuật ngữ `"Approved"` trong mô tả V3 đồng nghĩa với `Confirmed`.
-- **Danh mục lỗi:** 5 class AI chuẩn + mã cố định **`OTHER`** (chỉ dùng thủ công, bắt buộc mô tả `10–500` ký tự, tự chọn `Tower`/`Span` và `Severity` `Normal | Emergency`, bỏ qua gRPC `InspectionEvaluationService`). Giá trị `RiskScore`/SLA mặc định của `OTHER` cấu hình trong `SystemSettings`: `Normal` lấy mức thấp nhất của 5 class AI (`SeverityWeight = 0.6`, `IsEmergencyClass = false`, SLA `Maintenance:StandardSlaDays = 7` ngày); `Emergency` lấy mức cao nhất (`SeverityWeight = 1.0`, `IsEmergencyClass = true`, SLA `Maintenance:EmergencySlaDays = 1` ngày).
+- **Danh mục lỗi:** 5 class AI chuẩn + mã cố định **`OTHER`** (chỉ dùng thủ công, bắt buộc mô tả `10–500` ký tự, tự chọn `Tower`/`Span` và `Severity` `Normal | Emergency`, bỏ qua bước chấm điểm detection nội bộ). Giá trị `RiskScore`/SLA mặc định của `OTHER` cấu hình trong `SystemSettings`: `Normal` lấy mức thấp nhất của 5 class AI (`SeverityWeight = 0.6`, `IsEmergencyClass = false`, SLA `Maintenance:StandardSlaDays = 7` ngày); `Emergency` lấy mức cao nhất (`SeverityWeight = 1.0`, `IsEmergencyClass = true`, SLA `Maintenance:EmergencySlaDays = 1` ngày).
 - **Luồng báo lỗi hiện trường:**
   - `Technician` và `Inspector` báo lỗi trong phạm vi **`UserGeographicScopes`** (vùng gán trực tiếp, không kế thừa vùng con; không giới hạn theo assignment): chọn `Tower`/`Span` + mô tả + nhiều ảnh/video (bảng nối `AnomalyMedia`, `DetectedAnomalies.MediaId` nullable).
   - Không bắt GPS cho báo lỗi hiện trường (bỏ nhập GPS tay, bỏ chép tọa độ cột) và **không đẩy ảnh hiện trường qua FastAPI AI** (`AiProcessingStatus = Skipped`; ảnh/video chuyến bay UAV vẫn xử lý GPS và AI như hiện tại).

@@ -1,4 +1,4 @@
-namespace UavPms.InspectionEvaluationService.Domain.Enums;
+namespace UavPms.AIInspectionService.Application.Common.Enums;
 
 public enum EvaluationRiskLevel
 {

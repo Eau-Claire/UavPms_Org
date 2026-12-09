@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\Services\InspectionEvaluationService\UavPms.InspectionEvaluationService.Application\UavPms.InspectionEvaluationService.Application.csproj" />
-    <ProjectReference Include="..\..\..\Services\InspectionEvaluationService\UavPms.InspectionEvaluationService.Domain\UavPms.InspectionEvaluationService.Domain.csproj" />
+    <ProjectReference Include="..\..\..\Services\AIInspectionService\UavPms.AIInspectionService.Application\UavPms.AIInspectionService.Application.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
