@@ -141,7 +141,7 @@ public class AiBottomUpModularIntegrationTests
         }, CancellationToken.None);
         await forbiddenAct.Should().ThrowAsync<ForbiddenException>();
 
-        // 2. Assigned Analyst requests Cloud AIAnalysisRun -> persisted as Queued and creates AIAnalysisRequestedEvent in Outbox
+        // 2. Assigned Analyst requests Cloud AIAnalysisRun -> persisted as Queued with no AI inference request in Outbox
         var analyzeHandler = new AnalyzeExistingMediaCommandHandler(
             new GenericRepository<Mission>(db),
             new InspectionMediaRepository(db),
@@ -164,8 +164,11 @@ public class AiBottomUpModularIntegrationTests
         queued.Status.Should().Be(AIAnalysisStatus.Queued);
         var runId = queued.Id;
 
-        var outboxRequested = await db.OutboxMessages.SingleAsync(m => m.MessageType == nameof(AIAnalysisRequestedEvent));
-        outboxRequested.Payload.Should().Contain(runId.ToString());
+        var persisted = await db.AIAnalysisRuns.AsNoTracking().SingleAsync(run => run.Id == runId);
+        persisted.MediaId.Should().Be(mediaId);
+        persisted.Status.Should().Be(AIAnalysisStatus.Queued);
+        var inferenceRequestExists = await db.OutboxMessages.AnyAsync(message => message.MessageType == "AIAnalysisRequestedEvent");
+        inferenceRequestExists.Should().BeFalse();
 
         // 3. AI Worker finishes and callback invokes ProcessAiAnalysisResultCommandHandler with raw label "raw_flashover"
         var evalClient = new Mock<IInspectionEvaluationClient>();
