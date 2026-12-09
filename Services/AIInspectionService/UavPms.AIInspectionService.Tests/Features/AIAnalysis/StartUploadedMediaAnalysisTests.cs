@@ -44,9 +44,7 @@ public sealed class StartUploadedMediaAnalysisTests
 
         replay.Should().Be(first);
         requestRepo.Verify(x => x.AddAsync(It.IsAny<AIAnalysisRun>()), Times.Once);
-        publisher.Verify(x => x.PublishAsync(It.Is<AIAnalysisRequestedEvent>(e =>
-            e.RequestId == first && e.FileUrl == upload.FileUrl && e.MediaType == "Image" &&
-            e.MissionId == missionId && e.AssetId == towerId && e.UploadedBy == uploaderId)), Times.Exactly(2));
+        publisher.VerifyNoOtherCalls();
         persisted!.ExecutionLocation.Should().Be(AIAnalysisRun.Cloud);
         persisted.RequestedBy.Should().Be(uploaderId);
         persisted.SourceEventId.Should().Be(upload.EventId);
@@ -79,6 +77,6 @@ public sealed class StartUploadedMediaAnalysisTests
         await handler.Handle(new StartUploadedMediaAnalysisCommand(upload), CancellationToken.None);
 
         requestRepo.Verify(x => x.AddAsync(It.IsAny<AIAnalysisRun>()), Times.Once);
-        publisher.Verify(x => x.PublishAsync(It.Is<AIAnalysisRequestedEvent>(e => e.AssetId == null && e.MediaType == "Video")), Times.Once);
+        publisher.VerifyNoOtherCalls();
     }
 }

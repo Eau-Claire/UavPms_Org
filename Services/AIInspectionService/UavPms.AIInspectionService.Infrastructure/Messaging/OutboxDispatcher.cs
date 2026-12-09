@@ -25,7 +25,7 @@ public sealed class OutboxDispatcher : BackgroundService
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var publisher = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
             var messages = await db.OutboxMessages.Where(x => x.PublishedAt == null &&
-                    (x.MessageType == nameof(AIAnalysisRequestedEvent) ||
+                    (
                      x.MessageType == nameof(DefectDetectedEvent) ||
                      x.MessageType == nameof(AiDetectionCompletedEvent) ||
                      x.MessageType == nameof(AIAnalysisStatusChangedEvent)))
@@ -51,8 +51,6 @@ public sealed class OutboxDispatcher : BackgroundService
 
     private static Task PublishAsync(IEventPublisher publisher, string messageType, string payload) => messageType switch
     {
-        nameof(AIAnalysisRequestedEvent) => publisher.PublishAsync(
-            JsonSerializer.Deserialize<AIAnalysisRequestedEvent>(payload) ?? throw new JsonException("Invalid AI request outbox payload.")),
         nameof(DefectDetectedEvent) => publisher.PublishAsync(
             JsonSerializer.Deserialize<DefectDetectedEvent>(payload) ?? throw new JsonException("Invalid defect outbox payload.")),
         nameof(AiDetectionCompletedEvent) => publisher.PublishAsync(

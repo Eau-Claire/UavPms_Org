@@ -319,9 +319,7 @@ public class AiInspectionPipelineTests
         savedRun.Status.Should().Be(AIAnalysisStatus.Queued);
         savedRun.ModelName.Should().Be("RF-DETR");
 
-        var outboxMsg = await context.OutboxMessages.SingleAsync();
-        outboxMsg.MessageType.Should().Be(nameof(AIAnalysisRequestedEvent));
-        outboxMsg.Payload.Should().Contain(savedRun.Id.ToString());
+        (await context.OutboxMessages.AnyAsync(message => message.MessageType == "AIAnalysisRequestedEvent")).Should().BeFalse();
     }
 
     private static ProcessAiAnalysisResultCommandHandler CreateCallbackHandler(ApplicationDbContext context)

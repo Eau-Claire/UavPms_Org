@@ -1,6 +1,6 @@
 # UAV-PMS — Tài liệu Đặc tả Hệ thống Tổng thể (Master BA & Architecture Spec v2.2 + Phạm vi V3 đã chốt)
 
-> **Vai trò tài liệu**: Nguồn sự thật duy nhất (*Single Source of Truth*) cho toàn bộ hệ thống **UAV Powerline Monitoring System (UAV-PMS)** bao phủ **Database (PostgreSQL/PostGIS) → Backend (.NET 9 Microservices + FastAPI AI) → Hợp đồng OpenAPI / SignalR (thông báo) / MQTT (telemetry) → Frontend (Angular 21 + Local-only GIS)** — sẵn sàng cho bất kỳ AI Agent hoặc kỹ sư mới (Zero-Context) đọc một lần và làm đúng ngay.
+> **Vai trò tài liệu**: Nguồn sự thật duy nhất (*Single Source of Truth*) cho toàn bộ hệ thống **UAV Powerline Monitoring System (UAV-PMS)** bao phủ **Database (PostgreSQL/PostGIS) → Backend (.NET 9 Microservices + Modal GPU) → Hợp đồng OpenAPI / SignalR (thông báo) / MQTT (telemetry) → Frontend (Angular 21 + Local-only GIS)** — sẵn sàng cho bất kỳ AI Agent hoặc kỹ sư mới (Zero-Context) đọc một lần và làm đúng ngay.
 > Bản **v2.2** (`2026-12-06`): kế thừa v2.0 (chốt `2026-11-27`) + §4 phân quyền theo [`specs/BE-REQ-005-final-rc`](../specs/BE-REQ-005-final-rc/spec.md) (BD-02/06/07/12, `2026-11-29`) + chốt kỹ thuật **C-04: Telemetry qua MQTT RAM-only, SignalR chỉ `/hubs/notifications`**. Chi tiết từng endpoint: [`docs/contracts/rbac-matrix.md`](contracts/rbac-matrix.md); realtime: [`docs/contracts/realtime-events.md`](contracts/realtime-events.md). Khi có mâu thuẫn với tài liệu cũ (`v1.0`, `v2.0`, doc đã xóa), **tài liệu này có quyền ưu tiên cao nhất** (song hành với `.specify/memory/constitution.md`).
 > **Mở rộng V3 (`BE-REQ-201..206`, đã chốt quyết định `2026-12-06` & áp `constitution.md` v3.0):** Các mục đánh dấu **[V3]** bổ sung luồng lưới 110kV (`TransmissionLine → Tower & Span`), tầng Dự án (`InspectionProject`), báo lỗi hiện trường, phiếu bảo trì V3 (`410 Gone` cho `/materials`), Analyst độc lập AI & cắt frame video, và Báo cáo Snapshot bất biến. Phần V3 này **supersede `FR-012`, `FR-013`, `FR-014`, `FR-015`** và **bổ sung `FR-008`** của [`specs/BE-REQ-005-final-rc/spec.md`](../specs/BE-REQ-005-final-rc/spec.md) (không sửa file spec `BE-REQ-005`). Chi tiết đối chiếu xem tại [`docs/v3/V3_CONFLICT_REPORT.md`](v3/V3_CONFLICT_REPORT.md).
 
@@ -28,7 +28,7 @@ flowchart LR
         OPS["OperationsService (Assets, Drone BIST/FC, Pre-Mission, Missions, Check-in GPS, MQTT Telemetry RAM-only, Maintenance, Reports, Settings)"]
         AI_SVC["AIInspectionService (Upload EXIF/Video, AI Runs, Anomalies, chấm điểm detection nội bộ)"]
         NOTIF["NotificationService (NotificationHub, SMTP Email, Hangfire Cron)"]
-        FASTAPI["FastAPI AI Worker (Defect Detection & Video Frame Capture)"]
+        MODAL["Modal GPU (Defect Detection)"]
     end
 
     subgraph INFRA["Hạ tầng Dữ liệu"]
@@ -42,7 +42,7 @@ flowchart LR
     GIS --- UI
     MP -->|"MQTT Telemetry thật (RAM-only, delay <= 10s)"| OPS
     OCELOT --> ID & OPS & AI_SVC & NOTIF
-    AI_SVC <-->|"RabbitMQ"| FASTAPI
+    AI_SVC -->|"HTTPS"| MODAL
     ID & OPS & AI_SVC & NOTIF --> PG
     ID --> REDIS
     OPS & AI_SVC & NOTIF --> RMQ
@@ -228,7 +228,7 @@ flowchart LR
      - **Không bắt buộc chọn cột điện lúc upload** (`TowerId` có thể để trống).
      - Backend / AI Worker đọc **metadata EXIF GPS** (`GPSLatitude`, `GPSLongitude`) của file ảnh gốc trước khi xử lý.
    - **Upload Video** (≤ 200 MB; `video/mp4`):
-     - Video quay từ Drone mang thông số GPS live trên luồng/hình. Khi FastAPI AI Worker phát hiện lỗi trên video sẽ **tự động chụp màn hình (trích xuất frame chứa lỗi)** lưu ảnh frame + timestamp/giây + tọa độ GPS tại thời điểm lỗi.
+     - Video quay từ Drone mang thông số GPS live trên luồng/hình. Khi AIInspectionService nhận được kết quả phát hiện lỗi trên video sẽ **tự động chụp màn hình (trích xuất frame chứa lỗi)** lưu ảnh frame + timestamp/giây + tọa độ GPS tại thời điểm lỗi.
    - FE chỉ upload file, **không có UI chọn mô hình AI (`preferredModel`)**; `Inspector` sau khi nộp nhận thông báo kết quả nộp/phân tích (Thành công / Thất bại).
 2. **Tự động gắn Cột điện gần nhất & Chỉnh sửa thủ công**:
    - Sau khi AI xử lý xong: nếu ảnh hoặc frame video có tọa độ GPS (từ EXIF hoặc GPS live), hệ thống tự tính khoảng cách tới danh sách cột trong `MissionTargets` và **tự động gắn `TowerId` với cột điện gần nhất**.
@@ -252,7 +252,7 @@ flowchart LR
 - **Danh mục lỗi:** 5 class AI chuẩn + mã cố định **`OTHER`** (chỉ dùng thủ công, bắt buộc mô tả `10–500` ký tự, tự chọn `Tower`/`Span` và `Severity` `Normal | Emergency`, bỏ qua bước chấm điểm detection nội bộ). Giá trị `RiskScore`/SLA mặc định của `OTHER` cấu hình trong `SystemSettings`: `Normal` lấy mức thấp nhất của 5 class AI (`SeverityWeight = 0.6`, `IsEmergencyClass = false`, SLA `Maintenance:StandardSlaDays = 7` ngày); `Emergency` lấy mức cao nhất (`SeverityWeight = 1.0`, `IsEmergencyClass = true`, SLA `Maintenance:EmergencySlaDays = 1` ngày).
 - **Luồng báo lỗi hiện trường:**
   - `Technician` và `Inspector` báo lỗi trong phạm vi **`UserGeographicScopes`** (vùng gán trực tiếp, không kế thừa vùng con; không giới hạn theo assignment): chọn `Tower`/`Span` + mô tả + nhiều ảnh/video (bảng nối `AnomalyMedia`, `DetectedAnomalies.MediaId` nullable).
-  - Không bắt GPS cho báo lỗi hiện trường (bỏ nhập GPS tay, bỏ chép tọa độ cột) và **không đẩy ảnh hiện trường qua FastAPI AI** (`AiProcessingStatus = Skipped`; ảnh/video chuyến bay UAV vẫn xử lý GPS và AI như hiện tại).
+  - Không bắt GPS cho báo lỗi hiện trường (bỏ nhập GPS tay, bỏ chép tọa độ cột) và **không đẩy ảnh hiện trường qua AI dự đoán** (`AiProcessingStatus = Skipped`; ảnh/video chuyến bay UAV vẫn xử lý GPS và AI như hiện tại).
   - Nếu chọn mức `Emergency`, bắn thông báo ngay cho `Analyst` (không chờ AI).
   - `Analyst` xác nhận (`Confirmed` / Approve) → hệ thống sinh 1 `MaintenanceTicket` trạng thái `Open` để `Manager` phân công; từ chối (`Rejected`) → không sinh phiếu.
   - Nếu phát hiện lỗi mới trong lúc xử lý phiếu bảo trì khác, được tham chiếu `SourceTicketId` của phiếu gốc nhưng không ghi nhận việc sửa lỗi mới bên trong phiếu cũ.

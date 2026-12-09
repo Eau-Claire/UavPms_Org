@@ -17,6 +17,8 @@ public sealed class InspectionMediaUploadedConsumer : BackgroundService
     public const string RoutingKey = EventTopologyConstants.RoutingKeys.InspectionMediaUploaded;
     public const string LegacyQueueName = "ai.inspection-media.uploaded";
     public const string LegacyRoutingKey = EventTopologyConstants.RoutingKeys.LegacyInspectionMediaUploaded;
+    private const string LegacyUploadExchange = "identity-exchange";
+    private const string ExistingUploadDeadLetterExchange = "ai.analysis.dlx";
     private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(5);
     private readonly RabbitMqConnection _connectionFactory;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -43,19 +45,19 @@ public sealed class InspectionMediaUploadedConsumer : BackgroundService
                 
                 // Declare primary standardized exchange
                 await channel.ExchangeDeclareAsync(EventTopologyConstants.Exchange, ExchangeType.Topic, true, false, cancellationToken: stoppingToken);
-                await channel.ExchangeDeclareAsync(AIAnalysisRequestTopology.DeadLetterExchangeName, ExchangeType.Fanout, true, false, cancellationToken: stoppingToken);
+                await channel.ExchangeDeclareAsync(ExistingUploadDeadLetterExchange, ExchangeType.Fanout, true, false, cancellationToken: stoppingToken);
 
                 // Declare standardized queue
                 await channel.QueueDeclareAsync(QueueName, true, false, false,
-                    new Dictionary<string, object?> { ["x-dead-letter-exchange"] = AIAnalysisRequestTopology.DeadLetterExchangeName },
+                    new Dictionary<string, object?> { ["x-dead-letter-exchange"] = ExistingUploadDeadLetterExchange },
                     cancellationToken: stoppingToken);
 
                 await channel.QueueBindAsync(QueueName, EventTopologyConstants.Exchange, RoutingKey, cancellationToken: stoppingToken);
                 await channel.QueueBindAsync(QueueName, EventTopologyConstants.Exchange, LegacyRoutingKey, cancellationToken: stoppingToken);
 
                 // Also support legacy exchange binding for backward compatibility
-                await channel.ExchangeDeclareAsync(AIAnalysisRequestTopology.ExchangeName, ExchangeType.Topic, true, false, cancellationToken: stoppingToken);
-                await channel.QueueBindAsync(QueueName, AIAnalysisRequestTopology.ExchangeName, LegacyRoutingKey, cancellationToken: stoppingToken);
+                await channel.ExchangeDeclareAsync(LegacyUploadExchange, ExchangeType.Topic, true, false, cancellationToken: stoppingToken);
+                await channel.QueueBindAsync(QueueName, LegacyUploadExchange, LegacyRoutingKey, cancellationToken: stoppingToken);
 
                 await channel.BasicQosAsync(0, 1, false, stoppingToken);
 

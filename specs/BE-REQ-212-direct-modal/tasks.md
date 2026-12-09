@@ -1,0 +1,3 @@
+- Freeze and lock failing durable-run assertion.
+- Implement direct background execution and remove legacy inference transport.
+- Verify unit, real PostgreSQL, Docker image, and unchanged REST contract.
