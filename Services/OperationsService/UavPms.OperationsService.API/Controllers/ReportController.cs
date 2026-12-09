@@ -3,14 +3,11 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Asp.Versioning;
 using MediatR;
+using UavPms.OperationsService.Application.Features.Reports.Commands;
+using UavPms.OperationsService.Application.Common.Exceptions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using UavPms.OperationsService.Application.Features.Reports.Commands.ApproveReport;
-using UavPms.OperationsService.Application.Features.Reports.Commands.CreateReport;
-using UavPms.OperationsService.Application.Features.Reports.Commands.DeleteReport;
-using UavPms.OperationsService.Application.Features.Reports.Commands.RejectReport;
-using UavPms.OperationsService.Application.Features.Reports.Commands.SubmitReport;
-using UavPms.OperationsService.Application.Features.Reports.Commands.UpdateReport;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using UavPms.OperationsService.Application.Features.Reports.Queries.DownloadReport;
 using UavPms.OperationsService.Application.Features.Reports.Queries.GetReportById;
 using UavPms.OperationsService.Application.Features.Reports.Queries.GetReportsPaged;
@@ -22,9 +19,11 @@ namespace UavPms.OperationsService.API.Controllers;
 [ApiController]
 [Route("api/v{version:apiVersion}/reports")]
 [ApiVersion("1.0")]
-// Báo cáo (spec §4): Inspector không có quyền; Technician chỉ xem danh sách; tạo/sửa/xuất cho Admin, Manager, Analyst.
-// Báo cáo kiểm tra: SystemAdmin, Manager, Analyst; Inspector và Technician không xem (rà RBAC 02/12).
-[Authorize(Roles = UserRoles.AdminManagerAnalyst)]
+[Authorize(Roles = UserRoles.AdminAndManager)]
+[ProducesResponseType(typeof(ApiResponse), 400)]
+[ProducesResponseType(typeof(ApiResponse), 401)]
+[ProducesResponseType(typeof(ApiResponse), 403)]
+[ProducesResponseType(typeof(ApiResponse), 404)]
 public class ReportController : ControllerBase
 {
     private readonly ISender _mediator;
@@ -38,6 +37,7 @@ public class ReportController : ControllerBase
     /// Lấy danh sách báo cáo có hỗ trợ phân trang, tìm kiếm và bộ lọc server-side.
     /// </summary>
     [HttpGet]
+    [ProducesResponseType(typeof(ApiResponse), 200)]
     public async Task<IActionResult> GetPaged(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
@@ -46,7 +46,8 @@ public class ReportController : ControllerBase
         [FromQuery] Guid? regionId = null,
         [FromQuery] string? search = null,
         [FromQuery] string? sortBy = null,
-        [FromQuery] string? sortOrder = null)
+        [FromQuery] string? sortOrder = null,
+        [FromQuery] Guid? sourceId = null)
     {
         var query = new GetReportsPagedQuery(
             page,
@@ -56,7 +57,8 @@ public class ReportController : ControllerBase
             regionId,
             search,
             sortBy,
-            sortOrder
+            sortOrder,
+            sourceId
         );
         var result = await _mediator.Send(query);
         return Ok(new ApiResponse(true, "Lấy danh sách báo cáo thành công.", result));
@@ -66,6 +68,7 @@ public class ReportController : ControllerBase
     /// Lấy số liệu thống kê tổng hợp báo cáo theo loại và trạng thái.
     /// </summary>
     [HttpGet("statistics")]
+    [ProducesResponseType(typeof(ApiResponse), 200)]
     public async Task<IActionResult> GetStatistics(
         [FromQuery] DateTimeOffset? from = null,
         [FromQuery] DateTimeOffset? to = null,
@@ -80,6 +83,7 @@ public class ReportController : ControllerBase
     /// Lấy thông tin chi tiết một báo cáo theo ID.
     /// </summary>
     [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(ApiResponse), 200)]
     public async Task<IActionResult> GetById(Guid id)
     {
         var query = new GetReportByIdQuery(id);
@@ -87,127 +91,81 @@ public class ReportController : ControllerBase
         return Ok(new ApiResponse(true, "Lấy thông tin báo cáo thành công.", result));
     }
 
-    /// <summary>
-    /// Tạo mới báo cáo quản trị (trạng thái mặc định: draft).
-    /// </summary>
+    /// <summary>Tạo phiên bản mới cho biên bản nhiệm vụ đã hoàn tất.</summary>
     [HttpPost]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
+    [ProducesResponseType(typeof(ApiResponse), 201)]
+    [ProducesResponseType(typeof(ApiResponse), 409)]
     public async Task<IActionResult> Create([FromBody] CreateReportRequest request)
     {
-        var command = new CreateReportCommand(
-            request.Title,
-            request.Type,
-            request.RegionId,
-            request.MissionIds,
-            request.Description,
-            request.DateFrom,
-            request.DateTo
-        );
-        var result = await _mediator.Send(command);
-        return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse(true, "Tạo báo cáo thành công.", result));
+        if (string.Equals(request.Type, "ClosedTicket", StringComparison.OrdinalIgnoreCase))
+            throw new BusinessRuleException(ConflictErrorCodes.ReportReadOnly, "Biên bản nghiệm thu chỉ được sinh khi đóng phiếu.");
+        if (!string.Equals(request.Type, "MissionAudit", StringComparison.OrdinalIgnoreCase))
+            throw new BusinessRuleException("REPORT_TYPE_UNSUPPORTED", "Chỉ nhiệm vụ đã hoàn tất có thể tạo phiên bản mới.");
+        if (!request.MissionId.HasValue || request.RegionId.HasValue || request.MissionIds?.Count > 0)
+            throw new BusinessRuleException("REPORT_SOURCE_REQUIRED", "Chỉ nhận một mã nhiệm vụ; hệ thống tự xác định vùng.");
+        var result = await _mediator.Send(new CreateMissionReportRevision(request.MissionId.Value));
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse(true, "Đã tạo phiên bản biên bản mới.", result));
     }
 
-    /// <summary>
-    /// Cập nhật thông tin báo cáo (chỉ cho phép khi ở trạng thái draft).
-    /// </summary>
+    /// <summary>Giữ route tương thích; báo cáo hiện là tài liệu chỉ đọc.</summary>
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
-    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateReportRequest request)
-    {
-        var command = new UpdateReportCommand(
-            id,
-            request.Title,
-            request.Description,
-            request.RegionId,
-            request.MissionIds,
-            request.DateFrom,
-            request.DateTo
-        );
-        var result = await _mediator.Send(command);
-        return Ok(new ApiResponse(true, "Cập nhật báo cáo thành công.", result));
-    }
+    [ProducesResponseType(typeof(ApiResponse), 409)]
+    public Task<IActionResult> Update(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] UpdateReportRequest? request) => DenyWriteAsync(id);
 
-    /// <summary>
-    /// Xóa mềm báo cáo (chỉ cho phép khi ở trạng thái draft).
-    /// </summary>
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
-    public async Task<IActionResult> Delete(Guid id)
-    {
-        var command = new DeleteReportCommand(id);
-        await _mediator.Send(command);
-        return Ok(new ApiResponse(true, "Xóa báo cáo thành công."));
-    }
+    [ProducesResponseType(typeof(ApiResponse), 409)]
+    public Task<IActionResult> Delete(Guid id) => DenyWriteAsync(id);
 
-    /// <summary>
-    /// Gửi báo cáo lên cấp quản lý duyệt (chuyển draft -> pending).
-    /// </summary>
     [HttpPut("{id:guid}/submit")]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
-    public async Task<IActionResult> Submit(Guid id)
-    {
-        var command = new SubmitReportCommand(id);
-        var result = await _mediator.Send(command);
-        return Ok(new ApiResponse(true, "Gửi duyệt báo cáo thành công.", result));
-    }
+    [ProducesResponseType(typeof(ApiResponse), 409)]
+    public Task<IActionResult> Submit(Guid id) => DenyWriteAsync(id);
 
-    /// <summary>
-    /// Phê duyệt báo cáo (chuyển pending -> approved).
-    /// </summary>
     [HttpPut("{id:guid}/approve")]
-    [Authorize(Roles = UserRoles.AdminAndManager)]
-    public async Task<IActionResult> Approve(Guid id)
-    {
-        var command = new ApproveReportCommand(id);
-        var result = await _mediator.Send(command);
-        return Ok(new ApiResponse(true, "Phê duyệt báo cáo thành công.", result));
-    }
+    [ProducesResponseType(typeof(ApiResponse), 409)]
+    public Task<IActionResult> Approve(Guid id) => DenyWriteAsync(id);
 
-    /// <summary>
-    /// Từ chối báo cáo kèm lý do (chuyển pending -> draft).
-    /// </summary>
     [HttpPut("{id:guid}/reject")]
-    [Authorize(Roles = UserRoles.AdminAndManager)]
-    public async Task<IActionResult> Reject(Guid id, [FromBody] RejectReportRequest request)
+    [ProducesResponseType(typeof(ApiResponse), 409)]
+    public Task<IActionResult> Reject(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RejectReportRequest? request) => DenyWriteAsync(id);
+
+    private async Task<IActionResult> DenyWriteAsync(Guid id)
     {
-        var command = new RejectReportCommand(id, request.Reason);
-        var result = await _mediator.Send(command);
-        return Ok(new ApiResponse(true, "Từ chối duyệt báo cáo thành công.", result));
+        await _mediator.Send(new DenyReportMutation(id));
+        return Conflict(new ApiResponse(false, "Báo cáo chỉ đọc."));
     }
 
-    /// <summary>
-    /// Sinh trực tiếp tệp PDF/Excel từ dữ liệu hiện tại (báo cáo không lưu tệp). Giữ để tương thích, tương đương /download.
-    /// </summary>
+    /// <summary>Phát hành PDF từ JSON cố định. Gọi lại trả đúng bản đã phát hành.</summary>
     [HttpPost("{id:guid}/generate")]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
-    public Task<IActionResult> Generate(Guid id, [FromQuery] string format = "pdf") => Download(id, format);
+    [ProducesResponseType(typeof(FileStreamResult), 200, "application/pdf")]
+    [ProducesResponseType(typeof(ApiResponse), 409)]
+    public Task<IActionResult> Generate(Guid id, [FromQuery] string format = "pdf") => SendPdfAsync(id, format, true);
 
-    /// <summary>
-    /// Tải báo cáo dạng PDF/Excel, sinh trực tiếp theo template từ dữ liệu hiện tại.
-    /// </summary>
+    /// <summary>Tải PDF đã phát hành. Biên bản V3 chưa phát hành trả 409.</summary>
     [HttpGet("{id:guid}/download")]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
-    public async Task<IActionResult> Download(Guid id, [FromQuery] string format = "pdf")
+    [ProducesResponseType(typeof(FileStreamResult), 200, "application/pdf")]
+    [ProducesResponseType(typeof(ApiResponse), 409)]
+    public Task<IActionResult> Download(Guid id, [FromQuery] string format = "pdf") => SendPdfAsync(id, format, false);
+
+    private async Task<IActionResult> SendPdfAsync(Guid id, string format, bool generate)
     {
-        var query = new DownloadReportQuery(id, format);
-        var result = await _mediator.Send(query);
+        var result = await _mediator.Send(new DownloadReportQuery(id, format, generate));
         return File(result.FileStream, result.ContentType, result.FileName);
     }
 }
 
-// Các Request DTOs được khai báo ở cuối Controller theo quy chuẩn conventions.md
 public record CreateReportRequest(
-    string Title,
-    string Type,
+    string? Title = null,
+    string? Type = null,
     Guid? RegionId = null,
     List<Guid>? MissionIds = null,
     string? Description = null,
     DateTimeOffset? DateFrom = null,
-    DateTimeOffset? DateTo = null
+    DateTimeOffset? DateTo = null,
+    Guid? MissionId = null
 );
 
 public record UpdateReportRequest(
-    string Title,
+    string? Title = null,
     string? Description = null,
     Guid? RegionId = null,
     List<Guid>? MissionIds = null,
@@ -215,6 +173,4 @@ public record UpdateReportRequest(
     DateTimeOffset? DateTo = null
 );
 
-public record RejectReportRequest(
-    string Reason
-);
+public record RejectReportRequest(string? Reason = null);

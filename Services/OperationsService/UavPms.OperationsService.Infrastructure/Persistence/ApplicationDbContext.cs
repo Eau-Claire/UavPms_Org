@@ -29,7 +29,6 @@ public class ApplicationDbContext : DbContext
     public DbSet<Uav> Uavs => Set<Uav>();
     public DbSet<Mission> Missions => Set<Mission>();
     public DbSet<MissionCommunicationLog> MissionCommunicationLogs => Set<MissionCommunicationLog>();
-    public DbSet<InspectionSchedule> InspectionSchedules => Set<InspectionSchedule>();
     public DbSet<MissionAssignment> MissionAssignments => Set<MissionAssignment>();
     public DbSet<MissionCheckIn> MissionCheckIns => Set<MissionCheckIn>();
     public DbSet<ResourceBooking> ResourceBookings => Set<ResourceBooking>();
@@ -41,8 +40,6 @@ public class ApplicationDbContext : DbContext
     public DbSet<DefectCategory> DefectCategories => Set<DefectCategory>();
     public DbSet<DetectedAnomaly> DetectedAnomalies => Set<DetectedAnomaly>();
     public DbSet<AnomalyMedia> AnomalyMedia => Set<AnomalyMedia>();
-    public DbSet<EmergencyAlert> EmergencyAlerts => Set<EmergencyAlert>();
-    public DbSet<AlertEscalation> AlertEscalations => Set<AlertEscalation>();
     public DbSet<IncidentReport> IncidentReports => Set<IncidentReport>();
     public DbSet<MaintenanceTicket> MaintenanceTickets => Set<MaintenanceTicket>();
     public DbSet<MaintenanceTicketRework> MaintenanceTicketReworks => Set<MaintenanceTicketRework>();

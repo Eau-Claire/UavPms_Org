@@ -721,6 +721,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         // Tự lưu MissionFlightLog từ telemetry tích lũy trên RAM nếu chưa có flight log upload tay.
         await TrySaveFlightLogFromTelemetryAsync(m, ct);
 
+        await ReportSnapshotCapture.CaptureMissionAsync(_db, m, _current.UserId, ct);
         Audit(m.Id, "MISSION_COMPLETED");
         await SaveConcurrency(ct);
 
@@ -1686,22 +1687,6 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                 throw new BusinessRuleException("REJECT_REASON_REQUIRED", "Cần nhập lý do khi từ chối khuyết tật.");
             anomaly.Reject(_current.UserId, request.ReviewNotes, request.AnalystFeedbackJson);
 
-            // Tự động Resolve các EmergencyAlert đang Open của bất thường bị từ chối (false positive)
-            var activeAlerts = await _db.EmergencyAlerts
-                .Where(a => a.AnomalyId == anomaly.Id && a.Status == "Open" && !a.IsDeleted)
-                .ToListAsync(ct);
-            var now = DateTime.UtcNow;
-            foreach (var activeAlert in activeAlerts)
-            {
-                activeAlert.Status = "Resolved";
-                activeAlert.ResolvedAt = now;
-                activeAlert.ReviewedById = _current.UserId;
-                if (!string.IsNullOrWhiteSpace(request.ReviewNotes))
-                {
-                    activeAlert.Notes = request.ReviewNotes;
-                }
-                activeAlert.UpdatedAt = now;
-            }
         }
 
         Audit(mission.Id, isApproved ? "DETECTION_APPROVED" : "DETECTION_REJECTED");

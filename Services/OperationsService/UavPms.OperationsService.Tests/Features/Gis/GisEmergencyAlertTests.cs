@@ -45,7 +45,6 @@ public class GisEmergencyAlertTests
             Id = Guid.NewGuid(), TicketCode = "MT-1", AnomalyId = normalWithEmergencyTicket.Id, Priority = TicketPriority.Emergency
         });
         // Dòng legacy còn Open trỏ vào sự cố đã xử lý xong không được hiện thành cảnh báo.
-        context.EmergencyAlerts.Add(new EmergencyAlert { Id = Guid.NewGuid(), AnomalyId = resolvedEmergency.Id, Priority = "Critical", Status = "Open" });
         await context.SaveChangesAsync();
 
         var repository = new GisRepository(context, new GeographicAccessFilter(context, user.Object));

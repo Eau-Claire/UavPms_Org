@@ -34,7 +34,7 @@
 | Bay (`start`) | Chỉ từ `Ready`; `Inspector` đã check-in hoặc `SystemAdmin` | `MissionLifecycleService` |
 | Tiến độ từng cột | `SystemAdmin`; `Inspector` được giao đã Accept; chỉ khi `InProgress`; bỏ qua cần lý do 5–500 ký tự | `RecordTargetProgressAsync` |
 | Phiếu bảo trì | Admin tất cả; `Manager` phiếu trong vùng (`Tower`/`Span`/`Mission`: create chỉ khi `Confirmed` & chưa có phiếu mở, assign, due-date, trả làm lại bắt buộc `reworkReason` → `MaintenanceTicketReworks`, đóng bắt buộc `verificationNotes`, hủy bắt buộc `cancelReason` giữ nguyên `DetectedAnomaly`); `Technician` phiếu được giao **hoặc** phiếu `Open` của mission mình. Start (`StartedAt` bất biến)/proof/gửi nghiệm thu (`≥1 Before` + `≥1 After` + `RootCause`/`CorrectiveAction`/`ExecutionMethod`/`ActualCompletedAt`): **chỉ Technician được giao** (`D-07`, Admin/Manager → `403`). `POST /materials` đã gỡ hẳn ở V3 (`BE-REQ-204b`) | `MaintenanceTicketService`, `MaintenanceTicketController` |
-| Báo cáo | Theo vùng được gán (không vùng: chỉ Admin); `Inspector` không xem | `ReportRepository` |
+| Báo cáo | Chỉ SystemAdmin toàn hệ thống hoặc Manager đúng vùng gán trực tiếp; không kế thừa vùng cha. Inspector, Analyst và Technician không truy cập /reports. | `ReportRepository` |
 | Gán vùng cho user | `SystemAdmin` tùy ý; `Manager` chỉ vùng của chính mình | `SetUserGeographicScopesCommandHandler` |
 | Tuyến dây & khoảng cột (`/lines*`, `/spans*`) | Đọc: 5 role theo vùng trực tiếp (ngoài vùng `404`). Ghi/reorder: `SystemAdmin`, `Manager` theo vùng trực tiếp (`403 REGION_OUTSIDE_MANAGER_SCOPE`; 3 role thực thi `403`) | `GeographicAccessFilter`, `RegionScopeAuthorizer`, `TransmissionLineController`, `SpanController` |
 | Cột điện / bản đồ | Vùng được gán, hoặc cột của nhiệm vụ/phiếu đang được giao (ngoài vùng khi GET `{id}` → `404`). Ghi/import: `SystemAdmin`, `Manager` trong vùng (`403 REGION_OUTSIDE_MANAGER_SCOPE`) | `GeographicAccessFilter`, `RegionScopeAuthorizer`, `TowerController` |
@@ -238,17 +238,17 @@
 | GET | `/regions/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PATCH | `/regions/{id}/status` | ✓ |  |  |  |  |
 | PUT | `/regions/{id}` | ✓ | ✓ |  |  |  |
-| GET | `/reports` | ✓ | ✓ |  | ✓ |  |
-| POST | `/reports` | ✓ | ✓ |  | ✓ |  |
-| DELETE | `/reports/{id}` | ✓ | ✓ |  | ✓ |  |
-| GET | `/reports/{id}` | ✓ | ✓ |  | ✓ |  |
-| PUT | `/reports/{id}` | ✓ | ✓ |  | ✓ |  |
+| GET | `/reports` | ✓ | ✓ |  |  |  |
+| POST | `/reports` | ✓ | ✓ |  |  |  |
+| DELETE | `/reports/{id}` | ✓ | ✓ |  |  |  |
+| GET | `/reports/{id}` | ✓ | ✓ |  |  |  |
+| PUT | `/reports/{id}` | ✓ | ✓ |  |  |  |
 | PUT | `/reports/{id}/approve` | ✓ | ✓ |  |  |  |
-| GET | `/reports/{id}/download` | ✓ | ✓ |  | ✓ |  |
-| POST | `/reports/{id}/generate` | ✓ | ✓ |  | ✓ |  |
+| GET | `/reports/{id}/download` | ✓ | ✓ |  |  |  |
+| POST | `/reports/{id}/generate` | ✓ | ✓ |  |  |  |
 | PUT | `/reports/{id}/reject` | ✓ | ✓ |  |  |  |
-| PUT | `/reports/{id}/submit` | ✓ | ✓ |  | ✓ |  |
-| GET | `/reports/statistics` | ✓ | ✓ |  | ✓ |  |
+| PUT | `/reports/{id}/submit` | ✓ | ✓ |  |  |  |
+| GET | `/reports/statistics` | ✓ | ✓ |  |  |  |
 | GET | `/spans` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/spans/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/system-settings` | ✓ |  |  |  |  |
@@ -268,3 +268,9 @@
 | GET | `/uavs/{droneId}/inspections/latest` | ✓ | ✓ | ✓ |  | ✓ |
 | GET | `/users/{userId}/geographic-scopes` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PUT | `/users/{userId}/geographic-scopes` | ✓ | ✓ |  |  |  |
+
+### BE-REQ-206: Quyền báo cáo V3
+
+- Chỉ SystemAdmin và Manager được gọi tất cả route /reports; thiếu JWT trả 401. Manager sai phạm vi nhận 404 khi truy theo ID và 403 khi xin tạo phiên bản mới từ nguồn ngoài vùng trực tiếp.
+- PUT/DELETE/submit/approve/reject vẫn giữ route; bản đã tạo chỉ đọc, trả 409 REPORT_READ_ONLY. List, chi tiết và thống kê chỉ trả bản ghi trong phạm vi.
+- POST generate chỉ phát hành PDF V3, GET download chỉ lấy bản đã phát hành; định dạng khác PDF trả 400 REPORT_FORMAT_UNSUPPORTED, chưa phát hành trả 409 REPORT_PDF_NOT_GENERATED. Lịch sử không có snapshot không được xuất từ dữ liệu hiện tại.

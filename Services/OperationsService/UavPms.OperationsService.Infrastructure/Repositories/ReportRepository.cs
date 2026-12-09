@@ -1,3 +1,5 @@
+using System.Threading;
+using UavPms.OperationsService.Application.Common.Exceptions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,7 +40,7 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
         }
     }
 
-    public async Task<(IReadOnlyList<Report> Items, int TotalCount)> GetReportsPagedAsync(
+    public Task<(IReadOnlyList<Report> Items, int TotalCount)> GetReportsPagedAsync(
         int page,
         int pageSize,
         ReportType? type = null,
@@ -47,11 +49,24 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
         string? searchTerm = null,
         string? sortBy = null,
         string? sortOrder = null)
+        => ReadPageAsync(null, page, pageSize, type, status, regionId, searchTerm, sortBy, sortOrder);
+
+    public Task<(IReadOnlyList<Report> Items, int TotalCount)> GetReportsBySourcePagedAsync(Guid sourceId,
+        int page, int pageSize, ReportType? type, ReportStatus? status, Guid? regionId,
+        string? searchTerm, string? sortBy, string? sortOrder)
+        => ReadPageAsync(sourceId, page, pageSize, type, status, regionId, searchTerm, sortBy, sortOrder);
+
+    private async Task<(IReadOnlyList<Report> Items, int TotalCount)> ReadPageAsync(Guid? sourceId,
+        int page, int pageSize, ReportType? type, ReportStatus? status, Guid? regionId,
+        string? searchTerm, string? sortBy, string? sortOrder)
     {
         var query = VisibleReports
             .Include(r => r.Region)
             .Include(r => r.CreatedByUser)
             .Where(r => !r.IsDeleted);
+
+        if (sourceId.HasValue)
+            query = query.Where(r => r.SourceId == sourceId.Value);
 
         if (type.HasValue)
         {
@@ -105,6 +120,62 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
             .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted);
     }
 
+    public async Task<Report> CreateMissionRevisionAsync(Guid missionId, CancellationToken ct)
+    {
+        var current = _context.CurrentUser;
+        return await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+            // Serialize version assignment on the existing mission, without trusting the request for region.
+            await _context.Database.ExecuteSqlInterpolatedAsync($"""
+                SELECT "Id" FROM "Missions" WHERE "Id" = {missionId} FOR UPDATE
+                """, ct);
+            var mission = await _context.Missions.AsNoTracking().SingleOrDefaultAsync(m => m.Id == missionId, ct)
+                ?? throw new NotFoundException("Mission", missionId);
+            if (current == null || !RegionScope.IsSystemAdmin(current) &&
+                (!await RegionScope.IsGrantedAsync(_context, current, mission.RegionId, ct)))
+                throw new ForbiddenException("Không có quyền lập biên bản cho nhiệm vụ ngoài vùng được gán.");
+            if (mission.Status != MissionStatus.Completed || mission.MissionCode.StartsWith(MissionCodes.StandalonePrefix))
+                throw new BusinessRuleException(ConflictErrorCodes.ReportSourceUnavailable, "Chỉ lập phiên bản mới cho nhiệm vụ vận hành đã hoàn tất.");
+            var latest = await _context.Reports.Where(r => r.SourceId == missionId && r.Type == ReportType.MissionAudit)
+                .MaxAsync(r => r.Version, ct);
+            if (latest == null)
+                throw new BusinessRuleException(ConflictErrorCodes.ReportSourceUnavailable, "Nhiệm vụ chưa có biên bản phiên bản đầu.");
+            var revision = await ReportSnapshotCapture.CaptureMissionAsync(_context, mission, current.UserId, ct, latest.Value + 1)
+                ?? throw new BusinessRuleException(ConflictErrorCodes.ReportSourceUnavailable, "Không lập được phiên bản biên bản mới.");
+            await _context.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return revision;
+        });
+    }
+
+    public async Task<byte[]?> GetOrPersistPdfAsync(Guid reportId, Func<string, CancellationToken, Task<byte[]>> render, CancellationToken ct)
+    {
+        return await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+            // Re-read inside the lock so simultaneous export requests share the same stored PDF.
+            await _context.Database.ExecuteSqlInterpolatedAsync($"""
+                SELECT "Id" FROM "Reports" WHERE "Id" = {reportId} FOR UPDATE
+                """, ct);
+            var data = await VisibleReports.AsNoTracking().Where(r => r.Id == reportId && !r.IsDeleted)
+                .Select(r => new { r.Snapshot, r.PdfBytes, r.SourceId }).SingleOrDefaultAsync(ct);
+            if (data == null)
+                return null;
+            if (data.PdfBytes is { Length: > 0 })
+                return data.PdfBytes;
+            if (data.SourceId == null || string.IsNullOrWhiteSpace(data.Snapshot))
+                throw new BusinessRuleException(ConflictErrorCodes.ReportSourceUnavailable, "Không có bản chụp hợp lệ để xuất PDF.");
+
+            var bytes = await render(data.Snapshot, ct);
+            var written = await VisibleReports.Where(r => r.Id == reportId && !r.IsDeleted && r.PdfBytes == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.PdfBytes, bytes), ct);
+            if (written != 1)
+                return null;
+            await transaction.CommitAsync(ct);
+            return bytes;
+        });
+    }
     private IQueryable<DetectedAnomaly> AnomaliesInScope(Report report)
     {
         // FR-015: báo cáo vận hành không tính defect của nhiệm vụ standalone.
@@ -149,7 +220,7 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
 
     public Task<int> CountAnomaliesForReportAsync(Report report)
     {
-        if (report.Status == ReportStatus.Approved && !string.IsNullOrWhiteSpace(report.Snapshot))
+        if ((report.SourceId != null || report.Status == ReportStatus.Approved) && !string.IsNullOrWhiteSpace(report.Snapshot))
         {
             try
             {
@@ -165,7 +236,7 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
             }
         }
 
-        return AnomaliesInScope(report).CountAsync();
+        return report.SourceId == null ? AnomaliesInScope(report).CountAsync() : Task.FromResult(0);
     }
 
     public async Task<IReadOnlyList<DetectedAnomaly>> GetAnomaliesForReportAsync(Report report)

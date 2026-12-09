@@ -38,7 +38,6 @@ public class ProcessAiAnalysisResultCommandHandler
     private readonly IGenericRepository<OutboxMessage> _outboxRepository;
     private readonly ILogger<ProcessAiAnalysisResultCommandHandler> _logger;
     private readonly ISystemSettingService _systemSettingService;
-    private readonly IGenericRepository<EmergencyAlert>? _alertRepo;
     private readonly IMissionTowerLocator? _towerLocator;
     private readonly IFrameGpsReader? _frameGpsReader;
 
@@ -70,7 +69,6 @@ public class ProcessAiAnalysisResultCommandHandler
         _eventPublisher = eventPublisher;
         _outboxRepository = outboxRepository;
         _logger = logger;
-        _alertRepo = alertRepo;
         _towerLocator = towerLocator;
         _frameGpsReader = frameGpsReader;
     }
@@ -277,8 +275,6 @@ public class ProcessAiAnalysisResultCommandHandler
 
                     // Cloud result replaces awaiting-review results from earlier runs of the same defect:
                     // same media and category, nearby frame and overlapping box (IoU >= 0.5), see DetectionMatcher.
-                    // Chỉ chuyển một cảnh báo legacy đang Open sang defect mới để không nhân bản cảnh báo cũ.
-                    var movedOpenAlert = false;
                     foreach (var prior in matchingPriors)
                     {
                         prior.SupersededById = anomaly.Id;
@@ -290,24 +286,6 @@ public class ProcessAiAnalysisResultCommandHandler
                         await _anomalyRepo.UpdateAsync(prior);
                         priorCandidates.Remove(prior);
 
-                        if (_alertRepo != null)
-                        {
-                            var priorAlerts = await _alertRepo.FindAsync(
-                                a => a.AnomalyId == prior.Id && !a.IsDeleted, track: true);
-                            if (priorAlerts != null)
-                            {
-                                foreach (var priorAlert in priorAlerts)
-                                {
-                                    if (!movedOpenAlert && priorAlert.Status == "Open")
-                                    {
-                                        priorAlert.AnomalyId = anomaly.Id;
-                                        priorAlert.UpdatedAt = DateTime.UtcNow;
-                                        await _alertRepo.UpdateAsync(priorAlert);
-                                        movedOpenAlert = true;
-                                    }
-                                }
-                            }
-                        }
                     }
 
                     DetectionEvaluationResult? evaluation = null;
@@ -335,7 +313,7 @@ public class ProcessAiAnalysisResultCommandHandler
                         ? AnomalySeverityRules.SeverityEmergency
                         : AnomalySeverityRules.SeverityNormal;
 
-                    // Spec §2 / FR-013: không sinh EmergencyAlert legacy mới; cảnh báo cũ (nếu có) đã được chuyển sang defect mới ở trên.
+                    // Spec §2 / FR-013: không sinh EmergencyAlert legacy mới.
 
                     await QueueEventAsync(new AiDetectionCompletedEvent
                     {

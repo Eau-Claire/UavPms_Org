@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **148 path / 189 operation.** Thiếu response schema 200: **122/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **139/189**.
+> **148 path / 189 operation.** Thiếu response schema 200: **116/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **128/189**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -169,17 +169,17 @@
 | GET | `/regions/{id}` | Region | — | operations_ApiResponse |  |
 | PUT | `/regions/{id}` | Region | operations_UpdateRegionRequest | operations_ApiResponse |  |
 | PATCH | `/regions/{id}/status` | Region | operations_SetRegionStatusRequest | operations_ApiResponse |  |
-| GET | `/reports` | Report | — | — | q: page,pageSize,type,status,regionId,search,sortBy,sortOrder |
-| POST | `/reports` | Report | operations_CreateReportRequest | — |  |
+| GET | `/reports` | Report | — | operations_ApiResponse | q: page,pageSize,type,status,regionId,search,sortBy,sortOrder,sourceId |
+| POST | `/reports` | Report | operations_CreateReportRequest | operations_ApiResponse |  |
 | DELETE | `/reports/{id}` | Report | — | — |  |
-| GET | `/reports/{id}` | Report | — | — |  |
+| GET | `/reports/{id}` | Report | — | operations_ApiResponse |  |
 | PUT | `/reports/{id}` | Report | operations_UpdateReportRequest | — |  |
 | PUT | `/reports/{id}/approve` | Report | — | — |  |
-| GET | `/reports/{id}/download` | Report | — | — | q: format |
-| POST | `/reports/{id}/generate` | Report | — | — | q: format |
+| GET | `/reports/{id}/download` | Report | — | string | q: format |
+| POST | `/reports/{id}/generate` | Report | — | string | q: format |
 | PUT | `/reports/{id}/reject` | Report | operations_RejectReportRequest | — |  |
 | PUT | `/reports/{id}/submit` | Report | — | — |  |
-| GET | `/reports/statistics` | Report | — | — | q: from,to,period |
+| GET | `/reports/statistics` | Report | — | operations_ApiResponse | q: from,to,period |
 | GET | `/spans` | Span | — | operations_ApiResponse | q: page,pageSize,regionId,transmissionLineId,includeInactive,search,sortBy,sortOrder |
 | GET | `/spans/{id}` | Span | — | operations_ApiResponse |  |
 | GET | `/system-settings` | SystemSettings | — | — | q: category |

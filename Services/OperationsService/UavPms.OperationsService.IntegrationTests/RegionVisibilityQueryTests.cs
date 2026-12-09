@@ -22,7 +22,7 @@ public class RegionVisibilityQueryTests
 
     public RegionVisibilityQueryTests(PostgresFixture pg) => _pg = pg;
 
-    /// <summary>Một nhiệm vụ có ảnh, defect Confirmed, cảnh báo Open và một Drone, tất cả thuộc vùng của site.</summary>
+    /// <summary>Một nhiệm vụ có ảnh, defect Confirmed và một Drone, tất cả thuộc vùng của site.</summary>
     private static async Task<(Guid MissionId, Guid DroneId)> SeedMissionDataAsync(ApplicationDbContext db, Mf01Seed.Site site, int categoryId)
     {
         var droneId = await Mf01Seed.AddDroneAsync(db, site.Tag, "VIS", regionId: site.RegionId);
@@ -41,8 +41,7 @@ public class RegionVisibilityQueryTests
             Id = Guid.NewGuid(), MediaId = media.Id, CategoryId = categoryId, TowerId = site.TowerIds[0],
             BoundingBox = "{}", ConfidenceScore = 0.9, ValidationStatus = "Confirmed", AnalystNotes = ""
         };
-        db.AddRange(mission, media, anomaly,
-            new EmergencyAlert { Id = Guid.NewGuid(), AnomalyId = anomaly.Id, Status = "Open", Priority = "Critical" });
+        db.AddRange(mission, media, anomaly);
         await db.SaveChangesAsync();
         return (mission.Id, droneId);
     }

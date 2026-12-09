@@ -41,7 +41,7 @@ public class RbacTighteningTests
     [InlineData(nameof(ReportController.GetById))]
     public void Reports_AreNotVisibleToTechnician(string action)
     {
-        Roles(typeof(ReportController), action).Should().BeEquivalentTo(UserRoles.SystemAdmin, UserRoles.Manager, UserRoles.Analyst);
+        Roles(typeof(ReportController), action).Should().BeEquivalentTo(UserRoles.SystemAdmin, UserRoles.Manager);
     }
 
     [Fact]

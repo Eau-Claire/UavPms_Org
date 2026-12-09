@@ -25,7 +25,8 @@ public sealed class SharedSchemaMappingTests
         using var context = CreateNpgsqlContext();
         var tables = context.Model.GetEntityTypes().Select(e => e.GetTableName()).ToList();
 
-        tables.Should().Contain(new[] { "AIAnalysisRuns", "UAVs", "MissionAssignments", "DetectedAnomalies", "InspectionMedia", "EmergencyAlerts", "MaintenanceTickets" });
+        tables.Should().Contain(new[] { "AIAnalysisRuns", "UAVs", "MissionAssignments", "DetectedAnomalies", "InspectionMedia", "MaintenanceTickets" });
+        tables.Should().NotContain("EmergencyAlerts");
         tables.Should().NotContain(new[] { "AIAnalysisRequests", "AssetComponents", "Uavs" });
     }
 

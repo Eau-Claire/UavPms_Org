@@ -8,14 +8,10 @@ using FluentAssertions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
+using UavPms.OperationsService.Application.Features.Reports.Commands;
+using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.API.Controllers;
 using UavPms.OperationsService.Application.Common.DTOs;
-using UavPms.OperationsService.Application.Features.Reports.Commands.ApproveReport;
-using UavPms.OperationsService.Application.Features.Reports.Commands.CreateReport;
-using UavPms.OperationsService.Application.Features.Reports.Commands.DeleteReport;
-using UavPms.OperationsService.Application.Features.Reports.Commands.RejectReport;
-using UavPms.OperationsService.Application.Features.Reports.Commands.SubmitReport;
-using UavPms.OperationsService.Application.Features.Reports.Commands.UpdateReport;
 using UavPms.OperationsService.Application.Features.Reports.DTOs;
 using UavPms.OperationsService.Application.Features.Reports.Queries.DownloadReport;
 using UavPms.OperationsService.Application.Features.Reports.Queries.GetReportById;
@@ -104,10 +100,10 @@ public class ReportControllerTests
         // Arrange
         var reportId = Guid.NewGuid();
         var detailDto = CreateFakeReportDetail(reportId, "BC-2026-0002", "Báo cáo mới", "draft");
-        _mediatorMock.Setup(m => m.Send(It.IsAny<CreateReportCommand>(), It.IsAny<CancellationToken>()))
+        _mediatorMock.Setup(m => m.Send(It.IsAny<CreateMissionReportRevision>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(detailDto);
 
-        var request = new CreateReportRequest("Báo cáo mới", "defect");
+        var request = new CreateReportRequest(Type: "MissionAudit", MissionId: Guid.NewGuid());
 
         // Act
         var result = await _controller.Create(request);
@@ -123,109 +119,31 @@ public class ReportControllerTests
     }
 
     [Fact]
-    public async Task Update_ShouldReturnOkWithApiResponse()
+    public async Task MutationRoutesRequireTheReadOnlyGuard()
     {
-        // Arrange
-        var reportId = Guid.NewGuid();
-        var detailDto = CreateFakeReportDetail(reportId, "BC-2026-0003", "Tiêu đề đã sửa", "draft");
-        _mediatorMock.Setup(m => m.Send(It.IsAny<UpdateReportCommand>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(detailDto);
+        var id = Guid.NewGuid();
+        _mediatorMock.Setup(m => m.Send(It.Is<DenyReportMutation>(c => c.ReportId == id), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new BusinessRuleException("REPORT_READ_ONLY", "Biên bản chỉ đọc."));
 
-        var request = new UpdateReportRequest("Tiêu đề đã sửa");
-
-        // Act
-        var result = await _controller.Update(reportId, request);
-
-        // Assert
-        var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
-        var apiResponse = okResult.Value.Should().BeOfType<ApiResponse>().Subject;
-        apiResponse.Success.Should().BeTrue();
-        apiResponse.Data.Should().Be(detailDto);
+        Func<Task<IActionResult>>[] calls =
+        [
+            () => _controller.Update(id, new UpdateReportRequest()),
+            () => _controller.Delete(id),
+            () => _controller.Submit(id),
+            () => _controller.Approve(id),
+            () => _controller.Reject(id, new RejectReportRequest())
+        ];
+        foreach (var call in calls)
+            (await Assert.ThrowsAsync<BusinessRuleException>(call)).Code.Should().Be("REPORT_READ_ONLY");
+        _mediatorMock.Verify(m => m.Send(It.Is<DenyReportMutation>(c => c.ReportId == id), It.IsAny<CancellationToken>()), Times.Exactly(5));
     }
-
     [Fact]
-    public async Task Delete_ShouldReturnOkWithApiResponse()
+    public async Task Generate_ShouldUseExplicitPublication()
     {
-        // Arrange
-        var reportId = Guid.NewGuid();
-        _mediatorMock.Setup(m => m.Send(It.Is<DeleteReportCommand>(c => c.Id == reportId), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-
-        // Act
-        var result = await _controller.Delete(reportId);
-
-        // Assert
-        var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
-        var apiResponse = okResult.Value.Should().BeOfType<ApiResponse>().Subject;
-        apiResponse.Success.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task Submit_ShouldReturnOkWithApiResponse()
-    {
-        // Arrange
-        var reportId = Guid.NewGuid();
-        var detailDto = CreateFakeReportDetail(reportId, "BC-2026-0004", "Báo cáo gửi duyệt", "pending");
-        _mediatorMock.Setup(m => m.Send(It.Is<SubmitReportCommand>(c => c.Id == reportId), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(detailDto);
-
-        // Act
-        var result = await _controller.Submit(reportId);
-
-        // Assert
-        var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
-        var apiResponse = okResult.Value.Should().BeOfType<ApiResponse>().Subject;
-        apiResponse.Success.Should().BeTrue();
-        apiResponse.Data.Should().Be(detailDto);
-    }
-
-    [Fact]
-    public async Task Approve_ShouldReturnOkWithApiResponse()
-    {
-        // Arrange
-        var reportId = Guid.NewGuid();
-        var detailDto = CreateFakeReportDetail(reportId, "BC-2026-0005", "Báo cáo đã duyệt", "approved");
-        _mediatorMock.Setup(m => m.Send(It.Is<ApproveReportCommand>(c => c.Id == reportId), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(detailDto);
-
-        // Act
-        var result = await _controller.Approve(reportId);
-
-        // Assert
-        var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
-        var apiResponse = okResult.Value.Should().BeOfType<ApiResponse>().Subject;
-        apiResponse.Success.Should().BeTrue();
-        apiResponse.Data.Should().Be(detailDto);
-    }
-
-    [Fact]
-    public async Task Reject_ShouldReturnOkWithApiResponse()
-    {
-        // Arrange
-        var reportId = Guid.NewGuid();
-        var detailDto = CreateFakeReportDetail(reportId, "BC-2026-0006", "Báo cáo bị từ chối", "draft");
-        _mediatorMock.Setup(m => m.Send(It.Is<RejectReportCommand>(c => c.Id == reportId && c.Reason == "Chưa đủ dữ liệu"), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(detailDto);
-
-        var request = new RejectReportRequest("Chưa đủ dữ liệu");
-
-        // Act
-        var result = await _controller.Reject(reportId, request);
-
-        // Assert
-        var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
-        var apiResponse = okResult.Value.Should().BeOfType<ApiResponse>().Subject;
-        apiResponse.Success.Should().BeTrue();
-        apiResponse.Data.Should().Be(detailDto);
-    }
-
-    [Fact]
-    public async Task Generate_ShouldStreamLiveFile_SameAsDownload()
-    {
-        // Arrange: báo cáo không lưu tệp, /generate sinh trực tiếp giống /download
+        // Arrange: Generate explicitly asks the query to publish the frozen PDF.
         var reportId = Guid.NewGuid();
         var stream = new MemoryStream(Encoding.UTF8.GetBytes("live pdf"));
-        _mediatorMock.Setup(m => m.Send(It.Is<DownloadReportQuery>(q => q.Id == reportId && q.Format == "pdf"), It.IsAny<CancellationToken>()))
+        _mediatorMock.Setup(m => m.Send(It.Is<DownloadReportQuery>(q => q.Id == reportId && q.Format == "pdf" && q.Generate), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ReportFileDownloadDto(stream, "application/pdf", "BC-2026-0007.pdf"));
 
         // Act

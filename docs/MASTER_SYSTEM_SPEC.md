@@ -86,7 +86,7 @@ flowchart LR
 - **Hệ quản trị CSDL**: **PostgreSQL + PostGIS** (`Npgsql` EF Core 9 + `NetTopologySuite`), mô hình **Shared Database**.
 - **Hiện trạng gốc tại commit `eb1cbd2`**: 42 bảng nghiệp vụ + 3 bảng hệ thống (`__EFMigrationsHistory`, `spatial_ref_sys`, Hangfire) = 45 bảng.
 - **Chính sách dọn & điều chỉnh DB bắt buộc (qua EF Core Migration trên GitHub Actions — cấm chạy tay SQL DROP lên DB)**:
-  1. **DROP 4 bảng thừa**: `EmergencyAlerts`, `AlertEscalations`, `IncidentReports`, `InspectionSchedules`.
+  1. **BE-REQ-206:** Dọn `EmergencyAlerts`, `AlertEscalations`, `InspectionSchedules` qua migration đã duyệt; giữ `IncidentReports` vì nghiệp vụ sự cố nhiệm vụ còn dùng.
   2. **Không lưu Telemetry xuống DB**: Bỏ hoàn toàn lệnh `INSERT`/`UPDATE` telemetry khi bay; có thể **DROP luôn bảng `DroneTelemetry`** (còn **37 bảng nghiệp vụ**) hoặc giữ rỗng không ghi.
   3. **Sửa ràng buộc Media**: `InspectionMedia.MissionId` thành **nullable** (phục vụ Standalone Test của `Analyst`/`SystemAdmin`); `TowerId` trên `InspectionMedia` & `DetectedAnomalies` **nullable** (upload ảnh không cần chọn cột trước, gắn qua EXIF GPS sau AI hoặc để trống khi trên tuyến/Standalone).
 
@@ -132,7 +132,7 @@ flowchart LR
 | **Xem danh sách & chi tiết Defect trong Nhiệm vụ** | **✅** | **✅ *(trong vùng)*** | **✅ *(được giao + trong vùng)*** | **✅ *(được giao + trong vùng)*** | **✅ *(được giao + trong vùng)*** |
 | **Duyệt Defect (`Approve` / `Reject`), đổi cột thủ công, chạy lại AI** | **✅** | ❌ | ❌ | **✅ *(Analyst được giao + trong vùng)*** | ❌ |
 | Xem Dashboard (`monitor/*`) | ✅ | ✅ *(nhiệm vụ được xem)* | ✅ *(nhiệm vụ được xem)* | ✅ *(nhiệm vụ được xem)* | ✅ *(nhiệm vụ được xem)* |
-| Xem Báo cáo (`Reports` PDF/Excel) | ✅ | ✅ *(trong vùng)* | ❌ | ✅ *(trong vùng)* | Xem danh sách |
+| Xem và xuất Báo cáo (`/reports*`, PDF) | ✅ | ✅ *(trong vùng gán trực tiếp)* | ❌ | ❌ | ❌ |
 | Giao / Đóng Phiếu bảo trì (`MaintenanceTickets`) | ✅ | ✅ *(trong vùng)* | ❌ | ❌ | ❌ |
 | Xử lý Phiếu bảo trì, cập nhật vật tư & ảnh minh chứng trước/sau | **❌ *(chỉ quản lý/gia hạn/đóng)*** | Xem / Duyệt đóng | ❌ | ❌ | ✅ *(chỉ Technician được giao phiếu)* |
 
@@ -309,6 +309,7 @@ flowchart LR
    - **[V3 — RBAC & Giới hạn phạm vi]:** Nhóm `/reports*` V3 **chỉ `Manager` (trong vùng) và `SystemAdmin` truy cập**; `Inspector`, `Analyst`, `Technician` nhận **`403`**. V3 chỉ triển khai 2 loại PDF:
      1. **Báo cáo Audit Toàn trình theo Nhiệm vụ (PDF Snapshot):** trước khi Mission `Completed` chỉ cho xem trước; khi `Completed` đóng băng dữ liệu theo trục thời gian thành bản snapshot bất biến (tải lại trả nội dung không đổi; chỉ sinh phiên bản mới khi người dùng bấm Tạo bản mới, không ghi đè bản cũ).
      2. **Biên bản Nghiệm thu Phiếu Bảo trì (PDF):** xuất cho từng phiếu đã `Closed`.
+   - Khi hoàn thành nhiệm vụ hoặc đóng phiếu, hệ thống khóa dữ liệu bản v1; PDF được render và lưu một lần khi bấm Xuất, sau đó tải lại tệp đã lưu. Không thay thế PDF đã phát hành.
    - **Ngoài phạm vi V3:** Không triển khai xuất Excel và Báo cáo Tổng hợp Bảo trì ở đợt này.
    - Audit Logs xem toàn hệ thống bởi `SystemAdmin`.
 

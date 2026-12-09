@@ -51,16 +51,16 @@ public class ReportSnapshot
             Missions = report.ReportMissions?.Select(rm => new ReportSnapshotMission
             {
                 MissionId = rm.MissionId,
-                MissionCode = rm.Mission?.MissionCode ?? "N/A",
-                Title = rm.Mission?.Title ?? "N/A",
-                Status = rm.Mission?.Status.ToString() ?? "N/A",
+                MissionCode = rm.Mission?.MissionCode ?? "Chưa ghi nhận",
+                Title = rm.Mission?.Title ?? "Chưa ghi nhận",
+                Status = rm.Mission?.Status.ToString() ?? "Chưa ghi nhận",
                 PlannedStart = rm.Mission?.PlannedStart
             }).ToList() ?? new List<ReportSnapshotMission>(),
             Anomalies = defectList.Select(a => new ReportSnapshotAnomaly
             {
                 Id = a.Id,
                 CategoryName = a.Category?.CategoryName ?? a.AnalysisRun?.ModelName ?? "Khuyết tật thiết bị",
-                MissionCode = a.Media?.Mission?.MissionCode ?? "N/A",
+                MissionCode = a.Media?.Mission?.MissionCode ?? "Chưa ghi nhận",
                 TowerCode = a.Tower?.TowerCode,
                 ConfidenceScore = a.ConfidenceScore,
                 ValidationStatus = string.IsNullOrWhiteSpace(a.ValidationStatus) ? "Chờ xác nhận" : a.ValidationStatus,

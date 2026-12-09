@@ -123,7 +123,7 @@ public sealed class Be005ReportScopeTests
         {
             (await db.DetectedAnomalies.AsNoTracking().SingleAsync(a => a.Id == anomalyId)).ValidationStatus.Should().Be(DetectedAnomaly.StatusConfirmed);
             (await db.MaintenanceTickets.AnyAsync(t => t.AnomalyId == anomalyId)).Should().BeFalse();
-            (await db.EmergencyAlerts.AnyAsync(a => a.AnomalyId == anomalyId)).Should().BeFalse();
+            db.Model.GetEntityTypes().Should().NotContain(entity => entity.GetTableName() == "EmergencyAlerts");
         }
     }
 

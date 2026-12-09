@@ -710,7 +710,7 @@ public class BottomUpModularIntegrationTests
 
         await using (var db = scope.CreateContext())
         {
-            (await db.EmergencyAlerts.AnyAsync(a => a.AnomalyId == anomalyId)).Should().BeFalse();
+            db.Model.GetEntityTypes().Should().NotContain(entity => entity.GetTableName() == "EmergencyAlerts");
 
             var ticket = await db.MaintenanceTickets.SingleAsync(t => t.Id == ticketId);
             ticket.Status.Should().Be(TicketStatus.Open);

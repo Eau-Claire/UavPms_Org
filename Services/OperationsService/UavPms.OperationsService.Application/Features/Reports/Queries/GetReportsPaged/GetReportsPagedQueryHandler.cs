@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
+using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Common.DTOs;
 using UavPms.OperationsService.Application.Features.Reports.DTOs;
 using UavPms.OperationsService.Domain.Enums;
@@ -25,29 +26,13 @@ public class GetReportsPagedQueryHandler : IRequestHandler<GetReportsPagedQuery,
         int page = request.Page < 1 ? 1 : request.Page;
         int pageSize = request.PageSize <= 0 ? 10 : (request.PageSize > 100 ? 100 : request.PageSize);
 
-        ReportType? reportType = null;
-        if (!string.IsNullOrWhiteSpace(request.Type) && Enum.TryParse<ReportType>(request.Type, true, out var parsedType))
-        {
-            reportType = parsedType;
-        }
-
-        ReportStatus? reportStatus = null;
-        if (!string.IsNullOrWhiteSpace(request.Status) && Enum.TryParse<ReportStatus>(request.Status, true, out var parsedStatus))
-        {
-            reportStatus = parsedStatus;
-        }
-
-        var (items, totalCount) = await _reportRepository.GetReportsPagedAsync(
-            page,
-            pageSize,
-            reportType,
-            reportStatus,
-            request.RegionId,
-            request.Search,
-            request.SortBy,
-            request.SortOrder
-        );
-
+        var reportType = Parse<ReportType>(request.Type, "REPORT_TYPE_UNSUPPORTED");
+        var reportStatus = Parse<ReportStatus>(request.Status, "REPORT_STATUS_UNSUPPORTED");
+        var (items, totalCount) = request.SourceId.HasValue
+            ? await _reportRepository.GetReportsBySourcePagedAsync(request.SourceId.Value, page, pageSize, reportType,
+                reportStatus, request.RegionId, request.Search, request.SortBy, request.SortOrder)
+            : await _reportRepository.GetReportsPagedAsync(page, pageSize, reportType, reportStatus,
+                request.RegionId, request.Search, request.SortBy, request.SortOrder);
         int totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling((double)totalCount / pageSize);
 
         var dtos = new List<ReportDto>(items.Count);
@@ -59,5 +44,14 @@ public class GetReportsPagedQueryHandler : IRequestHandler<GetReportsPagedQuery,
         var pagination = new PaginationMetaData(page, pageSize, totalCount, totalPages);
 
         return new PaginatedReportsResponse(dtos, pagination);
+    }
+
+    private static T? Parse<T>(string? value, string code) where T : struct, Enum
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        if (!Enum.TryParse<T>(value, true, out var parsed) || !Enum.IsDefined(parsed))
+            throw new BusinessRuleException(code, "Bộ lọc báo cáo không hợp lệ.");
+        return parsed;
     }
 }

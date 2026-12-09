@@ -123,41 +123,28 @@ public class GetReportsPagedQueryHandlerTests
         capturedStatus.Should().Be(ReportStatus.Approved);
     }
 
-    [Fact]
-    public async Task GetReportsPaged_ShouldIgnoreInvalidFilterStrings_WithoutThrowingException()
+    [Theory]
+    [InlineData("invalid_type", null, "REPORT_TYPE_UNSUPPORTED")]
+    [InlineData(null, "invalid_status", "REPORT_STATUS_UNSUPPORTED")]
+    public async Task GetReportsPaged_RejectsInvalidFilters(string? type, string? status, string code)
     {
-        // Arrange
-        ReportType? capturedType = null;
-        ReportStatus? capturedStatus = null;
-
-        _reportRepositoryMock.Setup(r => r.GetReportsPagedAsync(
-            It.IsAny<int>(),
-            It.IsAny<int>(),
-            It.IsAny<ReportType?>(),
-            It.IsAny<ReportStatus?>(),
-            It.IsAny<Guid?>(),
-            It.IsAny<string?>(),
-            It.IsAny<string?>(),
-            It.IsAny<string?>()
-        ))
-        .Callback<int, int, ReportType?, ReportStatus?, Guid?, string?, string?, string?>(
-            (p, ps, t, s, region, q, sb, so) =>
-            {
-                capturedType = t;
-                capturedStatus = s;
-            }
-        )
-        .ReturnsAsync((new List<Report>(), 0));
-
         var handler = new GetReportsPagedQueryHandler(_reportRepositoryMock.Object);
+        var error = await Assert.ThrowsAsync<UavPms.OperationsService.Application.Common.Exceptions.BusinessRuleException>(
+            () => handler.Handle(new GetReportsPagedQuery(Type: type, Status: status), CancellationToken.None));
+        error.Code.Should().Be(code);
+        _reportRepositoryMock.VerifyNoOtherCalls();
+    }
 
-        // Act - truyền string không phải enum
-        var query = new GetReportsPagedQuery(1, 10, Type: "invalid_type", Status: "invalid_status");
-        var result = await handler.Handle(query, CancellationToken.None);
-
-        // Assert
-        capturedType.Should().BeNull();
-        capturedStatus.Should().BeNull();
-        result.Should().NotBeNull();
+    [Fact]
+    public async Task GetReportsPaged_UsesServerSideSourceFilter()
+    {
+        var source = Guid.NewGuid();
+        _reportRepositoryMock.Setup(r => r.GetReportsBySourcePagedAsync(source, 1, 10,
+            ReportType.MissionAudit, null, null, null, null, null))
+            .ReturnsAsync((new List<Report>(), 0));
+        var handler = new GetReportsPagedQueryHandler(_reportRepositoryMock.Object);
+        var response = await handler.Handle(new GetReportsPagedQuery(Type: "missionaudit", SourceId: source), CancellationToken.None);
+        response.Items.Should().BeEmpty();
+        _reportRepositoryMock.VerifyAll();
     }
 }

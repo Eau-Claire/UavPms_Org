@@ -71,6 +71,10 @@ public static class ConflictErrorCodes
     /// <summary>Nhiệm vụ đã hủy nên chặn thao tác thẩm định / cắt frame / hoàn tất.</summary>
     public const string MissionCancelled = "MISSION_CANCELLED";
 
+    public const string ReportReadOnly = "REPORT_READ_ONLY";
+    public const string ReportPdfNotGenerated = "REPORT_PDF_NOT_GENERATED";
+    public const string ReportSourceUnavailable = "REPORT_SOURCE_UNAVAILABLE";
+
     private static readonly HashSet<string> Codes = new(StringComparer.Ordinal)
     {
         "INVALID_MISSION_STATE",
@@ -116,7 +120,10 @@ public static class ConflictErrorCodes
         MediaHasUnrejectedAnomalies,
         MediaLockedClean,
         MissionCompleteRequiresMediaOrReview,
-        MissionCancelled
+        MissionCancelled,
+        ReportReadOnly,
+        ReportPdfNotGenerated,
+        ReportSourceUnavailable
     };
 
     public static bool IsConflict(string? code)

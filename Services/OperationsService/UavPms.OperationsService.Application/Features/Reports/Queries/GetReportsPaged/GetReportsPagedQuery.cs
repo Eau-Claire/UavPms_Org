@@ -12,5 +12,6 @@ public record GetReportsPagedQuery(
     Guid? RegionId = null,
     string? Search = null,
     string? SortBy = null,
-    string? SortOrder = null
+    string? SortOrder = null,
+    Guid? SourceId = null
 ) : IRequest<PaginatedReportsResponse>;

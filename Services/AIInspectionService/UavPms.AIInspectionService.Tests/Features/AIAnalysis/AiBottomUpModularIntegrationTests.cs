@@ -228,7 +228,7 @@ public class AiBottomUpModularIntegrationTests
         anomaly.ValidationStatus.Should().Be(DetectedAnomaly.StatusInReview);
         anomaly.SupersededById.Should().BeNull();
 
-        (await db.EmergencyAlerts.AnyAsync(a => a.AnomalyId == anomaly.Id)).Should().BeFalse();
+        (await db.MaintenanceTickets.AnyAsync(t => t.AnomalyId == anomaly.Id)).Should().BeFalse();
     }
 
     // =========================================================================================================
@@ -333,7 +333,7 @@ public class AiBottomUpModularIntegrationTests
             settingService,
             new GenericRepository<EmergencyAlert>(db));
 
-        // 1. Run 1 completes -> creates run1Anomaly (InReview) + Open EmergencyAlert
+        // 1. Run 1 completes -> creates run1Anomaly (InReview)
         await callbackHandler.Handle(new ProcessAiAnalysisResultCommand
         {
             RequestId = run1Id,
@@ -356,7 +356,7 @@ public class AiBottomUpModularIntegrationTests
 
         var run1Anomaly = await db.DetectedAnomalies.SingleAsync(a => a.AnalysisRunId == run1Id);
 
-        // 2. Run 2 (Cloud Reanalysis) completes with overlapping box (IoU = 1.0 >= 0.5) -> supersedes run1Anomaly and transfers Open EmergencyAlert
+        // 2. Run 2 (Cloud Reanalysis) completes with overlapping box (IoU = 1.0 >= 0.5) -> supersedes run1Anomaly
         await callbackHandler.Handle(new ProcessAiAnalysisResultCommand
         {
             RequestId = run2Id,
@@ -380,8 +380,8 @@ public class AiBottomUpModularIntegrationTests
         var run2Anomaly = await db.DetectedAnomalies.SingleAsync(a => a.AnalysisRunId == run2Id);
         (await db.DetectedAnomalies.SingleAsync(a => a.Id == run1Anomaly.Id)).SupersededById.Should().Be(run2Anomaly.Id);
 
-        // Human Owner duyệt 29/11 (gỡ cảnh báo legacy bước 1, FR-013): không còn sinh EmergencyAlert mới.
-        (await db.EmergencyAlerts.AnyAsync()).Should().BeFalse();
+        // AI callback does not create a maintenance ticket before analyst review.
+        (await db.MaintenanceTickets.AnyAsync(t => t.AnomalyId == run1Anomaly.Id || t.AnomalyId == run2Anomaly.Id)).Should().BeFalse();
 
         // 3. GetMissionAiDetectionsQueryHandler returns ONLY the active run2Anomaly
         var detectionsQueryHandler = new GetMissionAiDetectionsQueryHandler(

@@ -35,7 +35,10 @@ public record ReportDetailDto(
     ReportCreatorDto? ApprovedBy,
     DateTimeOffset? ApprovedAt,
     List<ReportMissionSummaryDto> Missions,
-    bool HasSnapshot = false
+    bool HasSnapshot = false,
+    Guid? SourceId = null,
+    int? Version = null,
+    bool PdfReady = false
 );
 
 public static class ReportMapping
@@ -64,7 +67,10 @@ public static class ReportMapping
             rm.Mission?.Status.ToString().ToLowerInvariant() ?? string.Empty,
             rm.Mission?.PlannedStart
         )).ToList(),
-        !string.IsNullOrWhiteSpace(report.Snapshot));
+        !string.IsNullOrWhiteSpace(report.Snapshot),
+        report.SourceId,
+        report.Version,
+        report.PdfBytes?.Length > 0);
 
     public static ReportDto ToDto(this Report report, int defectCount) => new(
         report.Id,
@@ -76,5 +82,8 @@ public static class ReportMapping
         report.Region != null ? new ReportNestedEntityDto(report.Region.Id, report.Region.Name) : null,
         report.CreatedByUser != null ? new ReportCreatorDto(report.CreatedByUser.Id, report.CreatedByUser.FullName) : null,
         defectCount,
-        !string.IsNullOrWhiteSpace(report.Snapshot));
+        !string.IsNullOrWhiteSpace(report.Snapshot),
+        report.SourceId,
+        report.Version,
+        report.PdfBytes?.Length > 0);
 }

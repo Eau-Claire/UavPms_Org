@@ -59,7 +59,6 @@ public class RegionVisibilityTests
             var anomaly = new DetectedAnomaly { Id = Guid.NewGuid(), MediaId = media.Id, Media = media, CategoryId = category.Id, BoundingBox = "{}", ValidationStatus = "Confirmed" };
             db.InspectionMedia.Add(media);
             db.DetectedAnomalies.Add(anomaly);
-            db.EmergencyAlerts.Add(new EmergencyAlert { Id = Guid.NewGuid(), AnomalyId = anomaly.Id, Anomaly = anomaly, Status = "Open", Priority = "Critical" });
         }
         await db.SaveChangesAsync();
         return db;

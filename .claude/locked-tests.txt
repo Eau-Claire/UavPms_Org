@@ -189,3 +189,4 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be213Mandat
 
 # BE-REQ-206 RED 4 scenarios on real PostgreSQL: Analyst can access API, no V1 on Complete or Close, retired tables still exist.
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be206ReportsV3Gate5Tests.cs
+# BE-REQ-206 FR-001 (2026-12-09, Human Owner approved supersede): RbacTighteningTests.cs:44 only; remove Analyst from the expected roles of GetPaged/GetStatistics/GetById so only SystemAdmin and Manager remain. All other assertions stay locked.

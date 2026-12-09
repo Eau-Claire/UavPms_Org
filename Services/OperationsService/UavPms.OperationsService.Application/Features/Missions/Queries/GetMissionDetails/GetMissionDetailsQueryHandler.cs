@@ -53,7 +53,7 @@ public class GetMissionDetailsQueryHandler : IRequestHandler<GetMissionDetailsQu
             RegionId = mission.RegionId,
             RegionName = mission.Region?.Name,
             ScheduleId = mission.ScheduleId,
-            ScheduleName = mission.Schedule?.Name,
+            ScheduleName = null, // Compatibility field; the legacy schedules table is retired.
             MissionType = mission.MissionType.ToString(),
             TriggerReason = mission.TriggerReason,
             PlannedStart = mission.PlannedStart,
