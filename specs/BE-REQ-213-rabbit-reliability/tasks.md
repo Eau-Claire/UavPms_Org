@@ -1,0 +1,3 @@
+- Freeze and lock RED.
+- Implement additive migration and reliable messaging.
+- Release build/test with isolated Docker; verify unchanged contracts.

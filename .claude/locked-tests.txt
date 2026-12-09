@@ -182,3 +182,6 @@ Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysi
 # BE-REQ-211: Human Owner approved transport-only rename in locked Be203FieldReportUnitTests; assertions unchanged.
 
 # BE-REQ-212: Human Owner approved only the replacement of the legacy request-outbox check with durable queued-run and no Rabbit request assertions in AiBottomUpModularIntegrationTests.
+
+# BE-REQ-213 RED: real broker incorrectly accepts an unroutable publish as successful.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be213MandatoryBrokerTests.cs
