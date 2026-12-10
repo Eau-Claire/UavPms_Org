@@ -6,82 +6,50 @@ using System.Threading.Tasks;
 using MediatR;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Features.Reports.DTOs;
-using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
 using UavPms.OperationsService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Constants;
 
 namespace UavPms.OperationsService.Application.Features.Reports.Queries.DownloadReport;
 
-public class DownloadReportQueryHandler : IRequestHandler<DownloadReportQuery, ReportFileDownloadDto>
+public sealed class DownloadReportQueryHandler(
+    IReportRepository reports,
+    IReportExportService export,
+    ICurrentUserServices current) : IRequestHandler<DownloadReportQuery, ReportFileDownloadDto>
 {
-    private readonly IReportRepository _reportRepository;
-    private readonly IReportExportService _reportExportService;
-    private readonly ICurrentUserServices _currentUserServices;
-
-    public DownloadReportQueryHandler(
-        IReportRepository reportRepository,
-        IReportExportService reportExportService,
-        ICurrentUserServices currentUserServices)
+    public async Task<ReportFileDownloadDto> Handle(DownloadReportQuery request, CancellationToken ct)
     {
-        _reportRepository = reportRepository;
-        _reportExportService = reportExportService;
-        _currentUserServices = currentUserServices;
-    }
+        if (!string.Equals(request.Format?.Trim(), "pdf", StringComparison.OrdinalIgnoreCase))
+            throw new BusinessRuleException("REPORT_FORMAT_UNSUPPORTED", "Chỉ hỗ trợ định dạng PDF.");
 
-    public async Task<ReportFileDownloadDto> Handle(DownloadReportQuery request, CancellationToken cancellationToken)
-    {
-        var report = await _reportRepository.GetReportByIdWithDetailsAsync(request.Id);
+        var report = await reports.GetReportByIdWithDetailsAsync(request.Id);
         if (report == null || report.IsDeleted)
-        {
             throw new NotFoundException("Report", request.Id);
+        if (current.IsAuthenticated && !current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase) &&
+            !await reports.CanUserManageReportAsync(current.UserId, report))
+            throw new NotFoundException("Report", request.Id);
+
+        if (report.SourceId == null)
+        {
+            if (request.Generate || string.IsNullOrWhiteSpace(report.Snapshot))
+                throw new BusinessRuleException(ConflictErrorCodes.ReportReadOnly, "Báo cáo lịch sử chỉ đọc và chỉ tải được nếu có bản chụp.");
+            var (legacyPdf, contentType, legacyName) = await export.GenerateReportFileFromSnapshotAsync(report.Snapshot, "pdf", ct);
+            return new ReportFileDownloadDto(new MemoryStream(legacyPdf), contentType, legacyName);
         }
 
-        // Authorization check
-        bool isAdmin = _currentUserServices.Roles.Any(r => string.Equals(r, UserRoles.SystemAdmin, StringComparison.OrdinalIgnoreCase));
-        bool isManager = _currentUserServices.Roles.Any(r => string.Equals(r, UserRoles.Manager, StringComparison.OrdinalIgnoreCase));
+        if (!request.Generate && report.PdfBytes is not { Length: > 0 })
+            throw new BusinessRuleException(ConflictErrorCodes.ReportPdfNotGenerated, "Chưa xuất tệp PDF cho phiên bản này.");
 
-        if (!isAdmin)
-        {
-            if (isManager)
+        var pdf = report.PdfBytes is { Length: > 0 } ? report.PdfBytes
+            : await reports.GetOrPersistPdfAsync(report.Id, async (snapshot, token) =>
             {
-                bool canManage = await _reportRepository.CanUserManageReportAsync(_currentUserServices.UserId, report);
-                if (!canManage)
-                {
-                    throw new ForbiddenException("Quản lý không có quyền tải báo cáo ngoài khu vực quản lý.");
-                }
-            }
-            else if (report.Status == ReportStatus.Draft && report.CreatedBy.HasValue && report.CreatedBy.Value != _currentUserServices.UserId)
-            {
-                throw new ForbiddenException("Bạn chỉ có thể tải báo cáo do chính mình tạo ra.");
-            }
-        }
-
-        bool isExcel = string.Equals(request.Format, "excel", StringComparison.OrdinalIgnoreCase) ||
-                       string.Equals(request.Format, "xlsx", StringComparison.OrdinalIgnoreCase);
-
-        byte[] fileBytes;
-        string contentType;
-        string fileName;
-
-        // Báo cáo đã duyệt không đổi theo thời gian: nếu đã duyệt và có snapshot thì xuất trực tiếp từ snapshot
-        if (report.Status == ReportStatus.Approved && !string.IsNullOrWhiteSpace(report.Snapshot))
-        {
-            (fileBytes, contentType, fileName) = await _reportExportService.GenerateReportFileFromSnapshotAsync(
-                report.Snapshot,
-                isExcel ? "excel" : "pdf",
-                cancellationToken);
-        }
-        else
-        {
-            var anomalies = await _reportRepository.GetAnomaliesForReportAsync(report);
-            (fileBytes, contentType, fileName) = await _reportExportService.GenerateReportFileAsync(
-                report,
-                anomalies,
-                isExcel ? "excel" : "pdf",
-                cancellationToken);
-        }
-
-        return new ReportFileDownloadDto(new MemoryStream(fileBytes), contentType, fileName);
+                var (bytes, _, _) = await export.GenerateReportFileFromSnapshotAsync(snapshot, "pdf", token);
+                if (!bytes.AsSpan().StartsWith("%PDF-"u8))
+                    throw new InvalidDataException("Report renderer did not return a complete PDF.");
+                return bytes;
+            }, ct);
+        if (pdf == null)
+            throw new NotFoundException("Report", request.Id);
+        return new ReportFileDownloadDto(new MemoryStream(pdf), "application/pdf", $"{report.Code}.pdf");
     }
 }

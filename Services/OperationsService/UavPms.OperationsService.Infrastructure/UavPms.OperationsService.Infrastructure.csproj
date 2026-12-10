@@ -31,4 +31,9 @@
     <ProjectReference Include="..\UavPms.OperationsService.Domain\UavPms.OperationsService.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Fonts/LiberationSerif-*.ttf" />
+    <None Update="Fonts/OFL-DEBIAN.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

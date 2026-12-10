@@ -16,5 +16,8 @@ public record ReportDto(
     ReportNestedEntityDto? Region,
     ReportCreatorDto? Creator,
     int DefectCount,
-    bool HasSnapshot = false
+    bool HasSnapshot = false,
+    Guid? SourceId = null,
+    int? Version = null,
+    bool PdfReady = false
 );

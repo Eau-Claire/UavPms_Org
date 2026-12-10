@@ -30,7 +30,6 @@ public class ReviewMissionAiDetectionCommandHandler
     private readonly IMissionAccessPolicy _accessPolicy;
     private readonly IGenericRepository<OutboxMessage>? _outboxRepository;
     private readonly IEventPublisher? _eventPublisher;
-    private readonly IGenericRepository<EmergencyAlert>? _alertRepository;
     private readonly IGenericRepository<MaintenanceTicket>? _ticketRepository;
     private readonly IGenericRepository<Mission>? _missionRepository;
     private readonly ISystemSettingService? _systemSettingService;
@@ -64,7 +63,6 @@ public class ReviewMissionAiDetectionCommandHandler
         _accessPolicy = accessPolicy;
         _outboxRepository = outboxRepository;
         _eventPublisher = eventPublisher;
-        _alertRepository = alertRepository;
         _ticketRepository = ticketRepository;
         _missionRepository = missionRepository;
         _systemSettingService = systemSettingService;
@@ -170,7 +168,6 @@ public class ReviewMissionAiDetectionCommandHandler
             if (string.IsNullOrWhiteSpace(request.Notes))
                 throw new BusinessRuleException("REJECT_REASON_REQUIRED", "A reason is required to reject an anomaly.");
             anomaly.Reject(_currentUser.UserId, request.Notes, request.AnalystFeedbackJson);
-            await ResolveLegacyAlertsAsync(anomaly.Id);
         }
 
         await _anomalyRepository.UpdateAsync(anomaly);
@@ -340,26 +337,6 @@ public class ReviewMissionAiDetectionCommandHandler
         return MaintenanceTicket.PriorityHigh;
     }
 
-    private async Task ResolveLegacyAlertsAsync(Guid anomalyId)
-    {
-        if (_alertRepository == null)
-            return;
-
-        var activeAlerts = await _alertRepository.FindAsync(
-            a => a.AnomalyId == anomalyId && a.Status == "Open" && !a.IsDeleted, track: true);
-        if (activeAlerts == null)
-            return;
-
-        var now = DateTime.UtcNow;
-        foreach (var activeAlert in activeAlerts)
-        {
-            activeAlert.Status = "Resolved";
-            activeAlert.ResolvedAt = now;
-            activeAlert.ReviewedById = _currentUser.UserId;
-            activeAlert.UpdatedAt = now;
-            await _alertRepository.UpdateAsync(activeAlert);
-        }
-    }
 
     private static DefectDetectedEvent CreateConfirmedEvent(DetectedAnomaly anomaly)
         => ConfirmedAnomalySideEffects.CreateConfirmedEvent(anomaly);

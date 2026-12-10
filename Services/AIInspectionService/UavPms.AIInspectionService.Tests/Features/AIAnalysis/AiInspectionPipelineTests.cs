@@ -250,7 +250,7 @@ public class AiInspectionPipelineTests
         callbackResult.CreatedAlerts.Should().Be(0);
 
         var cloudAnomaly = await context.DetectedAnomalies.SingleAsync(a => a.AnalysisRunId == runId);
-        (await context.EmergencyAlerts.AnyAsync(a => a.AnomalyId == cloudAnomaly.Id)).Should().BeFalse();
+        (await context.MaintenanceTickets.AnyAsync(t => t.AnomalyId == cloudAnomaly.Id)).Should().BeFalse();
     }
 
     [Fact]
@@ -512,7 +512,7 @@ public class AiInspectionPipelineTests
         reloadedRun1Ci.ValidationStatus.Should().Be(DetectedAnomaly.StatusConfirmed);
 
         // FR-013: không có cảnh báo legacy nào được tạo qua hai lượt phân tích.
-        (await context.EmergencyAlerts.AnyAsync()).Should().BeFalse();
+        (await context.MaintenanceTickets.AnyAsync()).Should().BeFalse();
 
         // GET /api/v1/missions/{missionId}/ai-analysis/detections returns only the 2 active detections (SupersededById == null).
         var queryHandler = new GetMissionAiDetectionsQueryHandler(

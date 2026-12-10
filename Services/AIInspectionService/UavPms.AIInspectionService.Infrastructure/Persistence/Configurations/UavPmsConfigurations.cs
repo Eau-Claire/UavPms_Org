@@ -335,31 +335,6 @@ public class AnomalyMediaConfiguration : IEntityTypeConfiguration<AnomalyMedia>
     }
 }
 
-public class EmergencyAlertConfiguration : IEntityTypeConfiguration<EmergencyAlert>
-{
-    public void Configure(EntityTypeBuilder<EmergencyAlert> builder)
-    {
-        builder.ToTable("EmergencyAlerts");
-        builder.HasKey(e => e.Id);
-        builder.Property(e => e.Status).HasMaxLength(20);
-        builder.HasIndex(e => e.AnomalyId, "IX_EmergencyAlerts_AnomalyId");
-        builder.HasIndex(e => e.AnomalyId, "UX_EmergencyAlerts_ActivePerAnomaly")
-            .IsUnique()
-            .HasFilter("\"Status\" = 'Active' AND NOT \"IsDeleted\" AND \"AnomalyId\" IS NOT NULL");
-
-        builder.HasOne(e => e.Anomaly)
-            .WithMany(a => a.EmergencyAlerts)
-            .HasForeignKey(e => e.AnomalyId)
-            .IsRequired(false)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasOne(e => e.ReviewedBy)
-            .WithMany()
-            .HasForeignKey(e => e.ReviewedById)
-            .OnDelete(DeleteBehavior.SetNull);
-    }
-}
-
 public class MaintenanceTicketConfiguration : IEntityTypeConfiguration<MaintenanceTicket>
 {
     public void Configure(EntityTypeBuilder<MaintenanceTicket> builder)

@@ -182,13 +182,6 @@ public sealed class Be210EmergencyByCategoryUnitTests
             ValidationStatus = DetectedAnomaly.StatusInReview
         };
         db.DetectedAnomalies.AddRange(anomalyNormalLegacyAlert, anomalyEmergLowWeight, anomalyOtherEmerg);
-        db.EmergencyAlerts.Add(new EmergencyAlert
-        {
-            Id = Guid.NewGuid(),
-            AnomalyId = anomalyNormalLegacyAlert.Id,
-            Priority = "Critical",
-            Status = "Open"
-        });
         TestRegion.PlaceWithMembers(db, mission);
         await db.SaveChangesAsync();
 

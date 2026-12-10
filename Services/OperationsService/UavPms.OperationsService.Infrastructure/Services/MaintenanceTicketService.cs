@@ -667,6 +667,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
 
         await AddTicketEventAsync(ticket, MaintenanceTicketRealtimeEvent.Closed, ct);
 
+        await ReportSnapshotCapture.CaptureTicketAsync(_db, ticket, _currentUser.UserId, ct);
+
         // Auto-resolve linked anomaly
         var anomaly = await _db.DetectedAnomalies.FirstOrDefaultAsync(a => a.Id == ticket.AnomalyId, ct);
         if (anomaly != null)

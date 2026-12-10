@@ -48,7 +48,6 @@ public class Mission : BaseEntity
     public virtual Uav? Uav { get; set; }
     public virtual InspectionProject? Project { get; set; }
     public virtual Region? Region { get; set; }
-    public virtual InspectionSchedule? Schedule { get; set; }
     public virtual PreMissionAssessment? PreMissionAssessment { get; set; }
     public virtual ICollection<MissionAssignment> Assignments { get; set; } = new List<MissionAssignment>();
     public virtual ICollection<MissionCheckIn> CheckIns { get; set; } = new List<MissionCheckIn>();

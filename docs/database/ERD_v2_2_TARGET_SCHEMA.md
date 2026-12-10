@@ -77,8 +77,8 @@ System tables (not counted): `__EFMigrationsHistory`, `spatial_ref_sys`, Hangfir
 | :-- | :-- | :-- |
 | `DroneHandovers` | **Dropped** (`20261123051921_DropDroneHandoversAndNormalizeAssignmentRoles`) | Never re-add (`C-03`) |
 | `DroneTelemetry` | Exists (`20261123070308_AddDroneTelemetryTable`), **no writes** | Telemetry is MQTT RAM-only (`C-04`); may be dropped later via OperationsService migration |
-| `EmergencyAlerts`, `AlertEscalations` | Exist, **pending drop**; APIs removed 29–30/11 | Read-only legacy rows; no new inserts |
-| `IncidentReports`, `InspectionSchedules` | Exist, **pending drop** (`InspectionSchedules` APIs removed 30/11) | No new features on these tables |
+| `EmergencyAlerts`, `AlertEscalations`, `InspectionSchedules` | Removed from the model by BE-REQ-206; physical removal only after its migration runs | Archive/backup before deployment; DB rollout not implied |
+| `IncidentReports` | Retained by BE-REQ-206 | GET/POST mission incidents still use it. |
 
 Drops happen **only** via an OperationsService EF Core migration applied by GitHub Actions — never manual `SQL DROP` (`C-03`).
 
@@ -94,7 +94,7 @@ Drops happen **only** via an OperationsService EF Core migration applied by GitH
 - Maintenance ticket asset = `ticket.Anomaly.TowerId` or `ticket.Anomaly.SpanId`.
 - Tickets auto-created on anomaly approval are always `Open` with `TechnicianId = NULL`, `AssignedAt = NULL`;
   Manager/SystemAdmin assign an Active Technician of the ticket region (BRL-09, 2026-12-01). An unassigned ticket cannot move to `InProgress`.
-- Reports have no stored files; PDF/Excel are generated on download from `DateFrom/DateTo/RegionId/ReportMissions` (or read from `Snapshot` if status is `Approved` for audit immutability).
+- Reports V3 freezes the source data in the existing `Reports.Snapshot` JSONB on mission completion or ticket closure. It retains the first generated PDF in `Reports.PdfBytes` (bytea). `SourceId` and `Version` identify a source revision; `(Type, SourceId, Version)` is unique. Historical report rows are retained; no backfill or Excel export. `Missions.ScheduleId` remains a historical scalar without the foreign key to the retired table.
 - Incident reports have no file attachment.
 - `InspectionMedia.FileUrl`, `MaintenanceProofs.FileUrl`, `DetectedAnomalies.ImageUrl/CropUrl` store a storage key (`bucket/object`) for files in MinIO; services rebuild the path-style public URL `{Minio:PublicBaseUrl}/{bucket}/{object}` on read (`UavPms.Shared.Contracts.Settings.StorageKeys` + EF value converter). Local paths (`/images/...`) and URLs of other hosts are stored as-is. Any service mapping these columns must apply the same converter.
 

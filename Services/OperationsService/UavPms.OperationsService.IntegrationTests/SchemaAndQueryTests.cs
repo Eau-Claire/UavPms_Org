@@ -108,15 +108,14 @@ public class SchemaAndQueryTests
 
         (await Count("""
             SELECT count(*) FROM pg_constraint WHERE conname IN (
-              'CK_AlertEscalations_DifferentUsers', 'CK_InspectionSchedules_RecurrenceRule',
               'AK_AIAnalysisRuns_Id_MediaId', 'FK_DetectedAnomalies_AIAnalysisRuns_AnalysisRunId_MediaId',
               'CK_DetectedAnomalies_ConfirmedRequiresAsset')
-            """)).Should().Be(5);
+            """)).Should().Be(3);
         (await Count("""
             SELECT count(*) FROM pg_indexes WHERE indexname IN (
-              'UX_EmergencyAlerts_ActivePerAnomaly', 'IX_EmergencyAlerts_AnomalyId', 'IX_Users_Email', 'IX_Users_Phone',
+              'IX_Users_Email', 'IX_Users_Phone',
               'IX_MissionAssignments_UserId_Status', 'IX_MaintenanceTickets_TechnicianId_Status')
-            """)).Should().Be(6);
+            """)).Should().Be(4);
 
         foreach (var (table, column, length) in ErdColumnLengths.Columns)
         {
@@ -129,19 +128,10 @@ public class SchemaAndQueryTests
     }
 
     [Fact]
-    public async Task Constraints_RejectDuplicateActiveAlert_AndRunOfAnotherMedia()
+    public async Task Constraints_RejectRunOfAnotherMedia()
     {
         if (!_pg.Available) return;
         var seed = await SeedAsync();
-
-        await using (var db = _pg.CreateContext())
-        {
-            db.EmergencyAlerts.Add(new EmergencyAlert { Id = Guid.NewGuid(), AnomalyId = seed.PendingAnomalyId, Status = "Open", Priority = "High" });
-            await db.SaveChangesAsync();
-            db.EmergencyAlerts.Add(new EmergencyAlert { Id = Guid.NewGuid(), AnomalyId = seed.PendingAnomalyId, Status = "Open", Priority = "High" });
-            var duplicate = () => db.SaveChangesAsync();
-            (await duplicate.Should().ThrowAsync<DbUpdateException>()).Which.InnerException!.Message.Should().Contain("UX_EmergencyAlerts_ActivePerAnomaly");
-        }
 
         await using (var db = _pg.CreateContext())
         {

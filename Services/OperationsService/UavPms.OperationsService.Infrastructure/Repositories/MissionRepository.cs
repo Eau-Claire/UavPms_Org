@@ -120,7 +120,6 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
             .Include(m => m.Uav)
             .Include(m => m.Project)
             .Include(m => m.Region)
-            .Include(m => m.Schedule)
             .Include(m => m.Assignments).ThenInclude(a => a.User)
             .Include(m => m.CheckIns)
             .Include(m => m.MissionTargets)

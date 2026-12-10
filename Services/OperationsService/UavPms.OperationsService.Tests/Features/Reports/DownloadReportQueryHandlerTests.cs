@@ -31,80 +31,37 @@ public class DownloadReportQueryHandlerTests
     }
 
     [Fact]
-    public async Task DownloadReport_ShouldGeneratePdfLive()
+    public async Task LegacyWithoutSnapshotCannotRenderLiveData()
     {
-        // Arrange
-        var reportId = Guid.NewGuid();
-        var report = new Report
-        {
-            Id = reportId,
-            Code = "BC-2026-0001",
-            Title = "Báo cáo kiểm tra",
-            Status = ReportStatus.Approved
-        };
-        _reportRepositoryMock.Setup(r => r.GetReportByIdWithDetailsAsync(reportId)).ReturnsAsync(report);
-        var anomalies = new List<DetectedAnomaly> { new() { Id = Guid.NewGuid(), ValidationStatus = "Confirmed" } };
-        _reportRepositoryMock.Setup(r => r.GetAnomaliesForReportAsync(report)).ReturnsAsync(anomalies);
-
-        _reportExportServiceMock.Setup(s => s.GenerateReportFileAsync(report, anomalies, "pdf", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Encoding.UTF8.GetBytes("fake pdf content"), "application/pdf", "BC-2026-0001.pdf"));
-
-        _currentUserServicesMock.Setup(c => c.Roles).Returns(new List<string> { UserRoles.SystemAdmin });
-
-        var handler = new DownloadReportQueryHandler(
-            _reportRepositoryMock.Object,
-            _reportExportServiceMock.Object,
-            _currentUserServicesMock.Object
-        );
-
-        // Act
-        var result = await handler.Handle(new DownloadReportQuery(reportId, "pdf"), CancellationToken.None);
-
-        // Assert
-        result.Should().NotBeNull();
-        result.ContentType.Should().Be("application/pdf");
-        result.FileName.Should().Be("BC-2026-0001.pdf");
-        result.FileStream.Should().NotBeNull();
-        result.FileStream.Length.Should().BeGreaterThan(0);
-        _reportExportServiceMock.Verify(s => s.GenerateReportFileAsync(report, anomalies, "pdf", It.IsAny<CancellationToken>()), Times.Once);
+        var report = new Report { Id = Guid.NewGuid(), Code = "BC-OLD", Status = ReportStatus.Approved };
+        _reportRepositoryMock.Setup(r => r.GetReportByIdWithDetailsAsync(report.Id)).ReturnsAsync(report);
+        var handler = new DownloadReportQueryHandler(_reportRepositoryMock.Object, _reportExportServiceMock.Object, _currentUserServicesMock.Object);
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => handler.Handle(new DownloadReportQuery(report.Id), CancellationToken.None));
+        error.Code.Should().Be(ConflictErrorCodes.ReportReadOnly);
+        _reportExportServiceMock.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public async Task DownloadReport_ShouldGenerateExcelLive()
+    public async Task ExcelIsRejectedBeforeFileProcessing()
     {
-        // Arrange
-        var reportId = Guid.NewGuid();
-        var report = new Report
-        {
-            Id = reportId,
-            Code = "BC-2026-0002",
-            Title = "Báo cáo kiểm tra",
-            Status = ReportStatus.Approved
-        };
-        _reportRepositoryMock.Setup(r => r.GetReportByIdWithDetailsAsync(reportId)).ReturnsAsync(report);
-        _reportRepositoryMock.Setup(r => r.GetAnomaliesForReportAsync(report)).ReturnsAsync(new List<DetectedAnomaly>());
-
-        _reportExportServiceMock.Setup(s => s.GenerateReportFileAsync(report, It.IsAny<IReadOnlyList<DetectedAnomaly>>(), "excel", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Encoding.UTF8.GetBytes("fake excel content"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "BC-2026-0002.xlsx"));
-
-        _currentUserServicesMock.Setup(c => c.Roles).Returns(new List<string> { UserRoles.SystemAdmin });
-
-        var handler = new DownloadReportQueryHandler(
-            _reportRepositoryMock.Object,
-            _reportExportServiceMock.Object,
-            _currentUserServicesMock.Object
-        );
-
-        // Act
-        var result = await handler.Handle(new DownloadReportQuery(reportId, "excel"), CancellationToken.None);
-
-        // Assert
-        result.Should().NotBeNull();
-        result.ContentType.Should().Be("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        result.FileName.Should().Be("BC-2026-0002.xlsx");
-        result.FileStream.Should().NotBeNull();
+        var handler = new DownloadReportQueryHandler(_reportRepositoryMock.Object, _reportExportServiceMock.Object, _currentUserServicesMock.Object);
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => handler.Handle(
+            new DownloadReportQuery(Guid.NewGuid(), "xlsx"), CancellationToken.None));
+        error.Code.Should().Be("REPORT_FORMAT_UNSUPPORTED");
+        _reportExportServiceMock.VerifyNoOtherCalls();
     }
 
+    [Fact]
+    public async Task V3DownloadReadsStoredPdfWithoutRenderingAgain()
+    {
+        var report = new Report { Id = Guid.NewGuid(), SourceId = Guid.NewGuid(), Code = "BC-V3", PdfBytes = "%PDF-frozen"u8.ToArray() };
+        _reportRepositoryMock.Setup(r => r.GetReportByIdWithDetailsAsync(report.Id)).ReturnsAsync(report);
+        var handler = new DownloadReportQueryHandler(_reportRepositoryMock.Object, _reportExportServiceMock.Object, _currentUserServicesMock.Object);
+        var file = await handler.Handle(new DownloadReportQuery(report.Id, Generate: true), CancellationToken.None);
+        file.FileName.Should().Be("BC-V3.pdf");
+        file.FileStream.Length.Should().Be(report.PdfBytes.Length);
+        _reportExportServiceMock.VerifyNoOtherCalls();
+    }
     [Fact]
     public async Task DownloadReport_ShouldThrowNotFoundException_WhenReportDoesNotExist()
     {
@@ -126,7 +83,7 @@ public class DownloadReportQueryHandlerTests
     }
 
     [Fact]
-    public async Task DownloadReport_ShouldThrowForbiddenException_WhenManagerIsOutOfGeographicScope()
+    public async Task DownloadReport_ShouldHideReport_WhenManagerIsOutOfGeographicScope()
     {
         // Arrange
         var reportId = Guid.NewGuid();
@@ -140,6 +97,7 @@ public class DownloadReportQueryHandlerTests
         _reportRepositoryMock.Setup(r => r.GetReportByIdWithDetailsAsync(reportId)).ReturnsAsync(report);
         _reportRepositoryMock.Setup(r => r.CanUserManageReportAsync(managerId, report)).ReturnsAsync(false);
         _currentUserServicesMock.Setup(c => c.UserId).Returns(managerId);
+        _currentUserServicesMock.Setup(c => c.IsAuthenticated).Returns(true);
         _currentUserServicesMock.Setup(c => c.Roles).Returns(new List<string> { UserRoles.Manager });
 
         var handler = new DownloadReportQueryHandler(
@@ -152,38 +110,7 @@ public class DownloadReportQueryHandlerTests
         Func<Task> act = async () => await handler.Handle(new DownloadReportQuery(reportId, "pdf"), CancellationToken.None);
 
         // Assert
-        await act.Should().ThrowAsync<ForbiddenException>().WithMessage("*ngoài khu vực quản lý*");
-    }
-
-    [Fact]
-    public async Task DownloadReport_ShouldThrowForbiddenException_WhenInspectorDownloadsAnotherUsersDraftReport()
-    {
-        // Arrange
-        var reportId = Guid.NewGuid();
-        var creatorId = Guid.NewGuid();
-        var inspectorId = Guid.NewGuid();
-        var report = new Report
-        {
-            Id = reportId,
-            Title = "Báo cáo nháp của người khác",
-            Status = ReportStatus.Draft,
-            CreatedBy = creatorId
-        };
-        _reportRepositoryMock.Setup(r => r.GetReportByIdWithDetailsAsync(reportId)).ReturnsAsync(report);
-        _currentUserServicesMock.Setup(c => c.UserId).Returns(inspectorId);
-        _currentUserServicesMock.Setup(c => c.Roles).Returns(new List<string> { UserRoles.Inspector });
-
-        var handler = new DownloadReportQueryHandler(
-            _reportRepositoryMock.Object,
-            _reportExportServiceMock.Object,
-            _currentUserServicesMock.Object
-        );
-
-        // Act
-        Func<Task> act = async () => await handler.Handle(new DownloadReportQuery(reportId, "pdf"), CancellationToken.None);
-
-        // Assert
-        await act.Should().ThrowAsync<ForbiddenException>().WithMessage("*chỉ có thể tải báo cáo do chính mình tạo ra*");
+        await act.Should().ThrowAsync<NotFoundException>();
     }
 
     [Fact]

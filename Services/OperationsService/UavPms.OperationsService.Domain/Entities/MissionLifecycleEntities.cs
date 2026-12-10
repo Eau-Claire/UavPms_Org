@@ -4,16 +4,6 @@ using UavPms.OperationsService.Domain.Enums;
 
 namespace UavPms.OperationsService.Domain.Entities;
 
-public class InspectionSchedule : BaseEntity
-{
-    public Guid RegionId { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public string RecurrenceRule { get; set; } = string.Empty;
-    public TimeOnly PlannedTime { get; set; }
-    public bool IsActive { get; set; } = true;
-    public virtual Region? Region { get; set; }
-}
-
 public class MissionAssignment : BaseEntity
 {
     /// <summary>Giá trị AssignmentRole lưu trong DB (MF02 chọn đích danh 3 role).</summary>

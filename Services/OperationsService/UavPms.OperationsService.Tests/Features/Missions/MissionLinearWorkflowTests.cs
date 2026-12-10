@@ -380,9 +380,8 @@ public class MissionLinearWorkflowTests
         updatedAnomaly.AnalystNotes.Should().Be("Xác nhận nứt vỡ nguy hiểm cần thay thế.");
 
         updatedAnomaly.TowerId.Should().Be(tower.Id);
-        // Kiểm tra EmergencyAlert và MaintenanceTicket được tự động sinh đồng nhất
         // Spec §2 / FR-013: mức khẩn nằm ở phiếu bảo trì, không sinh EmergencyAlert legacy.
-        (await db.EmergencyAlerts.AnyAsync(a => a.AnomalyId == anomaly.Id)).Should().BeFalse();
+        db.Model.GetEntityTypes().Should().NotContain(entity => entity.GetTableName() == "EmergencyAlerts");
         result.EmergencyAlertId.Should().BeNull();
 
         var ticket = await db.MaintenanceTickets.FirstOrDefaultAsync(t => t.AnomalyId == anomaly.Id);

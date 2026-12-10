@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using OfficeOpenXml;
 using OfficeOpenXml.Style;
+using QuestPDF.Drawing;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -20,12 +21,23 @@ namespace UavPms.OperationsService.Infrastructure.Services;
 
 public class ReportExportService : IReportExportService
 {
+    private static readonly object FontLock = new();
+    private const string TimesNewRoman = "Times New Roman";
+    private const string LiberationSerif = "Liberation Serif";
+    private static readonly string[] TimesFiles = ["times.ttf", "timesbd.ttf", "timesi.ttf", "timesbi.ttf"];
+    private static readonly string[] LiberationStyles = ["Regular", "Bold", "Italic", "BoldItalic"];
+    private static string? RegisteredTimesDirectory;
+    private static bool LiberationRegistered;
+    private readonly string? _fontDirectory;
+    private readonly string? _issuer;
     private readonly string _storagePath;
     private readonly ILogger<ReportExportService> _logger;
 
     public ReportExportService(IConfiguration configuration, ILogger<ReportExportService> logger)
     {
         _logger = logger;
+        _issuer = configuration["Reports:IssuerName"];
+        _fontDirectory = configuration["Reports:FontDirectory"];
         QuestPDF.Settings.License = LicenseType.Community;
         QuestPDF.Settings.UseSystemFonts = true;
         ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
@@ -61,6 +73,15 @@ public class ReportExportService : IReportExportService
             throw new ArgumentException("Snapshot JSON cannot be null or empty.", nameof(snapshotJson));
         }
 
+        using var json = JsonDocument.Parse(snapshotJson);
+        if (json.RootElement.TryGetProperty("sections", out _))
+        {
+            var sealedReport = json.RootElement.Deserialize<ReportV3Snapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web))
+                ?? throw new InvalidOperationException("Snapshot PDF không hợp lệ.");
+            var fontFamily = ResolveReportFont();
+            return Task.FromResult((ReportV3Pdf.Render(sealedReport, _issuer, fontFamily), "application/pdf", $"{sealedReport.Code}.pdf"));
+        }
+
         var snapshot = JsonSerializer.Deserialize<ReportSnapshot>(snapshotJson, new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true
@@ -87,6 +108,49 @@ public class ReportExportService : IReportExportService
         var pdfBytes = GeneratePdfReport(snapshot);
         var pdfFileName = $"{snapshot.Code}.pdf";
         return Task.FromResult((pdfBytes, "application/pdf", pdfFileName));
+    }
+
+    private string ResolveReportFont()
+    {
+        var directory = _fontDirectory;
+        if (string.IsNullOrWhiteSpace(directory) && OperatingSystem.IsWindows())
+            directory = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+
+        // Chọn cả họ font để chữ thường, đậm và nghiêng có cùng độ phủ tiếng Việt.
+        if (!string.IsNullOrWhiteSpace(directory) &&
+            TimesFiles.All(file => File.Exists(Path.Combine(directory, file))))
+        {
+            RegisterTimes(directory);
+            return TimesNewRoman;
+        }
+
+        lock (FontLock)
+        {
+            if (LiberationRegistered)
+                return LiberationSerif;
+            foreach (var style in LiberationStyles)
+            {
+                var resource = $"UavPms.OperationsService.Infrastructure.Fonts.LiberationSerif-{style}.ttf";
+                FontManager.RegisterFontFromEmbeddedResource(typeof(ReportExportService).Assembly, resource);
+            }
+            LiberationRegistered = true;
+        }
+        return LiberationSerif;
+    }
+
+    private static void RegisterTimes(string directory)
+    {
+        lock (FontLock)
+        {
+            if (RegisteredTimesDirectory == directory)
+                return;
+            foreach (var file in TimesFiles)
+            {
+                using var font = File.OpenRead(Path.Combine(directory, file));
+                FontManager.RegisterFontFromStream(font);
+            }
+            RegisteredTimesDirectory = directory;
+        }
     }
 
     private byte[] GeneratePdfReport(ReportSnapshot snapshot)
@@ -151,7 +215,7 @@ public class ReportExportService : IReportExportService
                         table.Cell().Text($"{snapshot.DateFrom?.ToString("dd/MM/yyyy") ?? "..."} - {snapshot.DateTo?.ToString("dd/MM/yyyy") ?? "..."}");
 
                         table.Cell().Text("Người tạo:").Bold();
-                        table.Cell().Text(snapshot.CreatedByName ?? "N/A");
+                        table.Cell().Text(snapshot.CreatedByName ?? "Chưa ghi nhận");
 
                         table.Cell().Text("Người phê duyệt:").Bold();
                         table.Cell().Text(snapshot.ApprovedByName ?? "Chưa phê duyệt");
@@ -207,7 +271,7 @@ public class ReportExportService : IReportExportService
                                 table.Cell().Padding(3).Text(m.MissionCode);
                                 table.Cell().Padding(3).Text(m.Title);
                                 table.Cell().Padding(3).Text(m.Status);
-                                table.Cell().Padding(3).Text(m.PlannedStart?.ToString("dd/MM/yyyy HH:mm") ?? "N/A");
+                                table.Cell().Padding(3).Text(m.PlannedStart?.ToString("dd/MM/yyyy HH:mm") ?? "Chưa ghi nhận");
                             }
                         });
                     }
@@ -303,7 +367,7 @@ public class ReportExportService : IReportExportService
         wsOverview.Cells["A8"].Value = "Thời gian:";
         wsOverview.Cells["B8"].Value = $"{snapshot.DateFrom?.ToString("dd/MM/yyyy") ?? "..."} - {snapshot.DateTo?.ToString("dd/MM/yyyy") ?? "..."}";
         wsOverview.Cells["A9"].Value = "Người tạo:";
-        wsOverview.Cells["B9"].Value = snapshot.CreatedByName ?? "N/A";
+        wsOverview.Cells["B9"].Value = snapshot.CreatedByName ?? "Chưa ghi nhận";
         wsOverview.Cells["A10"].Value = "Người phê duyệt:";
         wsOverview.Cells["B10"].Value = snapshot.ApprovedByName ?? "Chưa phê duyệt";
         wsOverview.Cells["A11"].Value = "Ngày tạo:";
@@ -340,7 +404,7 @@ public class ReportExportService : IReportExportService
                 wsMissions.Cells[mRow, 2].Value = m.MissionCode;
                 wsMissions.Cells[mRow, 3].Value = m.Title;
                 wsMissions.Cells[mRow, 4].Value = m.Status;
-                wsMissions.Cells[mRow, 5].Value = m.PlannedStart?.ToString("dd/MM/yyyy HH:mm") ?? "N/A";
+                wsMissions.Cells[mRow, 5].Value = m.PlannedStart?.ToString("dd/MM/yyyy HH:mm") ?? "Chưa ghi nhận";
                 mRow++;
             }
         }

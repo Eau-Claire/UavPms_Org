@@ -56,7 +56,6 @@ public static class ErdColumnLengths
         ("InspectionMedia", "ValidationStatus", 20),
         ("InspectionMedia", "AiProcessingStatus", 20),
         ("InspectionMedia", "ReviewStatus", 20),
-        ("EmergencyAlerts", "Status", 20),
         ("MaintenanceTickets", "TicketCode", 50),
         ("MaintenanceTickets", "Status", 30),
         ("MaintenanceTickets", "Priority", 20),

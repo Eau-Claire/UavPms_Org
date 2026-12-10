@@ -171,7 +171,7 @@ public class AiDetectionCompletedConsumer : BackgroundService
         if (existingAnomaly != null)
         {
             targetAnomalyId = existingAnomaly.Id;
-            _logger.LogInformation("Detected anomaly {AnomalyId} already exists in shared database; checking EmergencyAlert state.", targetAnomalyId);
+            _logger.LogInformation("Detected anomaly {AnomalyId} already exists in shared database.", targetAnomalyId);
         }
         else
         {

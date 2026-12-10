@@ -225,7 +225,7 @@ public class MissionAiDetectionsTests
     }
 
     [Fact]
-    public async Task ReviewMissionAiDetection_ConfirmEmergency_CreatesUnassignedTicketWithoutLegacyAlert_AndRejectDismissesActiveAlert()
+    public async Task ReviewMissionAiDetection_ConfirmEmergency_CreatesUnassignedTicket_AndRejectCreatesNoTicket()
     {
         var missionId = Guid.NewGuid();
         var managerId = Guid.NewGuid();
@@ -245,20 +245,6 @@ public class MissionAiDetectionsTests
         var anomalyRepoMock = new Mock<IAnomalyRepository>();
         anomalyRepoMock.Setup(r => r.GetByIdWithDetailAsync(anomalyToConfirm.Id)).ReturnsAsync(anomalyToConfirm);
         anomalyRepoMock.Setup(r => r.UpdateAsync(It.IsAny<DetectedAnomaly>())).Returns(Task.CompletedTask);
-
-        var alerts = new List<EmergencyAlert>();
-        var alertRepoMock = new Mock<IGenericRepository<EmergencyAlert>>();
-        alertRepoMock
-            .Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<EmergencyAlert, bool>>>(), It.IsAny<bool>()))
-            .ReturnsAsync((System.Linq.Expressions.Expression<Func<EmergencyAlert, bool>> pred, bool _) =>
-                alerts.FindAll(new Predicate<EmergencyAlert>(pred.Compile())));
-        alertRepoMock
-            .Setup(r => r.AddAsync(It.IsAny<EmergencyAlert>()))
-            .Callback<EmergencyAlert>(a => alerts.Add(a))
-            .ReturnsAsync((EmergencyAlert a) => a);
-        alertRepoMock
-            .Setup(r => r.UpdateAsync(It.IsAny<EmergencyAlert>()))
-            .Returns(Task.CompletedTask);
 
         var tickets = new List<MaintenanceTicket>();
         var ticketRepoMock = new Mock<IGenericRepository<MaintenanceTicket>>();
@@ -286,7 +272,7 @@ public class MissionAiDetectionsTests
             AccessPolicyStub.AllowAll(),
             null!,
             null!,
-            alertRepoMock.Object,
+            null,
             ticketRepoMock.Object,
             missionRepoMock.Object);
 
@@ -306,7 +292,6 @@ public class MissionAiDetectionsTests
         confirmResult.EmergencyAlertId.Should().BeNull(); // FR-013: không sinh cảnh báo legacy
         confirmResult.MaintenanceTaskId.Should().NotBeNullOrEmpty();
 
-        alerts.Should().NotContain(a => a.AnomalyId == anomalyToConfirm.Id);
         tickets.Should().ContainSingle(t =>
             t.AnomalyId == anomalyToConfirm.Id &&
             t.ManagerId == managerId &&
@@ -314,7 +299,7 @@ public class MissionAiDetectionsTests
             t.Status == MaintenanceTicket.StatusOpen &&
             t.Priority == MaintenanceTicket.PriorityEmergency);
 
-        // Now test rejecting a false-positive anomaly that had an auto-generated Active EmergencyAlert
+        // Rejecting a separate false positive must not create a ticket.
         var anomalyToReject = new DetectedAnomaly
         {
             Id = Guid.NewGuid(),
@@ -322,17 +307,9 @@ public class MissionAiDetectionsTests
             Media = new InspectionMedia { Id = mediaId, MissionId = missionId, TowerId = towerId },
             ValidationStatus = DetectedAnomaly.StatusInReview
         };
-        var activeAlert = new EmergencyAlert
-        {
-            Id = Guid.NewGuid(),
-            AnomalyId = anomalyToReject.Id,
-            Status = "Open",
-            Priority = "Critical"
-        };
-        alerts.Add(activeAlert);
         anomalyRepoMock.Setup(r => r.GetByIdWithDetailAsync(anomalyToReject.Id)).ReturnsAsync(anomalyToReject);
 
-        await handler.Handle(new ReviewMissionAiDetectionCommand
+        var rejected = await handler.Handle(new ReviewMissionAiDetectionCommand
         {
             MissionId = missionId,
             DetectionId = anomalyToReject.Id,
@@ -340,8 +317,8 @@ public class MissionAiDetectionsTests
             Notes = "False positive glare"
         }, CancellationToken.None);
 
-        activeAlert.Status.Should().Be("Resolved");
-        activeAlert.ReviewedById.Should().Be(analystId);
-        activeAlert.ResolvedAt.Should().NotBeNull();
+        rejected.ValidationStatus.Should().Be("Rejected");
+        rejected.EmergencyAlertId.Should().BeNull();
+        tickets.Should().NotContain(t => t.AnomalyId == anomalyToReject.Id);
     }
 }

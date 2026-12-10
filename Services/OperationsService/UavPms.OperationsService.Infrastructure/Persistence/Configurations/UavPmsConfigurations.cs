@@ -280,7 +280,6 @@ public class MissionConfiguration : IEntityTypeConfiguration<Mission>
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(e => e.Region).WithMany().HasForeignKey(e => e.RegionId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne(e => e.Schedule).WithMany().HasForeignKey(e => e.ScheduleId).OnDelete(DeleteBehavior.Restrict);
     }
 
     private static MissionStatus ParseMissionStatus(string? value)
@@ -438,19 +437,6 @@ public class DroneTechnicalMetricConfiguration : IEntityTypeConfiguration<DroneT
         builder.HasIndex(x => new { x.InspectionId, x.Subsystem, x.MetricCode }).IsUnique();
         builder.ToTable(t => t.HasCheckConstraint("CK_DroneTechnicalMetrics_SingleValue", "(CASE WHEN \"NumericValue\" IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN \"ValueText\" IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN \"BoolValue\" IS NOT NULL THEN 1 ELSE 0 END) <= 1"));
         builder.HasOne(x => x.Inspection).WithMany(x => x.Metrics).HasForeignKey(x => x.InspectionId).OnDelete(DeleteBehavior.Cascade);
-    }
-}
-
-public class InspectionScheduleConfiguration : IEntityTypeConfiguration<InspectionSchedule>
-{
-    public void Configure(EntityTypeBuilder<InspectionSchedule> builder)
-    {
-        builder.ToTable("InspectionSchedules", t =>
-            t.HasCheckConstraint("CK_InspectionSchedules_RecurrenceRule", "btrim(\"RecurrenceRule\") <> ''"));
-        builder.HasKey(x => x.Id);
-        builder.Property(x => x.Name).HasMaxLength(256).IsRequired();
-        builder.Property(x => x.RecurrenceRule).HasMaxLength(512).IsRequired();
-        builder.HasOne(x => x.Region).WithMany().HasForeignKey(x => x.RegionId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -747,62 +733,6 @@ public class AnomalyMediaConfiguration : IEntityTypeConfiguration<AnomalyMedia>
     }
 }
 
-public class EmergencyAlertConfiguration : IEntityTypeConfiguration<EmergencyAlert>
-{
-    public void Configure(EntityTypeBuilder<EmergencyAlert> builder)
-    {
-        builder.ToTable("EmergencyAlerts", t =>
-        {
-            t.HasCheckConstraint(
-                "CK_EmergencyAlerts_Status",
-                "\"Status\" IN ('Open', 'Acknowledged', 'Resolved')");
-        });
-        builder.HasKey(e => e.Id);
-        // Plain FK index kept for "all alerts of an anomaly"; the partial unique index below only covers Active rows.
-        builder.HasIndex(e => e.AnomalyId, "IX_EmergencyAlerts_AnomalyId");
-        // At most one Open alert per anomaly (ERD v2.2); acknowledged/resolved history is unrestricted.
-        builder.HasIndex(e => e.AnomalyId, "UX_EmergencyAlerts_ActivePerAnomaly")
-            .IsUnique()
-            .HasFilter("\"Status\" = 'Open' AND NOT \"IsDeleted\" AND \"AnomalyId\" IS NOT NULL");
-
-        builder.HasOne(e => e.Anomaly)
-            .WithMany(a => a.EmergencyAlerts)
-            .HasForeignKey(e => e.AnomalyId)
-            .IsRequired(false)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasOne(e => e.ReviewedBy)
-            .WithMany()
-            .HasForeignKey(e => e.ReviewedById)
-            .OnDelete(DeleteBehavior.SetNull);
-    }
-}
-
-public class AlertEscalationConfiguration : IEntityTypeConfiguration<AlertEscalation>
-{
-    public void Configure(EntityTypeBuilder<AlertEscalation> builder)
-    {
-        builder.ToTable("AlertEscalations", t =>
-            t.HasCheckConstraint("CK_AlertEscalations_DifferentUsers", "\"EscalatedBy\" <> \"EscalatedTo\""));
-        builder.HasKey(e => e.Id);
-
-        builder.HasOne(e => e.Alert)
-            .WithMany(a => a.AlertEscalations)
-            .HasForeignKey(e => e.AlertId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasOne(e => e.EscalatedByUser)
-            .WithMany()
-            .HasForeignKey(e => e.EscalatedBy)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        builder.HasOne(e => e.EscalatedToUser)
-            .WithMany()
-            .HasForeignKey(e => e.EscalatedTo)
-            .OnDelete(DeleteBehavior.Restrict);
-    }
-}
-
 public class IncidentReportConfiguration : IEntityTypeConfiguration<IncidentReport>
 {
     public void Configure(EntityTypeBuilder<IncidentReport> builder)
@@ -1055,6 +985,7 @@ public class ReportConfiguration : IEntityTypeConfiguration<Report>
         builder.Property(e => e.Type).HasConversion<string>().HasMaxLength(50).IsRequired();
         builder.Property(e => e.Status).HasConversion<string>().HasMaxLength(50).IsRequired();
         builder.Property(e => e.Snapshot).HasColumnType("jsonb");
+        builder.HasIndex(e => new { e.Type, e.SourceId, e.Version }).IsUnique();
 
         builder.HasOne(e => e.Region)
             .WithMany()
