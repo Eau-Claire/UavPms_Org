@@ -164,12 +164,12 @@ public class MaintenanceTicketController : ControllerBase
     /// Lấy danh sách toàn bộ phiếu bảo trì (hỗ trợ page 1-based / alias pageIndex và bộ lọc, mới nhất trước)
     /// </summary>
     [HttpGet]
-    // Inspector/Analyst không xem phiếu bảo trì (spec §4); service lọc theo vùng / phiếu được giao.
-    [Authorize(Roles = UserRoles.AdminManagerTechnician)]
+    [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetTickets(
         [FromQuery] int? page = null,
         [FromQuery] int pageIndex = 0,
@@ -188,11 +188,12 @@ public class MaintenanceTicketController : ControllerBase
     /// Lấy chi tiết phiếu bảo trì theo ID
     /// </summary>
     [HttpGet("{id:guid}")]
-    [Authorize(Roles = UserRoles.AdminManagerTechnician)]
+    [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetTicketById([FromRoute] Guid id, CancellationToken ct)
     {
         var result = await _ticketService.GetTicketByIdAsync(id, ct);

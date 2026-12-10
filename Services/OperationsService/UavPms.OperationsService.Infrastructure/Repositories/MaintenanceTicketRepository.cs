@@ -2,14 +2,18 @@ using Microsoft.EntityFrameworkCore;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
+using UavPms.OperationsService.Infrastructure.Authorization;
 using UavPms.OperationsService.Infrastructure.Persistence;
 
 namespace UavPms.OperationsService.Infrastructure.Repositories;
 
 public class MaintenanceTicketRepository : GenericRepository<MaintenanceTicket>, IMaintenanceTicketRepository
 {
-    public MaintenanceTicketRepository(ApplicationDbContext context) : base(context)
+    private readonly GeographicAccessFilter? _access;
+
+    public MaintenanceTicketRepository(ApplicationDbContext context, GeographicAccessFilter? access = null) : base(context)
     {
+        _access = access;
     }
 
     public async Task<MaintenanceTicket?> GetByIdWithDetailsAsync(Guid id)
@@ -69,7 +73,7 @@ public class MaintenanceTicketRepository : GenericRepository<MaintenanceTicket>,
     public async Task<(IReadOnlyList<MaintenanceTicket> Items, int TotalCount)> GetByTowerIdPagedAsync(
         Guid towerId, DateTime? from, DateTime? to, int page, int pageSize, CancellationToken cancellationToken = default)
     {
-        var query = _context.MaintenanceTickets.AsNoTracking().Where(t => t.Anomaly!.TowerId == towerId);
+        var query = TowerHistoryTickets().Where(t => t.Anomaly!.TowerId == towerId);
         if (from.HasValue) query = query.Where(t => t.CreatedAt >= from.Value);
         if (to.HasValue) query = query.Where(t => t.CreatedAt <= to.Value);
 
@@ -87,10 +91,16 @@ public class MaintenanceTicketRepository : GenericRepository<MaintenanceTicket>,
 
     public async Task<IReadOnlyDictionary<TicketStatus, int>> CountByTowerGroupedByStatusAsync(Guid towerId, CancellationToken cancellationToken = default)
     {
-        return await _context.MaintenanceTickets.AsNoTracking()
+        return await TowerHistoryTickets()
             .Where(t => t.Anomaly!.TowerId == towerId)
             .GroupBy(t => t.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Status, x => x.Count, cancellationToken);
+    }
+
+    private IQueryable<MaintenanceTicket> TowerHistoryTickets()
+    {
+        var query = _context.MaintenanceTickets.AsNoTracking();
+        return _access?.ApplyToTickets(query) ?? query;
     }
 }

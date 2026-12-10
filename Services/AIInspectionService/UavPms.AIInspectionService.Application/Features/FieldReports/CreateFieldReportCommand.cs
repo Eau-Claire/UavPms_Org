@@ -42,6 +42,7 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
     private readonly IGenericRepository<TransmissionLine> _lineRepo;
     private readonly IGenericRepository<DefectCategory> _categoryRepo;
     private readonly IGenericRepository<MaintenanceTicket> _ticketRepo;
+    private readonly IMissionRepository _missionRepo;
     private readonly IUserRepository _userRepo;
     private readonly IGenericRepository<Notification> _notificationRepo;
     private readonly IGenericRepository<OutboxMessage> _outboxRepo;
@@ -61,6 +62,7 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
         IGenericRepository<TransmissionLine> lineRepo,
         IGenericRepository<DefectCategory> categoryRepo,
         IGenericRepository<MaintenanceTicket> ticketRepo,
+        IMissionRepository missionRepo,
         IUserRepository userRepo,
         IGenericRepository<Notification> notificationRepo,
         IGenericRepository<OutboxMessage> outboxRepo,
@@ -79,6 +81,7 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
         _lineRepo = lineRepo;
         _categoryRepo = categoryRepo;
         _ticketRepo = ticketRepo;
+        _missionRepo = missionRepo;
         _userRepo = userRepo;
         _notificationRepo = notificationRepo;
         _outboxRepo = outboxRepo;
@@ -248,24 +251,24 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
 
     private async Task ValidateSourceTicketAsync(Guid? sourceTicketId, Guid assetRegionId, CancellationToken ct)
     {
-        if (!sourceTicketId.HasValue || sourceTicketId.Value == Guid.Empty)
+        if (!sourceTicketId.HasValue)
             return;
 
         var ticket = await _ticketRepo.GetByIdAsync(sourceTicketId.Value, false, ct);
-        if (ticket == null || ticket.IsDeleted)
+        var canReferenceTicket = _currentUser.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase) ||
+            (_currentUser.Roles.Contains(UserRoles.Technician, StringComparer.OrdinalIgnoreCase) &&
+             ticket?.TechnicianId == _currentUser.UserId);
+        if (ticket == null || ticket.IsDeleted || !canReferenceTicket)
             throw new NotFoundException(nameof(MaintenanceTicket), sourceTicketId.Value);
 
         var sourceAnomaly = await _anomalyRepo.GetByIdWithDetailAsync(ticket.AnomalyId);
         Guid? ticketRegionId = sourceAnomaly?.Tower?.RegionId
-            ?? sourceAnomaly?.Span?.TransmissionLine?.RegionId
-            ?? sourceAnomaly?.Media?.Mission?.RegionId;
+            ?? sourceAnomaly?.Span?.TransmissionLine?.RegionId;
+        if (ticketRegionId == null && ticket.MissionId is Guid missionId)
+            ticketRegionId = (await _missionRepo.GetByIdAsync(missionId, false, ct))?.RegionId;
 
-        if (!ticketRegionId.HasValue || ticketRegionId.Value != assetRegionId)
-        {
-            throw new BusinessRuleException(
-                "SOURCE_TICKET_REGION_MISMATCH",
-                "SourceTicketId must belong to the same region as the reported asset.");
-        }
+        if (ticketRegionId != assetRegionId)
+            throw new NotFoundException(nameof(MaintenanceTicket), sourceTicketId.Value);
     }
 
     private async Task<long> ResolveMaxFileSizeBytesAsync(CancellationToken ct)

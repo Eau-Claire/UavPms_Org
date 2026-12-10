@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **148 path / 189 operation.** Thiếu response schema 200: **116/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **128/189**.
+> **148 path / 189 operation.** Thiếu response schema 200: **110/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **117/189**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -25,9 +25,9 @@
 
 | Method | Path | Tag | Request Schema | Response Schema | Notes |
 |---|---|---|---|---|---|
-| GET | `/ai-analysis/{id}` | AIAnalysis | — | — |  |
+| GET | `/ai-analysis/{id}` | AIAnalysis | — | aiinspection_ApiResponse |  |
 | POST | `/ai-analysis/upload` | AIAnalysis | multipart(files, file, missionId, towerId, analysisType, preferredModel, notes) | — | W-03 |
-| GET | `/missions/{missionId}/ai-analysis/detections` | AIAnalysis | — | — | W-02 |
+| GET | `/missions/{missionId}/ai-analysis/detections` | AIAnalysis | — | aiinspection_ApiResponse | W-02 |
 | PUT | `/missions/{missionId}/ai-analysis/detections/{detectionId}/review` | AIAnalysis | aiinspection_ReviewMissionAiDetectionRequest | — | W-02 |
 | POST | `/missions/{missionId}/ai-analysis/from-media/{mediaId}` | AIAnalysis | — | — | q: analysisType,preferredModel,notes |
 | GET | `/anomalies` | Anomalies | — | aiinspection_ApiResponse | W-02; W-12; q: pageIndex,pageSize,status,search |
@@ -71,7 +71,7 @@
 | GET | `/flight-controllers/{uid}/drone` | FlightControllers | — | operations_FlightControllerResolveResponseDto |  |
 | GET | `/gis/infrastructure` | Gis | — | operations_ApiResponse | q: administrativeAreaId |
 | GET | `/inspections/mission/{missionId}` | Inspection | — | operations_ApiResponse |  |
-| GET | `/inspections/report/{id}` | Inspection | — | — |  |
+| GET | `/inspections/report/{id}` | Inspection | — | operations_ApiResponse |  |
 | POST | `/inspections/upload` | Inspection | multipart(missionId, capturedAt, latitude, longitude, file) | — | W-03 |
 | GET | `/projects` | InspectionProject | — | operations_ApiResponse | q: page,pageSize,regionId,status,search |
 | POST | `/projects` | InspectionProject | operations_CreateInspectionProjectRequest | operations_ApiResponse |  |
@@ -92,9 +92,9 @@
 | PUT | `/maintenance/tickets/{id}/status` | MaintenanceTicket | operations_UpdateTicketStatusRequest | operations_ApiResponse |  |
 | GET | `/maintenance/tickets/my` | MaintenanceTicket | — | operations_ApiResponse |  |
 | GET | `/maintenance/tickets/technicians` | MaintenanceTicket | — | operations_ApiResponse | q: ticketId |
-| GET | `/missions` | Mission | — | — | q: page,pageSize,search,status,priority,sortBy,sortDescending |
+| GET | `/missions` | Mission | — | operations_ApiResponse | q: page,pageSize,search,status,priority,sortBy,sortDescending |
 | DELETE | `/missions/{id}` | Mission | — | — |  |
-| GET | `/missions/{id}` | Mission | — | — |  |
+| GET | `/missions/{id}` | Mission | — | operations_ApiResponse |  |
 | PUT | `/missions/{id}` | Mission | operations_UpdateMissionRequest | — |  |
 | GET | `/missions/{id}/activities` | Mission | — | — |  |
 | POST | `/missions/{id}/activities` | Mission | operations_CreateMissionActivityRequest | — |  |
@@ -136,7 +136,7 @@
 | POST | `/missions/{missionId}/detections/{detectionId}/review` | Mission | operations_ReviewDetectionRequest | — | W-02 |
 | PUT | `/missions/{missionId}/detections/{detectionId}/review` | Mission | operations_ReviewDetectionRequest | — | W-02 |
 | POST | `/missions/check-resource-conflicts` | Mission | operations_CheckResourceConflictsRequest | — |  |
-| GET | `/missions/my` | Mission | — | — |  |
+| GET | `/missions/my` | Mission | — | operations_ApiResponse |  |
 | POST | `/missions/{missionId}/media/{mediaId}/captured-frames` | MissionMediaReview | multipart(file, timestampSeconds) | aiinspection_ApiResponse |  |
 | POST | `/missions/{missionId}/media/{mediaId}/manual-anomalies` | MissionMediaReview | aiinspection_CreateManualAnomalyRequest | aiinspection_ApiResponse |  |
 | POST | `/missions/{missionId}/media/{mediaId}/mark-clean` | MissionMediaReview | — | aiinspection_ApiResponse |  |

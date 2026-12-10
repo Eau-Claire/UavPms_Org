@@ -4,6 +4,7 @@ using UavPms.OperationsService.Domain.Interfaces.Repositories;
 using UavPms.OperationsService.Infrastructure.Persistence;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Infrastructure.Services;
+using UavPms.Shared.Contracts.Constants;
 
 namespace UavPms.OperationsService.Infrastructure.Repositories;
 
@@ -98,7 +99,11 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
     public async Task<IReadOnlyList<Mission>> GetMissionsByAssignedUserAsync(Guid userId)
     {
         // Người tạo nhiệm vụ đã mất vùng thì không còn thấy nhiệm vụ đó (không bypass phạm vi vùng).
-        return await MissionScope.Operational(_context, _context.CurrentUser)
+        var current = _context.CurrentUser;
+        var roles = current?.Roles ?? Array.Empty<string>();
+        var assignedIds = MissionScope.AssignedMissionIds(_context, userId, roles);
+        var readsManaged = RegionScope.HasRole(roles, UserRoles.Manager) || RegionScope.HasRole(roles, UserRoles.SystemAdmin);
+        return await MissionScope.Operational(_context, current)
             .AsNoTracking()
             .Include(m => m.PriorityDefects).ThenInclude(p => p.Category)
             .Include(m => m.Manager)
@@ -106,7 +111,8 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
             .Include(m => m.Project)
             .Include(m => m.Region)
             .Include(m => m.Assignments.Where(a => a.Status == MissionAssignmentStatus.Active)).ThenInclude(a => a.User)
-            .Where(m => m.Assignments.Any(a => a.UserId == userId && a.Status == MissionAssignmentStatus.Active) || m.ManagerId == userId)
+            .Where(m => (m.Status != MissionStatus.Draft && assignedIds.Contains(m.Id)) ||
+                (readsManaged && m.ManagerId == userId && m.RegionId != null))
             .OrderByDescending(m => m.CreatedAt)
             .ToListAsync();
     }

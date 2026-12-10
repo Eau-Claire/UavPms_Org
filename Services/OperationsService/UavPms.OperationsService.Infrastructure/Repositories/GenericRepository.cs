@@ -30,7 +30,7 @@ public class GenericRepository<T> : IGenericRepository<T> where T : class
                 : typeof(T) == typeof(TransmissionLine) ? access.ApplyToTransmissionLines(_context.TransmissionLines)
                 : typeof(T) == typeof(Span) ? access.ApplyToSpans(_context.Spans)
                 : typeof(T) == typeof(InspectionProject) ? access.ApplyToProjects(_context.InspectionProjects)
-                : typeof(T) == typeof(Region) ? access.ApplyToRegions(_context.Regions)
+                : typeof(T) == typeof(Region) ? access.ApplyToRegionCatalog(_context.Regions)
                 : _context.Set<T>();
             return (IQueryable<T>)query;
         }

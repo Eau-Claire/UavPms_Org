@@ -13,7 +13,7 @@ namespace UavPms.AIInspectionService.Application.Common.Security;
 /// <summary>
 /// Quyền trên nhiệm vụ và defect của nhiệm vụ (spec §4 v2.1), dùng chung cho mọi API của AIInspectionService.
 /// Cùng luật với <c>MissionScope</c> bên OperationsService, tách theo role (nhiều role thì hợp quyền):
-/// SystemAdmin tất cả; Manager theo vùng được gán trực tiếp; Inspector/Analyst/Technician cần vùng và nhiệm vụ được giao;
+/// SystemAdmin tất cả; Manager theo vùng trực tiếp; thành viên thực thi đọc theo vùng hoặc nhiệm vụ được giao;
 /// nhiệm vụ standalone (STD-) chỉ người upload. Người tạo / phụ trách không được ngoại lệ vượt vùng.
 /// </summary>
 public interface IMissionAccessPolicy
@@ -65,14 +65,13 @@ public sealed class MissionAccessPolicy : IMissionAccessPolicy
         if (HasRole(UserRoles.SystemAdmin))
             return MissionVisibility.Everything;
 
-        // Chỉ Manager được thấy theo vùng; role khác chỉ thấy nhiệm vụ được giao.
         var assignedRegions = await RegionIdsAsync();
-        var regionIds = HasRole(UserRoles.Manager) ? assignedRegions : Array.Empty<Guid>();
-        return new MissionVisibility(false, _currentUser.UserId, regionIds)
+        return new MissionVisibility(false, _currentUser.UserId, assignedRegions)
         {
-            AssignedRegionIds = assignedRegions,
             AssignmentRoles = _currentUser.Roles.Select(role => role.ToUpperInvariant()).ToArray(),
-            CanViewStandalone = HasRole(UserRoles.Analyst)
+            CanViewStandalone = HasRole(UserRoles.Analyst),
+            CanViewDraft = HasRole(UserRoles.Manager),
+            CanViewAssignedTickets = HasRole(UserRoles.Technician)
         };
     }
 
@@ -84,11 +83,13 @@ public sealed class MissionAccessPolicy : IMissionAccessPolicy
             return false;
         if (IsStandalone(mission))
             return HasRole(UserRoles.Analyst) && mission.ManagerId == _currentUser.UserId;
-        if (!await IsInRegionAsync(mission))
+        if (!mission.RegionId.HasValue)
             return false;
-        if (await IsAssignedAsync(mission.Id, role: null))
+        if (mission.Status == Mission.DraftStatus)
+            return HasRole(UserRoles.Manager) && await IsInRegionAsync(mission);
+        if (await IsInRegionAsync(mission))
             return true;
-        return HasRole(UserRoles.Manager);
+        return await IsAssignedAsync(mission.Id, role: null);
     }
 
     public async Task<bool> CanReviewAsync(Mission? mission)
@@ -141,6 +142,9 @@ public sealed class MissionAccessPolicy : IMissionAccessPolicy
             return false;
         if (requireReviewPermission && !HasRole(UserRoles.Analyst))
             return false;
+        if (!requireReviewPermission && HasRole(UserRoles.Technician) &&
+            anomaly.SourceTicket is { IsDeleted: false } ticket && ticket.TechnicianId == _currentUser.UserId)
+            return true;
 
         var assetRegionId = anomaly.Tower?.RegionId ?? anomaly.Span?.TransmissionLine?.RegionId;
         return assetRegionId.HasValue && await IsInDirectRegionAsync(assetRegionId.Value);
@@ -157,9 +161,11 @@ public sealed class MissionAccessPolicy : IMissionAccessPolicy
         var rows = await _assignments.FindAsync(a =>
             a.MissionId == missionId &&
             a.UserId == userId &&
-            a.Status == MissionAssignment.ActiveStatus);
+            !a.IsDeleted && a.Status == MissionAssignment.ActiveStatus);
         return rows.Any(a =>
-            _currentUser.Roles.Any(accountRole => string.Equals(accountRole, a.AssignmentRole, StringComparison.OrdinalIgnoreCase)) &&
+            (HasRole(UserRoles.Inspector) && string.Equals(MissionAssignment.InspectorRole, a.AssignmentRole, StringComparison.OrdinalIgnoreCase) ||
+             HasRole(UserRoles.Analyst) && string.Equals(MissionAssignment.AnalystRole, a.AssignmentRole, StringComparison.OrdinalIgnoreCase) ||
+             HasRole(UserRoles.Technician) && string.Equals(MissionAssignment.TechnicianRole, a.AssignmentRole, StringComparison.OrdinalIgnoreCase)) &&
             (role == null || string.Equals(a.AssignmentRole, role, StringComparison.OrdinalIgnoreCase)));
     }
 
@@ -170,7 +176,7 @@ public sealed class MissionAccessPolicy : IMissionAccessPolicy
     private async Task<IReadOnlyCollection<Guid>> RegionIdsAsync()
     {
         var userId = _currentUser.UserId;
-        var granted = (await _scopes.FindAsync(s => s.UserId == userId)).Select(s => s.RegionId).ToList();
+        var granted = (await _scopes.FindAsync(s => s.UserId == userId && !s.IsDeleted)).Select(s => s.RegionId).ToList();
         return granted;
     }
 }

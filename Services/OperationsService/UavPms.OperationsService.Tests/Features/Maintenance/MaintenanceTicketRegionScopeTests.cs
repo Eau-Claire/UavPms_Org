@@ -106,13 +106,41 @@ public class MaintenanceTicketRegionScopeTests
         var readOther = () => service.GetTicketByIdAsync(other);
         var closeOther = () => service.CloseTicketAsync(other);
 
-        await readOther.Should().ThrowAsync<ForbiddenException>();
+        await readOther.Should().ThrowAsync<NotFoundException>();
         await closeOther.Should().ThrowAsync<ForbiddenException>().WithMessage("TICKET_REGION_SCOPE_REQUIRED");
         (await service.GetTicketByIdAsync(inTower)).Id.Should().Be(inTower);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Mission_assignment_only_exposes_open_unassigned_ticket_in_my_queue(bool explicitMission)
+    {
+        var technician = User(_technicianId, UserRoles.Technician).Object;
+        var (db, _, _, outside, assigned) = await SeedAsync(technician);
+        await using var database = db;
+        var ticket = await db.MaintenanceTickets.SingleAsync(t => t.Id == outside);
+        var mission = await db.Missions.SingleAsync();
+        mission.Status = MissionStatus.Confirmed;
+        db.MissionAssignments.Add(new MissionAssignment
+        {
+            MissionId = mission.Id, UserId = _technicianId, AssignmentRole = "TECHNICIAN", Status = MissionAssignmentStatus.Active
+        });
+        ticket.Status = TicketStatus.Open;
+        if (explicitMission)
+            ticket.MissionId = mission.Id;
+        await db.SaveChangesAsync();
+
+        var service = new MaintenanceTicketService(db, technician);
+        (await service.GetMyTicketsAsync()).Select(t => t.Id).Should().BeEquivalentTo(new[] { outside, assigned });
+        (await service.GetTicketsAsync(0, 50, null, null)).Items.Select(t => t.Id)
+            .Should().BeEquivalentTo(new[] { assigned });
+        await Assert.ThrowsAsync<NotFoundException>(() => service.GetTicketByIdAsync(outside));
+        (await service.GetTicketByIdAsync(assigned)).Id.Should().Be(assigned);
+    }
+
     [Fact]
-    public async Task Technician_CannotReadTicketNotAssignedToThem()
+    public async Task Technician_CannotReadTicketWithoutRegionOrAssignment()
     {
         var technician = User(_technicianId, UserRoles.Technician).Object;
         var (db, inTower, _, _, assigned) = await SeedAsync(technician);
@@ -121,7 +149,7 @@ public class MaintenanceTicketRegionScopeTests
 
         var readOther = () => service.GetTicketByIdAsync(inTower);
 
-        await readOther.Should().ThrowAsync<ForbiddenException>();
+        await readOther.Should().ThrowAsync<NotFoundException>();
         (await service.GetTicketByIdAsync(assigned)).Id.Should().Be(assigned);
     }
 }

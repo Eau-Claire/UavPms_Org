@@ -84,7 +84,38 @@ public class TicketWorkByTechnicianTests
         var outsider = s.As(Guid.NewGuid(), UserRoles.Technician);
         (await outsider.GetMyTicketsAsync()).Should().BeEmpty();
         var read = () => outsider.GetTicketByIdAsync(s.TicketId);
-        await read.Should().ThrowAsync<ForbiddenException>();
+        await read.Should().ThrowAsync<NotFoundException>();
+    }
+
+    [Fact]
+    public async Task FR006_AssignedTechnicianWithoutRegion_CanReadButCannotStartOrUploadProof()
+    {
+        var s = await SeedAsync(TicketStatus.Assigned);
+        var grant = await s.Db.UserGeographicScopes.SingleAsync(g => g.UserId == s.TechnicianId);
+        s.Db.UserGeographicScopes.Remove(grant);
+        await s.Db.SaveChangesAsync();
+        var service = s.As(s.TechnicianId, UserRoles.Technician);
+
+        (await service.GetTicketByIdAsync(s.TicketId)).Id.Should().Be(s.TicketId);
+        var start = () => service.UpdateTicketStatusAsync(s.TicketId, "InProgress");
+        await start.Should().ThrowAsync<ForbiddenException>();
+        var upload = () => service.UploadProofAsync(s.TicketId, null!, null);
+        await upload.Should().ThrowAsync<ForbiddenException>();
+        (await s.Db.MaintenanceTickets.SingleAsync(t => t.Id == s.TicketId)).Status.Should().Be(TicketStatus.Assigned);
+    }
+
+    [Theory]
+    [InlineData(UserRoles.Inspector)]
+    [InlineData(UserRoles.Analyst)]
+    public async Task FR006_RegionalReader_CanReadTicketAndCannotStartRepair(string role)
+    {
+        var s = await SeedAsync(TicketStatus.Assigned);
+        var service = s.As(s.ManagerId, role);
+
+        (await service.GetTicketsAsync(0, 10, null, null)).Items.Should().ContainSingle(t => t.Id == s.TicketId);
+        (await service.GetTicketByIdAsync(s.TicketId)).Id.Should().Be(s.TicketId);
+        var start = () => service.UpdateTicketStatusAsync(s.TicketId, "InProgress");
+        await start.Should().ThrowAsync<ForbiddenException>();
     }
 
     [Fact]
@@ -142,6 +173,7 @@ public class TicketWorkByTechnicianTests
         var regionId = Guid.NewGuid();
         db.Users.AddRange(new User { Id = managerId, FullName = "Manager", Status = "Active" }, new User { Id = technicianId, FullName = "Technician", Status = "Active" });
         db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = managerId, RegionId = regionId });
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = technicianId, RegionId = regionId });
         var tower = new Tower { Id = Guid.NewGuid(), RegionId = regionId, TowerCode = "T-WORK" };
         var mission = new Mission { Id = Guid.NewGuid(), MissionCode = "MS-WORK-1", Title = "Work", ManagerId = managerId, RegionId = regionId, Status = MissionStatus.Completed };
         var media = new InspectionMedia { Id = Guid.NewGuid(), MissionId = mission.Id, TowerId = tower.Id, MediaType = "Image", FileUrl = "defect.jpg", ValidationStatus = "PendingReview" };

@@ -44,13 +44,13 @@ public class TicketReassignTechnicianTests
     }
 
     [Fact]
-    public async Task Reassign_PreviousTechnicianLosesAccess_NewTechnicianCanWork()
+    public async Task Reassign_PreviousTechnicianCanStillReadByRegion_OnlyNewTechnicianCanWork()
     {
         var s = await SeedAsync(TicketStatus.Assigned);
         await s.As(s.ManagerId, UserRoles.Manager).AssignTechnicianAsync(s.TicketId, new AssignTechnicianRequest { TechnicianId = s.SecondTechId });
         var previous = s.As(s.FirstTechId, UserRoles.Technician);
 
-        await previous.Invoking(p => p.GetTicketByIdAsync(s.TicketId)).Should().ThrowAsync<ForbiddenException>();
+        (await previous.GetTicketByIdAsync(s.TicketId)).Id.Should().Be(s.TicketId);
         await previous.Invoking(p => p.UpdateTicketStatusAsync(s.TicketId, "InProgress")).Should().ThrowAsync<ForbiddenException>();
         (await previous.GetMyTicketsAsync()).Should().BeEmpty();
 

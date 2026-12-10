@@ -34,6 +34,11 @@ public class AIAnalysisController : ControllerBase
     [HttpGet("{id:guid}")]
     // Cùng luật xem defect (FR-001): mọi role; handler kiểm tra vùng + assignment qua MissionAccessPolicy.
     [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(new GetAIAnalysisByIdQuery(id), cancellationToken);
@@ -46,6 +51,11 @@ public class AIAnalysisController : ControllerBase
     [HttpGet("/api/v{version:apiVersion}/missions/{missionId:guid}/ai-analysis/detections")]
     // Mọi thành viên nhiệm vụ xem defect (spec §4); handler kiểm tra phân công.
     [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetMissionAiDetections(Guid missionId, CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(new GetMissionAiDetectionsQuery(missionId), cancellationToken);

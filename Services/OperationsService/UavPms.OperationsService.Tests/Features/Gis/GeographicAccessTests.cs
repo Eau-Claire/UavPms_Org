@@ -71,9 +71,9 @@ public class GeographicAccessTests
     }
 
     [Theory]
-    [InlineData("INSPECTOR")]
-    [InlineData("PILOT")]
-    public async Task Active_mission_assignment_exposes_only_target_towers_and_their_region(string assignmentRole)
+    [InlineData("INSPECTOR", true)]
+    [InlineData("PILOT", false)]
+    public async Task Only_matching_active_mission_assignment_exposes_target_towers_and_their_region(string assignmentRole, bool canRead)
     {
         var user = CurrentUser("Inspector");
         await using var context = Context(user.Object);
@@ -84,15 +84,15 @@ public class GeographicAccessTests
         var sibling = NewTower(region.Id, "T-SIBLING");
         context.Towers.AddRange(assigned, sibling, NewTower(otherRegion.Id, "T-OTHER"));
 
-        var mission = new Mission { Id = Guid.NewGuid(), Status = MissionStatus.Confirmed };
+        var mission = new Mission { Id = Guid.NewGuid(), RegionId = region.Id, Status = MissionStatus.Confirmed };
         mission.Assignments.Add(new MissionAssignment { UserId = user.Object.UserId, AssignmentRole = assignmentRole, Status = MissionAssignmentStatus.Active });
         mission.MissionTargets.Add(new MissionTarget { TowerId = assigned.Id, Sequence = 1 });
         context.Missions.Add(mission);
         await context.SaveChangesAsync();
 
         var access = new GeographicAccessFilter(context, user.Object);
-        Assert.Equal(new[] { assigned.Id }, await access.ApplyToTowers(context.Towers).Select(t => t.Id).ToArrayAsync());
-        Assert.Equal(new[] { region.Id }, await access.ApplyToRegions(context.Regions).Select(r => r.Id).ToArrayAsync());
+        Assert.Equal(canRead ? new[] { assigned.Id } : Array.Empty<Guid>(), await access.ApplyToTowers(context.Towers).Select(t => t.Id).ToArrayAsync());
+        Assert.Equal(canRead ? new[] { region.Id } : Array.Empty<Guid>(), await access.ApplyToRegions(context.Regions).Select(r => r.Id).ToArrayAsync());
         // Tracked entities must not bypass the predicate through the repository.
         Assert.Null(await new GenericRepository<Tower>(context).GetByIdAsync(sibling.Id));
     }
@@ -188,6 +188,32 @@ public class GeographicAccessTests
         Assert.Contains("UserGeographicScopes", access.ApplyToRegions(context.Regions).ToQueryString());
         Assert.Contains("UserGeographicScopes", access.ApplyToTransmissionLines(context.TransmissionLines).ToQueryString());
         Assert.Contains("UserGeographicScopes", access.ApplyToSpans(context.Spans).ToQueryString());
+    }
+
+    [Fact]
+    public async Task Region_catalog_requires_a_direct_grant_even_when_an_assigned_tower_is_visible()
+    {
+        var user = CurrentUser("Inspector");
+        await using var context = Context(user.Object);
+        var granted = new Region { Id = Guid.NewGuid(), Code = "R-GRANTED", IsActive = true };
+        var assignedRegion = new Region { Id = Guid.NewGuid(), Code = "R-ASSIGNED", IsActive = true };
+        context.Regions.AddRange(granted, assignedRegion);
+        context.UserGeographicScopes.Add(new UserGeographicScope { UserId = user.Object.UserId, RegionId = granted.Id });
+        var tower = NewTower(assignedRegion.Id, "T-ASSIGNED");
+        context.Towers.Add(tower);
+        var mission = new Mission { Id = Guid.NewGuid(), RegionId = assignedRegion.Id, Status = MissionStatus.Confirmed };
+        mission.Assignments.Add(new MissionAssignment { UserId = user.Object.UserId, AssignmentRole = "INSPECTOR", Status = MissionAssignmentStatus.Active });
+        mission.MissionTargets.Add(new MissionTarget { TowerId = tower.Id, Sequence = 1 });
+        context.Missions.Add(mission);
+        await context.SaveChangesAsync();
+
+        var repository = new RegionRepository(context);
+        var (items, total) = await repository.GetRegionsPagedAsync(1, 10, null);
+        Assert.Equal(granted.Id, Assert.Single(items).Id);
+        Assert.Equal(1, total);
+        Assert.Null(await repository.GetByIdAsync(assignedRegion.Id));
+        Assert.NotNull(await repository.GetByIdAsync(granted.Id));
+        Assert.Equal(assignedRegion.Id, (await new GenericRepository<Tower>(context).GetByIdAsync(tower.Id))?.RegionId);
     }
 
     private static Tower NewTower(Guid regionId, string code, Point? geom = null) =>

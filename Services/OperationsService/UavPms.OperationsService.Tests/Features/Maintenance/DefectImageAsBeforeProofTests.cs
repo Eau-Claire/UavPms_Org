@@ -78,18 +78,21 @@ public class DefectImageAsBeforeProofTests
             .Options, technician.Object);
 
         db.Users.Add(new User { Id = technicianId, FullName = "Technician", Status = "Active" });
+        var regionId = Guid.NewGuid();
+        var tower = new Tower { Id = Guid.NewGuid(), RegionId = regionId, TowerCode = "T-PROOF" };
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = technicianId, RegionId = regionId });
         var media = new InspectionMedia { Id = Guid.NewGuid(), MissionId = Guid.NewGuid(), MediaType = "Image", FileUrl = defectImageUrl, ValidationStatus = "PendingReview" };
         var category = new DefectCategory { Id = 79, CategoryCode = "BIRD_NEST", CategoryName = "Tổ chim", SeverityWeight = 2 };
         var anomaly = new DetectedAnomaly
         {
-            Id = Guid.NewGuid(), MediaId = media.Id, CategoryId = category.Id, BoundingBox = "{}", ValidationStatus = DetectedAnomaly.StatusConfirmed
+            Id = Guid.NewGuid(), MediaId = media.Id, TowerId = tower.Id, CategoryId = category.Id, BoundingBox = "{}", ValidationStatus = DetectedAnomaly.StatusConfirmed
         };
         var ticket = new MaintenanceTicket
         {
             Id = Guid.NewGuid(), TicketCode = "TK-DEF-1", AnomalyId = anomaly.Id, ManagerId = Guid.NewGuid(),
             TechnicianId = technicianId, Status = TicketStatus.InProgress, Description = "Tổ chim"
         };
-        db.AddRange(media, category, anomaly, ticket);
+        db.AddRange(tower, media, category, anomaly, ticket);
         if (withAfterProof)
             db.MaintenanceProofs.Add(new MaintenanceProof { TicketId = ticket.Id, UploadedBy = technicianId, ProofType = MaintenanceProof.ProofTypeAfter, FileUrl = "after.jpg", TechnicianNotes = "" });
         await db.SaveChangesAsync();

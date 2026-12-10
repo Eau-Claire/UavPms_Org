@@ -190,3 +190,12 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be213Mandat
 # BE-REQ-206 RED 4 scenarios on real PostgreSQL: Analyst can access API, no V1 on Complete or Close, retired tables still exist.
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be206ReportsV3Gate5Tests.cs
 # BE-REQ-206 FR-001 (2026-12-09, Human Owner approved supersede): RbacTighteningTests.cs:44 only; remove Analyst from the expected roles of GetPaged/GetStatistics/GetById so only SystemAdmin and Manager remain. All other assertions stay locked.
+# BE-REQ-214 (2026-12-10): Human Owner duyệt Q1–Q3 và supersede đúng bảy file khóa sau. Giữ assertion từ chối ghi, D-07, telemetry, dự án và /reports*. BE-REQ-209 FR-003 giữ nguyên.
+# Be005OpsAccessTests.cs: thay BE-REQ-005 FR-001/003/004 phần đọc (vùng hoặc phân công đúng role); ca review thiếu vùng gọi lệnh ghi thực sự, giữ assertion 403. RED 3/7: scope đọc cũ, GIS cấp nhầm quyền và confirm kiểm role quá muộn.
+# MissionAccessPolicyTests.cs; AnomalyVisibilityParityTests.cs: quyền đọc OR và parity list/chi tiết. Giữ CanReview/CanUpload bị chặn khi thiếu điều kiện. RED AI unit 7/17.
+# AiAccessAcceptanceTests.cs: mở role đọc, ID bị che 404 và thu hồi quyền ghi ngay khi mất một điều kiện. Be203FieldReportGate5Tests.cs: 404 phiếu nguồn ngoài quyền, fixture phiếu đúng Technician. RED AI PostgreSQL/PostGIS 4/9.
+# TicketWorkByTechnicianTests.cs: đọc theo vùng/assignment, thay 403 bằng 404 cho GET ngoài quyền và bổ sung scope đúng cho ca sửa hợp lệ. DefectImageAsBeforeProofTests.cs: chỉ bổ sung neo vùng và scope trong fixture, giữ assertion minh chứng. RED Ops unit 4/13.
+# MissionLinearWorkflowTests.cs trước đây chưa khóa: cập nhật ca chỉ đọc Inspector cùng vùng; khóa chung từ BE-REQ-214.
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MissionLinearWorkflowTests.cs
+# BE-REQ-214 (2026-12-10): Human Owner duyệt sửa setup ở MissionLinearWorkflowTests.GetMissionMaintenanceTasksAsync, Be005WorkflowRulesTests.Verification_NeedsBeforeAndAfterPhotos_AndReworkNeedsReason và MaintenanceNotificationRecipientsTests.TicketProgress_NotifiesTheOtherParty_NeverTheActor. Đồng bộ vùng của mission/cột hoặc tạo neo vùng thật trong fixture và cấp đúng scope Technician. Giữ mọi assertion nghiệp vụ và thông báo.
+# BE-REQ-214 FR-004 (2026-12-10): Human Owner duyệt đổi duy nhất assertion role của GetPendingAnomalies trong AiRbacAuthorizationAuditTests.cs sang đủ 5 role. Giữ nguyên assertion của ValidateAnomaly, AssignTower và các thao tác ghi khác. Bốn file tiếp tục khóa.

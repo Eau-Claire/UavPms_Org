@@ -11,6 +11,7 @@ using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
 using UavPms.OperationsService.Infrastructure.Persistence;
+using UavPms.OperationsService.Infrastructure.Authorization;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Media;
@@ -316,16 +317,17 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task<MissionCheckIn> CheckInAsync(Guid missionId, double? latitude, double? longitude, CancellationToken ct)
     {
         await RequireActiveCaller(ct);
-        var mission = await AccessibleMission(missionId, ct, true);
+        var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
         if (mission.Status != MissionStatus.Confirmed)
             throw new BusinessRuleException("CHECK_IN_INVALID_STATE");
 
-        var assignment = mission.Assignments.SingleOrDefault(x => x.UserId == _current.UserId && x.Status == MissionAssignmentStatus.Active);
+        var assignment = mission.ActiveAssignments().FirstOrDefault(x =>
+            x.UserId == _current.UserId && x.HasRole(MissionAssignment.InspectorRole));
         if (assignment == null)
             throw new ForbiddenException("USER_NOT_ASSIGNED");
 
         // Chỉ Inspector (người bay tại hiện trường) check-in tại cột số 1; Analyst/Technician làm việc tại văn phòng.
-        if (!assignment.HasRole(MissionAssignment.InspectorRole))
+        if (!IsGlobal && !RegionScope.HasRole(_current, UserRoles.Inspector))
             throw new ForbiddenException("CHECK_IN_INSPECTOR_ONLY");
 
         if (assignment.ResponseStatus != MissionAssignmentResponse.Accepted)
@@ -399,7 +401,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task<MissionAssignment> AcceptAssignmentAsync(Guid missionId, CancellationToken ct)
     {
         await RequireActiveCaller(ct);
-        var mission = await AccessibleMission(missionId, ct, true);
+        var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
         var (assignment, changed, allConfirmed) = AcceptCurrentUser(mission);
         if (!changed) return assignment;
         // Spec Luồng 5: Manager nhận một thông báo cho mỗi lần nhận. Người cuối cùng thì AcceptCurrentUser đã báo
@@ -434,9 +436,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         if (string.IsNullOrWhiteSpace(reason))
             throw new BusinessRuleException("POSTPONE_REASON_REQUIRED", "A reason must be provided when postponing an assignment.");
 
-        var mission = await AccessibleMission(missionId, ct, true);
-        var assignment = mission.ActiveAssignments().SingleOrDefault(x => x.UserId == _current.UserId)
-            ?? throw new NotFoundException("MissionAssignment", _current.UserId);
+        var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
+        var assignment = RequireOwnAssignment(mission);
         RequireRespondableState(mission);
 
         assignment.ResponseStatus = MissionAssignmentResponse.Postponed;
@@ -484,7 +485,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
     public async Task StartAsync(Guid missionId, CancellationToken ct)
     {
-        var m = await AccessibleMission(missionId, ct, true);
+        var m = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
 
         // FR-008: chỉ chạy một lần từ Ready (mọi Inspector đã check-in); Confirmed chưa đủ điều kiện bay.
         if (m.Status != MissionStatus.Ready || m.StartedAt != null)
@@ -565,7 +566,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     /// </summary>
     public async Task<MissionTargetProgressDto> RecordTargetProgressAsync(Guid missionId, Guid towerId, string status, string? skipReason, CancellationToken ct)
     {
-        var mission = await AccessibleMission(missionId, ct, true);
+        var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
         if (mission.Status != MissionStatus.InProgress)
             throw new BusinessRuleException("INVALID_MISSION_STATE", $"Chỉ ghi tiến độ cột khi nhiệm vụ đang bay (hiện tại: {mission.Status}).");
         EnsureAssignedInspectorOrAdmin(mission);
@@ -664,7 +665,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
     public async Task CompleteAsync(Guid missionId, CancellationToken ct)
     {
-        var m = await AccessibleMission(missionId, ct, true);
+        var m = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
         EnsureAssignedInspectorOrManager(m);
         if (m.Status == MissionStatus.InProgress)
         {
@@ -798,12 +799,10 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task<Mission> ConfirmMissionAsync(Guid missionId, string? reason, CancellationToken ct)
     {
         await RequireActiveCaller(ct);
-        var mission = await AccessibleMission(missionId, ct, true);
+        var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
 
-        // /confirm is the caller's acceptance of their own assignment (BR-30): it never jumps the mission state.
-        if (!mission.ActiveAssignments().Any(x => x.UserId == _current.UserId))
-            throw new ForbiddenException("USER_NOT_ASSIGNED");
-        var (_, changed, _) = AcceptCurrentUser(mission);
+        // /confirm chỉ xác nhận phân công Inspector; các vai trò khác dùng /assignments/accept.
+        var (_, changed, _) = AcceptCurrentUser(mission, MissionAssignment.InspectorRole);
         if (!changed)
             return mission;
 
@@ -1340,7 +1339,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         if (string.IsNullOrWhiteSpace(message))
             throw new BusinessRuleException("MESSAGE_REQUIRED", "Tin nhắn không được để trống.");
 
-        var mission = await AccessibleMission(missionId, ct, true);
+        var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
+        EnsureAssignedInspectorOrManager(mission);
 
         var isManager = _current.Roles.Contains(UserRoles.Manager, StringComparer.OrdinalIgnoreCase)
                      || _current.Roles.Contains(UserRoles.SystemAdmin, StringComparer.OrdinalIgnoreCase);
@@ -1547,7 +1547,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         CancellationToken ct)
     {
         await RequireActiveCaller(ct);
-        var mission = await AccessibleMission(missionId, ct, true);
+        var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
 
         await RequireReviewMissionDefects(mission, ct);
 
@@ -1566,10 +1566,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             throw new NotFoundException("DetectedAnomaly", detectionId);
         }
 
-        if (anomaly.Media == null || anomaly.Media.MissionId != missionId)
-        {
-            throw new BusinessRuleException("ANOMALY_MISSION_MISMATCH", $"Khuyết tật '{detectionId}' không thuộc nhiệm vụ '{missionId}'.");
-        }
+        if (anomaly.Media?.MissionId != missionId)
+            throw new NotFoundException("DetectedAnomaly", detectionId);
 
         if (anomaly.SupersededById.HasValue)
         {
@@ -1770,7 +1768,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             return Array.Empty<MissionMaintenanceTaskDto>();
         }
 
-        var tickets = await _db.MaintenanceTickets
+        var tickets = await new GeographicAccessFilter(_db, _current)
+            .ApplyToTickets(_db.MaintenanceTickets)
             .Include(t => t.Technician)
             .Include(t => t.Anomaly)
                 .ThenInclude(a => a!.Category)
@@ -1866,7 +1865,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         CancellationToken ct)
     {
         await RequireActiveCaller(ct);
-        var mission = await AccessibleMission(missionId, ct, false);
+        var mission = await AccessibleMission(missionId, ct, forWrite: true);
 
         var content = !string.IsNullOrWhiteSpace(request.Content) ? request.Content : request.Message;
         if (string.IsNullOrWhiteSpace(content))
@@ -1875,48 +1874,10 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
 
         var actorName = _current.Username ?? "Thành viên";
-        var userAssignment = mission.Assignments.FirstOrDefault(a => a.UserId == _current.UserId && a.Status == MissionAssignmentStatus.Active);
-
-        // Resolve actual valid role for caller
-        string actualRole;
-        if (mission.ManagerId == _current.UserId || _current.Roles.Contains(UserRoles.Manager, StringComparer.OrdinalIgnoreCase))
-        {
-            actualRole = "MANAGER";
-        }
-        else if (userAssignment != null && !string.IsNullOrWhiteSpace(userAssignment.AssignmentRole))
-        {
-            actualRole = userAssignment.AssignmentRole.ToUpperInvariant();
-        }
-        else if (_current.Roles.Contains(UserRoles.Inspector, StringComparer.OrdinalIgnoreCase))
-        {
-            actualRole = "INSPECTOR";
-        }
-        else if (_current.Roles.Contains(UserRoles.Analyst, StringComparer.OrdinalIgnoreCase))
-        {
-            actualRole = "ANALYST";
-        }
-        else if (_current.Roles.Contains(UserRoles.Technician, StringComparer.OrdinalIgnoreCase) ||
-                 _current.Roles.Contains(UserRoles.Technician, StringComparer.OrdinalIgnoreCase))
-        {
-            actualRole = "TECHNICIAN";
-        }
-        else
-        {
-            actualRole = "MEMBER";
-        }
-
-        // Only allow client-specified SenderRole if user actually holds that role
-        var senderRole = actualRole;
-        if (!string.IsNullOrWhiteSpace(request.SenderRole))
-        {
-            var requestedRole = request.SenderRole.Trim().ToUpperInvariant();
-            if (string.Equals(requestedRole, actualRole, StringComparison.OrdinalIgnoreCase) ||
-                _current.Roles.Contains(requestedRole, StringComparer.OrdinalIgnoreCase) ||
-                (userAssignment != null && string.Equals(userAssignment.AssignmentRole, requestedRole, StringComparison.OrdinalIgnoreCase)))
-            {
-                senderRole = requestedRole;
-            }
-        }
+        // Vai trò trên activity lấy từ nhánh đã cấp quyền trên nhiệm vụ.
+        var senderRole = IsGlobal || RegionScope.HasRole(_current, UserRoles.Manager)
+            ? UserRoles.Manager.ToUpperInvariant()
+            : RequireOwnAssignment(mission).AssignmentRole.ToUpperInvariant();
 
         var commLog = new MissionCommunicationLog
         {
@@ -2018,7 +1979,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task<MissionFlightLog> UploadFlightLogAsync(Guid missionId, UploadFlightLogRequest request, CancellationToken ct)
     {
         await RequireActiveCaller(ct);
-        var mission = await AccessibleMission(missionId, ct, true);
+        var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
         EnsureAssignedInspectorOrManager(mission);
         if (mission.Status is MissionStatus.Draft or MissionStatus.PendingAcceptance)
             throw new BusinessRuleException("FLIGHT_LOG_INVALID_STATE", "Cannot upload flight log before mission execution starts.");
@@ -2076,7 +2037,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task<IncidentReport> SubmitIncidentReportAsync(Guid missionId, SubmitIncidentReportRequest request, CancellationToken ct)
     {
         await RequireActiveCaller(ct);
-        var mission = await AccessibleMission(missionId, ct, true);
+        var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
         EnsureAssignedInspectorOrManager(mission);
 
         if (string.IsNullOrWhiteSpace(request.IncidentType))
@@ -2250,11 +2211,12 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         return g;
     }
     private async Task<Mission> ManagedMission(Guid id, CancellationToken ct, bool graph = false) { await RequireActiveCaller(ct); await RequireManageMission(id, ct); return await MissionQuery(graph).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("Mission", id); }
-    private async Task<Mission> AccessibleMission(Guid id, CancellationToken ct, bool graph = false)
+    private async Task<Mission> AccessibleMission(Guid id, CancellationToken ct, bool graph = false, bool forWrite = false)
     {
         await RequireActiveCaller(ct);
-        // Luật xem nhiệm vụ nằm ở MissionScope (tách theo role); nhiệm vụ không tồn tại cũng trả 403 để không lộ id.
-        var visible = await MissionScope.Visible(_db, _current).AnyAsync(x => x.Id == id, ct);
+        // Nhiệm vụ ngoài quyền và ID không tồn tại dùng cùng mã lỗi.
+        var scope = forWrite ? MissionScope.ForWrite(_db, _current) : MissionScope.Visible(_db, _current);
+        var visible = await scope.AnyAsync(x => x.Id == id, ct);
         if (!visible)
             throw new ForbiddenException("MISSION_ACCESS_DENIED");
         return await MissionQuery(graph).SingleAsync(x => x.Id == id, ct);
@@ -2326,10 +2288,14 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     /// BR-30 acceptance by the caller. A repeated accept returns the assignment unchanged (UC-MF02-07 A2); otherwise
     /// the mission must still be waiting for or holding its team (Table 59).
     /// </summary>
-    private (MissionAssignment Assignment, bool Changed, bool AllConfirmed) AcceptCurrentUser(Mission mission)
+    private MissionAssignment RequireOwnAssignment(Mission mission, string? requiredRole = null) =>
+        mission.ActiveAssignments().FirstOrDefault(a => a.UserId == _current.UserId &&
+            MissionAssignment.IsFieldRole(a.AssignmentRole) && (requiredRole == null || a.HasRole(requiredRole)) && (IsGlobal || RegionScope.HasRole(_current, a.AssignmentRole)))
+        ?? throw new ForbiddenException("USER_NOT_ASSIGNED");
+
+    private (MissionAssignment Assignment, bool Changed, bool AllConfirmed) AcceptCurrentUser(Mission mission, string? requiredRole = null)
     {
-        var assignment = mission.ActiveAssignments().FirstOrDefault(x => x.UserId == _current.UserId)
-            ?? throw new NotFoundException("MissionAssignment", _current.UserId);
+        var assignment = RequireOwnAssignment(mission, requiredRole);
         if (assignment.ResponseStatus == MissionAssignmentResponse.Accepted)
             return (assignment, false, false);
         RequireRespondableState(mission);
@@ -2401,8 +2367,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             return;
 
         var uid = _current.UserId;
-        var isAssigned = (m.PrimaryInspectorId().HasValue && m.PrimaryInspectorId().Value == uid) ||
-                         m.Assignments.Any(a => a.UserId == uid && a.Status == MissionAssignmentStatus.Active);
+        var isAssigned = RegionScope.HasRole(_current, UserRoles.Inspector) &&
+            m.ActiveAssignments().Any(a => a.UserId == uid && a.HasRole(MissionAssignment.InspectorRole));
 
         if (!isAssigned)
             throw new ForbiddenException("USER_NOT_ASSIGNED_TO_MISSION");

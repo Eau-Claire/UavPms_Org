@@ -11,10 +11,10 @@
 | R1 | Đúng 5 role: `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician`. Multi-role = hợp quyền. Cấm tạo role mới; tạo user thiếu role → `400` (không tự gán `SystemAdmin`). |
 | R2 | `SystemAdmin` toàn quyền mọi endpoint nghiệp vụ, **bỏ qua** `UserGeographicScopes`. **Ngoại lệ (chốt 2026-12-06, HANDOFF D-07):** thao tác sửa chữa phiếu bảo trì chỉ dành cho `Technician` được giao phiếu: bắt đầu (`Assigned`/`Open`→`InProgress`), gửi nghiệm thu (→`PendingVerification`), tải ảnh minh chứng, ghi vật tư. `SystemAdmin`/`Manager` nhận `403 TICKET_WORK_REQUIRES_TECHNICIAN`; vẫn được gán, gia hạn, trả làm lại, đóng, hủy. |
 | R3 | Vùng = **chỉ vùng gán trực tiếp**; gán vùng cha **không** kéo vùng con. User chưa có vùng → danh sách rỗng, dashboard = 0 (không phải lỗi). |
-| R4 | Nhiệm vụ: `Manager` thấy nhiệm vụ trong vùng (người tạo/phụ trách mất vùng thì mất quyền). `Inspector`/`Analyst`/`Technician` cần **assignment Active đúng vai trò VÀ vùng của nhiệm vụ**. Nhiệm vụ không vùng: chỉ `SystemAdmin`. |
+| R4 | Nhiệm vụ: `Manager` đọc theo vùng gán trực tiếp. `Inspector`/`Analyst`/`Technician` đọc nhiệm vụ đã điều phối theo **vùng trực tiếp HOẶC assignment Active khớp role**. Khi ghi tác vụ thực thi cần **cả hai** và đúng role của thao tác. Draft chỉ Admin và Manager đúng vùng. Nhiệm vụ chưa có vùng chỉ Admin. |
 | R5 | Thấy Drone trong danh mục **không** cấp quyền telemetry. Telemetry: `SystemAdmin`; `Manager` trong vùng; `Inspector` được giao + vùng. `Analyst`/`Technician` → `403`. Luồng FE nối thẳng broker MQTT (WSS): quyền này phải được **broker ACL** cưỡng chế theo topic của mission user được xem (HANDOFF D-02). |
 | R6 | Lọc trong SQL (`IQueryable`), không tải hết rồi lọc RAM. Kiểm ownership tại nơi đọc/ghi; quyền lấy từ JWT đã xác thực. |
-| R7 | Lỗi quyền: HTTP `403` `{ "success": false, "errorCode": "FORBIDDEN", "message": "<MÃ_CỤ_THỂ>" }`. Lỗi nghiệp vụ: HTTP `400`/`409`, mã ở `errorCode`. |
+| R7 | HTTP `403` khi sai role hoặc thiếu quyền thực hiện tác vụ. GET theo ID ngoài quyền ở tài sản, phiếu, inspection report và chi tiết AI/anomaly trả cùng `404` như ID không tồn tại. GET mission và media theo mission giữ `403 MISSION_ACCESS_DENIED` cho mission ngoài quyền. Mã cụ thể của lỗi `403` trong `message`, kèm `errorCode: FORBIDDEN`. Lỗi nghiệp vụ `400`/`409` đặt mã ở `errorCode`. |
 | R8 | Endpoint `—` ở §4: không dùng JWT. `/auth/*` công khai; `/notifications/realtime/*` là đường dự phòng **nội bộ** (OperationsService → NotificationService), FE không gọi. |
 
 ## 2. Luật trong service (không thấy ở attribute)
@@ -23,7 +23,7 @@
 |---|---|---|
 | Xem nhiệm vụ, defect, ảnh, `monitor/*` | R4; nhiệm vụ `STD-` cũ chỉ người upload xem, không vào dashboard/báo cáo | `MissionScope` (Ops), `IMissionAccessPolicy` + `AnomalyRepository` (AI) |
 | Duyệt defect, đổi cột/khoảng cột, chạy lại AI | `SystemAdmin`; `Analyst` được giao + vùng (báo lỗi hiện trường chỉ cần `Analyst` có vùng trực tiếp). Từ chối cần lý do; đổi tài sản (`Tower` XOR `Span`) chỉ khi chờ duyệt và bắt buộc đủ đúng 1 tài sản trước `Confirmed`; phê duyệt sinh 1 `MaintenanceTicket` `Open` (`TechnicianId = null`); chạy lại AI chỉ sau `Failed` | `MissionLifecycleService`, `MissionAccessPolicy`, `AssignAnomalyTowerCommand`, `ReviewMissionAiDetectionCommandHandler` |
-| Báo lỗi hiện trường (`/field-reports*`) | Tạo: `SystemAdmin`, `Inspector`, `Technician` trong `UserGeographicScopes` trực tiếp của `Tower`/`Span` (bắt buộc ≥1 ảnh/video, không GPS, không đẩy FastAPI; `Source = FieldReport`; `SourceTicketId` nếu có phải tồn tại & cùng vùng, không sửa phiếu cũ). Xem danh sách: 5 role theo vùng trực tiếp | `FieldReportsController`, `CreateFieldReportCommand`, `GetFieldReportsQuery`, `MissionAccessPolicy` |
+| Báo lỗi hiện trường (`/field-reports*`) | Báo độc lập: `SystemAdmin`, `Inspector`, `Technician` theo vùng tài sản. Khi có `sourceTicketId`, chỉ Admin hoặc Technician đúng phiếu và đúng vùng được gửi. Phiếu ngoài quyền hoặc thiếu trả `404`. Phiếu nguồn giữ nguyên. Đọc theo vùng tài sản hoặc Technician được giao chính phiếu nguồn. Duyệt báo độc lập: Admin hoặc Analyst đúng vùng. | `FieldReportsController`, `CreateFieldReportCommand`, `GetFieldReportsQuery`, `MissionAccessPolicy` |
 | Upload ảnh/video | `SystemAdmin`; `Inspector`/`Analyst` được giao + vùng; bắt buộc `missionId`; chỉ khi mission `InProgress`/`Suspended`/`Completed` | `UploadInspectionImageCommandHandler`, `MissionAccessPolicy.CanUploadAsync` |
 | Dữ liệu gốc UAV (CRUD) | `SystemAdmin`; `Manager` trong vùng. `Technician` chỉ BIST/FC | `UavManagementService` + `DroneRegionScope` |
 | Danh mục Drone | Drone thuộc vùng được gán | `DroneScope` |
@@ -33,7 +33,7 @@
 | Check-in | Chỉ `Inspector` được giao; GPS ≤ `Mission:CheckInGeofenceRadiusMeters` (50 m) quanh cột `sequence = 1` | `MissionLifecycleService.CheckInAsync` |
 | Bay (`start`) | Chỉ từ `Ready`; `Inspector` đã check-in hoặc `SystemAdmin` | `MissionLifecycleService` |
 | Tiến độ từng cột | `SystemAdmin`; `Inspector` được giao đã Accept; chỉ khi `InProgress`; bỏ qua cần lý do 5–500 ký tự | `RecordTargetProgressAsync` |
-| Phiếu bảo trì | Admin tất cả; `Manager` phiếu trong vùng (`Tower`/`Span`/`Mission`: create chỉ khi `Confirmed` & chưa có phiếu mở, assign, due-date, trả làm lại bắt buộc `reworkReason` → `MaintenanceTicketReworks`, đóng bắt buộc `verificationNotes`, hủy bắt buộc `cancelReason` giữ nguyên `DetectedAnomaly`); `Technician` phiếu được giao **hoặc** phiếu `Open` của mission mình. Start (`StartedAt` bất biến)/proof/gửi nghiệm thu (`≥1 Before` + `≥1 After` + `RootCause`/`CorrectiveAction`/`ExecutionMethod`/`ActualCompletedAt`): **chỉ Technician được giao** (`D-07`, Admin/Manager → `403`). `POST /materials` đã gỡ hẳn ở V3 (`BE-REQ-204b`) | `MaintenanceTicketService`, `MaintenanceTicketController` |
+| Phiếu bảo trì | List chung và chi tiết: Admin toàn hệ thống; 4 role còn lại theo vùng được gán trực tiếp của phiếu (`Tower` → `Span.Line` → `Mission`), hoặc Technician được giao chính phiếu đó. Chỉ hàng đợi `/maintenance/tickets/my` của Technician có thêm phiếu `Open` chưa gán thuộc nhiệm vụ Technician đang được phân công; ngoại lệ này không cấp quyền xem list chung hoặc chi tiết. Admin/Manager đúng vùng quản lý phiếu, gồm trả làm lại, đóng và hủy với guard nghiệp vụ hiện hành. Start/proof/gửi nghiệm thu chỉ Technician được giao đúng phiếu **và có vùng hiện hành**. D-07 giữ `403 TICKET_WORK_REQUIRES_TECHNICIAN` cho Admin/Manager đơn role. | `GeographicAccessFilter`, `MaintenanceTicketService`, `MaintenanceTicketController` |
 | Báo cáo | Chỉ SystemAdmin toàn hệ thống hoặc Manager đúng vùng gán trực tiếp; không kế thừa vùng cha. Inspector, Analyst và Technician không truy cập /reports. | `ReportRepository` |
 | Gán vùng cho user | `SystemAdmin` tùy ý; `Manager` chỉ vùng của chính mình | `SetUserGeographicScopesCommandHandler` |
 | Tuyến dây & khoảng cột (`/lines*`, `/spans*`) | Đọc: 5 role theo vùng trực tiếp (ngoài vùng `404`). Ghi/reorder: `SystemAdmin`, `Manager` theo vùng trực tiếp (`403 REGION_OUTSIDE_MANAGER_SCOPE`; 3 role thực thi `403`) | `GeographicAccessFilter`, `RegionScopeAuthorizer`, `TransmissionLineController`, `SpanController` |
@@ -65,12 +65,12 @@
 |---|---|:-:|:-:|:-:|:-:|:-:|
 | GET | `/ai-analysis/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | POST | `/ai-analysis/upload` | ✓ |  | ✓ | ✓ |  |
-| GET | `/anomalies` | ✓ | ✓ |  | ✓ |  |
+| GET | `/anomalies` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/anomalies/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PUT | `/anomalies/{id}/tower` | ✓ |  |  | ✓ |  |
 | GET | `/anomalies/{id}/tower-suggestions` | ✓ | ✓ |  | ✓ |  |
 | PUT | `/anomalies/{id}/validate` | ✓ |  |  | ✓ |  |
-| GET | `/anomalies/pending` | ✓ | ✓ |  | ✓ |  |
+| GET | `/anomalies/pending` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/defect-categories` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/field-reports` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | POST | `/field-reports` | ✓ |  | ✓ |  | ✓ |
@@ -142,8 +142,8 @@
 | POST | `/drones/estimate-gis-scope` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/flight-controllers/{uid}/drone` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/gis/infrastructure` | ✓ | ✓ | ✓ | ✓ | ✓ |
-| GET | `/inspections/mission/{missionId}` | ✓ | ✓ | ✓ | ✓ |  |
-| GET | `/inspections/report/{id}` | ✓ | ✓ | ✓ | ✓ |  |
+| GET | `/inspections/mission/{missionId}` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| GET | `/inspections/report/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | POST | `/inspections/upload` | ✓ |  | ✓ | ✓ |  |
 | GET | `/lines` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | POST | `/lines` | ✓ | ✓ |  |  |  |
@@ -151,9 +151,9 @@
 | GET | `/lines/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PUT | `/lines/{id}` | ✓ | ✓ |  |  |  |
 | PUT | `/lines/{id}/towers/reorder` | ✓ | ✓ |  |  |  |
-| GET | `/maintenance/tickets` | ✓ | ✓ |  |  | ✓ |
+| GET | `/maintenance/tickets` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | POST | `/maintenance/tickets` | ✓ | ✓ |  |  |  |
-| GET | `/maintenance/tickets/{id}` | ✓ | ✓ |  |  | ✓ |
+| GET | `/maintenance/tickets/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PUT | `/maintenance/tickets/{id}/assign` | ✓ | ✓ |  |  |  |
 | PUT | `/maintenance/tickets/{id}/close` | ✓ | ✓ |  |  |  |
 | PUT | `/maintenance/tickets/{id}/due-date` | ✓ | ✓ |  |  |  |
@@ -161,7 +161,7 @@
 | PUT | `/maintenance/tickets/{id}/status` | ✓ | ✓ |  |  | ✓ |
 | GET | `/maintenance/tickets/my` |  |  |  |  | ✓ |
 | GET | `/maintenance/tickets/technicians` | ✓ | ✓ |  |  |  |
-| GET | `/missions` | ✓ | ✓ |  | ✓ |  |
+| GET | `/missions` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | DELETE | `/missions/{id}` | ✓ | ✓ |  |  |  |
 | GET | `/missions/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PUT | `/missions/{id}` | ✓ | ✓ |  |  |  |

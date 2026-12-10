@@ -57,10 +57,13 @@ public class GisRepository : IGisRepository
             .Select(l => new GisLineDto(l.Id, l.RegionId, l.LineCode, l.Name, l.VoltageKv, l.IsActive))
             .ToListAsync(ct);
 
-        var visibleLineIds = linesQuery.Select(l => l.Id);
+        var spans = _access.ApplyToSpans(_context.Spans.AsNoTracking());
+        if (request.AdministrativeAreaId is Guid areaId)
+            spans = spans.Where(s => s.TransmissionLine!.RegionId == areaId || s.TransmissionLine.Region!.ParentId == areaId);
+
         // Bản đồ vận hành mặc định chỉ vẽ các Span đang active (FR-009).
-        var rawSpans = await _access.ApplyToSpans(_context.Spans.AsNoTracking())
-            .Where(s => s.IsActive && s.Geom != null && visibleLineIds.Contains(s.TransmissionLineId))
+        var rawSpans = await spans
+            .Where(s => s.IsActive && s.Geom != null && s.TransmissionLine!.IsActive)
             .OrderBy(s => s.SequenceOrder)
             .Select(s => new SpanProjection(
                 s.Id,
@@ -175,7 +178,7 @@ public class GisRepository : IGisRepository
         if (towerIds.Count == 0 && spanIds.Count == 0)
             return [];
 
-        return await _context.DetectedAnomalies.AsNoTracking()
+        return await _access.ApplyToAnomalies(_context.DetectedAnomalies.AsNoTracking())
             .Where(a => a.SupersededById == null
                 && ((a.TowerId != null && towerIds.Contains(a.TowerId.Value))
                     || (a.SpanId != null && spanIds.Contains(a.SpanId.Value))))

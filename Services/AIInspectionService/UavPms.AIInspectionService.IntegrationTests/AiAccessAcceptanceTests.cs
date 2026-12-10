@@ -155,7 +155,7 @@ public sealed class AiAccessAcceptanceTests
         (await ListIdsAsync(client, w)).Should().BeEquivalentTo(expected, $"list of {string.Join('+', roles)}");
         foreach (var anomalyId in w.AllAnomalies)
         {
-            var expectedStatus = expected.Contains(anomalyId) ? HttpStatusCode.OK : HttpStatusCode.Forbidden;
+            var expectedStatus = expected.Contains(anomalyId) ? HttpStatusCode.OK : HttpStatusCode.NotFound;
             (await DetailStatusAsync(client, anomalyId)).Should().Be(expectedStatus, $"detail {anomalyId} of {string.Join('+', roles)}");
         }
     }
@@ -178,26 +178,22 @@ public sealed class AiAccessAcceptanceTests
     }
 
     [Fact]
-    public async Task FieldRoles_NeedMatchingAssignmentAndExplicitRegion()
+    public async Task FR004_FieldRoles_ReadViaMatchingAssignmentOrExplicitRegion()
     {
         if (!_fx.Available) return;
         var w = await SeedWorldAsync();
 
         // AC-AI04: đủ assignment khớp role + vùng của nhiệm vụ.
         await AssertListAndDetailAsync(w, w.AnalystAssigned, new[] { UserRoles.Analyst }, w.AnomalyA);
-        // AC-AI04/05: thiếu vùng, hoặc chỉ có vùng mà không được giao -> không thấy.
-        await AssertListAndDetailAsync(w, w.AnalystAssignedNoRegion, new[] { UserRoles.Analyst });
-        await AssertListAndDetailAsync(w, w.AnalystRegionOnly, new[] { UserRoles.Analyst });
+        await AssertListAndDetailAsync(w, w.AnalystAssignedNoRegion, new[] { UserRoles.Analyst }, w.AnomalyA);
+        await AssertListAndDetailAsync(w, w.AnalystRegionOnly, new[] { UserRoles.Analyst }, w.AnomalyA);
         // AC-AI06: Manager+Analyst thấy theo vùng nhờ role Manager.
         await AssertListAndDetailAsync(w, w.ManagerAnalyst, new[] { UserRoles.Manager, UserRoles.Analyst }, w.AnomalyA);
 
-        // Inspector/Technician không gọi được danh sách (attribute) nhưng xem chi tiết theo assignment + vùng.
-        var inspector = _fx.Client(w.InspectorAssigned, UserRoles.Inspector);
-        (await DetailStatusAsync(inspector, w.AnomalyA)).Should().Be(HttpStatusCode.OK);
-        (await DetailStatusAsync(inspector, w.AnomalyBWithTowerA)).Should().Be(HttpStatusCode.Forbidden);
-        (await DetailStatusAsync(_fx.Client(w.TechnicianAssigned, UserRoles.Technician), w.AnomalyA)).Should().Be(HttpStatusCode.OK);
-        // AC-AI04: assignment ANALYST nhưng tài khoản chỉ có role Technician -> role không khớp, bị chặn.
-        (await DetailStatusAsync(_fx.Client(w.TechnicianAssignedAsAnalyst, UserRoles.Technician), w.AnomalyA)).Should().Be(HttpStatusCode.Forbidden);
+        await AssertListAndDetailAsync(w, w.InspectorAssigned, new[] { UserRoles.Inspector }, w.AnomalyA);
+        await AssertListAndDetailAsync(w, w.TechnicianAssigned, new[] { UserRoles.Technician }, w.AnomalyA);
+        await AssertListAndDetailAsync(w, w.TechnicianAssignedAsAnalyst, new[] { UserRoles.Technician }, w.AnomalyA);
+        await AssertListAndDetailAsync(w, w.AnalystAssignedNoRegion, new[] { UserRoles.Technician });
     }
 
     [Fact]
@@ -232,23 +228,24 @@ public sealed class AiAccessAcceptanceTests
     }
 
     [Fact]
-    public async Task RevokingRegionOrAssignment_DeniesTheNextRequest()
+    public async Task FR004_FR005_RevokingEitherGrantDeniesWrite_RevokingBothDeniesRead()
     {
         if (!_fx.Available) return;
         var w = await SeedWorldAsync();
         var analyst = _fx.Client(w.AnalystAssigned, UserRoles.Analyst);
         (await DetailStatusAsync(analyst, w.AnomalyA)).Should().Be(HttpStatusCode.OK);
 
-        // AC-AI09: gỡ vùng -> request kế tiếp bị chặn (không cache quyền giữa các request).
+        var retryUrl = $"/api/v1/missions/{w.MissionA}/ai-analysis/from-media/{w.MediaA}";
         await using (var db = _fx.CreateOpsContext())
         {
             var scope = await db.UserGeographicScopes.SingleAsync(s => s.UserId == w.AnalystAssigned);
             db.UserGeographicScopes.Remove(scope);
             await db.SaveChangesAsync();
         }
-        (await DetailStatusAsync(analyst, w.AnomalyA)).Should().Be(HttpStatusCode.Forbidden);
+        (await DetailStatusAsync(analyst, w.AnomalyA)).Should().Be(HttpStatusCode.OK);
+        (await analyst.PostAsync(retryUrl, null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        // Cấp lại vùng nhưng thu hồi assignment -> vẫn bị chặn.
+        // Cấp lại vùng, thu hồi phân công: quyền đọc dựa vào vùng.
         await using (var db = _fx.CreateOpsContext())
         {
             db.UserGeographicScopes.Add(new UserGeographicScope { UserId = w.AnalystAssigned, RegionId = w.RegionA });
@@ -256,10 +253,16 @@ public sealed class AiAccessAcceptanceTests
             assignment.Status = MissionAssignmentStatus.Revoked;
             await db.SaveChangesAsync();
         }
-        (await DetailStatusAsync(analyst, w.AnomalyA)).Should().Be(HttpStatusCode.Forbidden);
-
-        // Mất role Analyst trong JWT mới -> role khác (Inspector, không được giao) không mượn được quyền.
-        (await DetailStatusAsync(_fx.Client(w.AnalystAssigned, UserRoles.Inspector), w.AnomalyA)).Should().Be(HttpStatusCode.Forbidden);
+        (await DetailStatusAsync(analyst, w.AnomalyA)).Should().Be(HttpStatusCode.OK);
+        (await DetailStatusAsync(_fx.Client(w.AnalystAssigned, UserRoles.Inspector), w.AnomalyA)).Should().Be(HttpStatusCode.OK);
+        (await analyst.PostAsync(retryUrl, null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await using (var db = _fx.CreateOpsContext())
+        {
+            var scope = await db.UserGeographicScopes.SingleAsync(s => s.UserId == w.AnalystAssigned);
+            db.UserGeographicScopes.Remove(scope);
+            await db.SaveChangesAsync();
+        }
+        (await DetailStatusAsync(analyst, w.AnomalyA)).Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
