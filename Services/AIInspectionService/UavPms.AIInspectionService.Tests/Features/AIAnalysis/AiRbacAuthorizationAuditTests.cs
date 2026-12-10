@@ -51,6 +51,6 @@ public class AiRbacAuthorizationAuditTests
                 .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Analyst }, action);
         }
         GetRoles(typeof(AnomaliesController), nameof(AnomaliesController.GetPendingAnomalies))
-            .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Manager, UserRoles.Analyst });
+            .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Manager, UserRoles.Inspector, UserRoles.Analyst, UserRoles.Technician });
     }
 }

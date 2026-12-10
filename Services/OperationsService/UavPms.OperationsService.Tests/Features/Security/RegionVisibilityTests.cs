@@ -83,23 +83,23 @@ public class RegionVisibilityTests
     }
 
     [Fact]
-    public async Task Dashboard_FieldMemberNeedsAssignmentAndMissionRegion()
+    public async Task Dashboard_FieldMemberReadsByAssignmentOrMissionRegion()
     {
-        // BD-02: được giao mà chưa có vùng của nhiệm vụ thì chưa thấy; có thêm vùng thì thấy đúng nhiệm vụ đó.
+        // Phân công và vùng trực tiếp cấp quyền đọc độc lập.
         var inspectorId = Guid.NewGuid();
         var inspector = User(inspectorId, UserRoles.Inspector);
         await using var db = await SeedAsync(inspector);
         db.MissionAssignments.Add(new MissionAssignment { Id = Guid.NewGuid(), MissionId = _otherMission, UserId = inspectorId, AssignmentRole = MissionAssignment.InspectorRole });
         await db.SaveChangesAsync();
 
-        (await new MonitorRepository(db, inspector).GetSummaryAsync(CancellationToken.None)).TotalMissions.Should().Be(0);
+        (await new MonitorRepository(db, inspector).GetSummaryAsync(CancellationToken.None)).TotalMissions.Should().Be(1);
 
-        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = inspectorId, RegionId = _otherRegion });
+        db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = inspectorId, RegionId = _ownRegion });
         await db.SaveChangesAsync();
         var summary = await new MonitorRepository(db, inspector).GetSummaryAsync(CancellationToken.None);
 
-        summary.TotalMissions.Should().Be(1);
-        summary.TotalDefects.Should().Be(1);
+        summary.TotalMissions.Should().Be(2);
+        summary.TotalDefects.Should().Be(2);
     }
 
     [Fact]

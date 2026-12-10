@@ -120,9 +120,13 @@ public class MaintenanceNotificationRecipientsTests
         var managerId = Guid.NewGuid();
         var technician = User(technicianId, UserRoles.Technician);
         await using var db = CreateContext(technician);
+        var region = new Region { Id = Guid.NewGuid(), Code = "TICKET-NOTIFY" };
+        var tower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-NOTIFY" };
+        var anomaly = new DetectedAnomaly { Id = Guid.NewGuid(), TowerId = tower.Id };
+        db.AddRange(region, tower, anomaly, new UserGeographicScope { UserId = technicianId, RegionId = region.Id });
         var ticket = new MaintenanceTicket
         {
-            Id = Guid.NewGuid(), TicketCode = "TK-2", AnomalyId = Guid.NewGuid(), ManagerId = managerId,
+            Id = Guid.NewGuid(), TicketCode = "TK-2", AnomalyId = anomaly.Id, ManagerId = managerId,
             TechnicianId = technicianId, Status = TicketStatus.Assigned, Description = "Fix"
         };
         db.MaintenanceTickets.Add(ticket);

@@ -512,6 +512,7 @@ public class MissionLinearWorkflowTests
 
         var region = new Region { Id = Guid.NewGuid(), Name = "Truyền tải điện Tây Bắc" };
         db.Regions.Add(region);
+        mission.RegionId = region.Id;
 
         var tower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, Region = region, TowerCode = "Cột 042" };
         db.Towers.Add(tower);

@@ -90,7 +90,7 @@ public class InspectionAuthorizationTests
     }
 
     [Fact]
-    public async Task GetInspectionReportById_ShouldThrowForbiddenException_WhenUserCannotAccessMission()
+    public async Task GetInspectionReportById_ShouldThrowNotFoundException_WhenUserCannotAccessMission()
     {
         // Arrange
         var mediaId = Guid.NewGuid();
@@ -119,8 +119,7 @@ public class InspectionAuthorizationTests
         Func<Task> act = async () => await handler.Handle(new GetInspectionReportByIdQuery(mediaId), CancellationToken.None);
 
         // Assert
-        await act.Should().ThrowAsync<ForbiddenException>()
-            .WithMessage("MISSION_ACCESS_DENIED");
+        await act.Should().ThrowAsync<NotFoundException>();
     }
 
     [Fact]

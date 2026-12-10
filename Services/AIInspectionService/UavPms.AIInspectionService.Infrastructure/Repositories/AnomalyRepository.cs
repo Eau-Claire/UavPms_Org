@@ -2,14 +2,19 @@ using Microsoft.EntityFrameworkCore;
 using UavPms.AIInspectionService.Domain.Common;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
+using UavPms.AIInspectionService.Domain.Interfaces.Services;
+using UavPms.Shared.Contracts.Constants;
 using UavPms.AIInspectionService.Infrastructure.Persistence;
 
 namespace UavPms.AIInspectionService.Infrastructure.Repositories;
 
 public class AnomalyRepository : GenericRepository<DetectedAnomaly>, IAnomalyRepository
 {
-    public AnomalyRepository(ApplicationDbContext context) : base(context)
+    private readonly ICurrentUserServices? _currentUser;
+
+    public AnomalyRepository(ApplicationDbContext context, ICurrentUserServices? currentUser = null) : base(context)
     {
+        _currentUser = currentUser;
     }
 
     public async Task<DetectedAnomaly?> GetByIdWithDetailAsync(Guid id)
@@ -22,6 +27,7 @@ public class AnomalyRepository : GenericRepository<DetectedAnomaly>, IAnomalyRep
             .Include(a => a.Category)
             .Include(a => a.Analyst)
             .Include(a => a.ReportedBy)
+            .Include(a => a.SourceTicket)
             .Include(a => a.AnalysisRun)
             .Include(a => a.Tower)
             .Include(a => a.Span)
@@ -72,22 +78,25 @@ public class AnomalyRepository : GenericRepository<DetectedAnomaly>, IAnomalyRep
 
         var userId = visibility.UserId;
         var regionIds = visibility.RegionIds;
-        var assignedRegionIds = visibility.AssignedRegionIds;
         var assignmentRoles = visibility.AssignmentRoles;
+        var canViewAssignedTickets = visibility.CanViewAssignedTickets;
         return query.Where(a =>
             (a.Media != null && a.Media.Mission != null &&
                 ((visibility.CanViewStandalone && a.Media.Mission.ManagerId == userId &&
                     a.Media.Mission.MissionCode.StartsWith(Mission.StandaloneCodePrefix)) ||
                  (!a.Media.Mission.MissionCode.StartsWith(Mission.StandaloneCodePrefix) &&
                     a.Media.Mission.RegionId != null &&
-                    (regionIds.Contains(a.Media.Mission.RegionId.Value) ||
-                     (assignedRegionIds.Contains(a.Media.Mission.RegionId.Value) &&
-                      a.Media.Mission.Assignments.Any(s => s.UserId == userId &&
-                          s.Status == MissionAssignment.ActiveStatus && assignmentRoles.Contains(s.AssignmentRole.ToUpper())))))))
+                    (((visibility.CanViewDraft || a.Media.Mission.Status != Mission.DraftStatus) &&
+                       regionIds.Contains(a.Media.Mission.RegionId.Value)) ||
+                     (a.Media.Mission.Status != Mission.DraftStatus && a.Media.Mission.Assignments.Any(s =>
+                          !s.IsDeleted && s.UserId == userId && s.Status == MissionAssignment.ActiveStatus &&
+                          assignmentRoles.Contains(s.AssignmentRole.ToUpper())))))))
             ||
             (a.ReportedById != null && a.Media == null &&
-                ((a.Tower != null && assignedRegionIds.Contains(a.Tower.RegionId)) ||
-                 (a.Span != null && a.Span.TransmissionLine != null && assignedRegionIds.Contains(a.Span.TransmissionLine.RegionId)))));
+                ((a.Tower != null && regionIds.Contains(a.Tower.RegionId)) ||
+                 (a.Span != null && a.Span.TransmissionLine != null && regionIds.Contains(a.Span.TransmissionLine.RegionId)) ||
+                 (canViewAssignedTickets && a.SourceTicket != null && !a.SourceTicket.IsDeleted &&
+                    a.SourceTicket.TechnicianId == userId))));
     }
 
     public async Task<IReadOnlyList<DetectedAnomaly>> GetByTowerIdWithDetailsAsync(Guid towerId)
@@ -132,12 +141,12 @@ public class AnomalyRepository : GenericRepository<DetectedAnomaly>, IAnomalyRep
 
         if (allowedRegionIds != null)
         {
-            if (allowedRegionIds.Count == 0)
-                return (Array.Empty<DetectedAnomaly>(), 0);
-
+            var isTechnician = _currentUser?.Roles.Contains(UserRoles.Technician, StringComparer.OrdinalIgnoreCase) == true;
+            var userId = _currentUser?.UserId;
             query = query.Where(a =>
                 (a.Tower != null && allowedRegionIds.Contains(a.Tower.RegionId)) ||
-                (a.Span != null && a.Span.TransmissionLine != null && allowedRegionIds.Contains(a.Span.TransmissionLine.RegionId)));
+                (a.Span != null && a.Span.TransmissionLine != null && allowedRegionIds.Contains(a.Span.TransmissionLine.RegionId)) ||
+                (isTechnician && a.SourceTicket != null && !a.SourceTicket.IsDeleted && a.SourceTicket.TechnicianId == userId));
         }
 
         if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status.Trim(), "all", StringComparison.OrdinalIgnoreCase))

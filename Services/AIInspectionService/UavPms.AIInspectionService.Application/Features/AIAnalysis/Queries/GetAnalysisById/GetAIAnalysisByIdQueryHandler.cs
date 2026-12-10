@@ -47,7 +47,7 @@ public class GetAIAnalysisByIdQueryHandler
             ?? throw new KeyNotFoundException($"Mission with ID '{missionId}' was not found.");
         // Kết quả phân tích thuộc nhiệm vụ: cùng quyền xem defect (spec §4).
         if (!await _accessPolicy.CanViewAsync(mission))
-            throw new ForbiddenException("MISSION_DEFECT_ACCESS_DENIED");
+            throw new KeyNotFoundException($"AI analysis run with ID '{request.Id}' was not found.");
 
         return new AIAnalysisDetailResult
         {

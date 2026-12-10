@@ -49,7 +49,7 @@ public class GetInspectionReportByIdQueryHandler
 
             if (!canAccess)
             {
-                throw new ForbiddenException("MISSION_ACCESS_DENIED");
+                throw new NotFoundException("InspectionMedia", request.Id);
             }
         }
 

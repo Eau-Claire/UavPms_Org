@@ -84,23 +84,18 @@ public class AnomaliesController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetAnomalyById([FromRoute] Guid id, CancellationToken cancellationToken = default)
     {
         var a = await _anomalyRepository.GetByIdWithDetailAsync(id);
         if (a == null)
-        {
             return NotFound(new ApiResponse(false, $"Anomaly with ID {id} was not found.", ErrorCode: "NOT_FOUND"));
-        }
 
-        // Hỗ trợ cả defect nhiệm vụ (giữ CanViewAsync) lẫn báo lỗi hiện trường theo vùng trực tiếp.
         var canView = a.ReportedById.HasValue && a.Media?.Mission == null
             ? await _accessPolicy.CanAccessAnomalyAsync(a, requireReviewPermission: false)
             : await _accessPolicy.CanViewAsync(a.Media?.Mission);
         if (!canView)
-        {
-            throw new ForbiddenException("MISSION_DEFECT_ACCESS_DENIED");
-        }
-
+            return NotFound(new ApiResponse(false, $"Anomaly with ID {id} was not found.", ErrorCode: "NOT_FOUND"));
         return Ok(new ApiResponse(true, "Anomaly retrieved successfully.", MapAnomalyPayload(a)));
     }
 
@@ -108,10 +103,12 @@ public class AnomaliesController : ControllerBase
     /// Lấy danh sách các anomaly/phát hiện với bộ lọc trạng thái (All, Pending, Confirmed, Rejected, Resolved)
     /// </summary>
     [HttpGet]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
+    [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAnomalies(
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 12,
@@ -166,10 +163,12 @@ public class AnomaliesController : ControllerBase
     /// Lấy danh sách các anomaly/phát hiện đang chờ thẩm định (Pending validation)
     /// </summary>
     [HttpGet("pending")]
-    [Authorize(Roles = UserRoles.AdminManagerAnalyst)]
+    [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPendingAnomalies(
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 12,

@@ -73,7 +73,7 @@ public class MissionStateGuardTests
         var outsider = await w.AddUserAsync();
         var mission = await w.CreateMissionAsync(Hour(1), Hour(3), inspector, await w.AddDroneAsync(), new MissionPersonnelAssignmentRequest(analyst, "ANALYST", false));
 
-        await w.As(analyst, UserRoles.Analyst, s => s.ConfirmMissionAsync(mission.Id, "Ready", default));
+        await w.As(analyst, UserRoles.Analyst, s => s.AcceptAssignmentAsync(mission.Id, default));
         (await w.LoadMissionAsync(mission.Id)).Status.Should().Be(MissionStatus.PendingAcceptance, "a non-required member cannot confirm the mission");
 
         var notMember = () => w.AsInspector(outsider, s => s.ConfirmMissionAsync(mission.Id, null, default));

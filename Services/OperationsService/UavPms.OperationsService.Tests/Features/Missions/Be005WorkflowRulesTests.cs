@@ -155,9 +155,13 @@ public class Be005WorkflowRulesTests
         var technicianId = Guid.NewGuid();
         var technician = User(technicianId, UserRoles.Technician);
         await using var db = CreateContext(technician);
+        var region = new Region { Id = Guid.NewGuid(), Code = "REWORK" };
+        var tower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-REWORK" };
+        var anomaly = new DetectedAnomaly { Id = Guid.NewGuid(), TowerId = tower.Id };
+        db.AddRange(region, tower, anomaly, new UserGeographicScope { UserId = technicianId, RegionId = region.Id });
         var ticket = new MaintenanceTicket
         {
-            Id = Guid.NewGuid(), TicketCode = "TK-1", AnomalyId = Guid.NewGuid(), ManagerId = Guid.NewGuid(),
+            Id = Guid.NewGuid(), TicketCode = "TK-1", AnomalyId = anomaly.Id, ManagerId = Guid.NewGuid(),
             TechnicianId = technicianId, Status = TicketStatus.InProgress, Description = "Fix"
         };
         db.MaintenanceTickets.Add(ticket);
