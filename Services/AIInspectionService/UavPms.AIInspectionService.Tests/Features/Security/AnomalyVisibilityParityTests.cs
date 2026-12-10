@@ -15,8 +15,9 @@ public class AnomalyVisibilityParityTests
 {
     [Theory]
     [InlineData(UserRoles.Analyst, true, true, true)]
-    [InlineData(UserRoles.Analyst, false, true, false)]
-    [InlineData(UserRoles.Analyst, true, false, false)]
+    [InlineData(UserRoles.Analyst, false, true, true)]
+    [InlineData(UserRoles.Analyst, true, false, true)]
+    [InlineData(UserRoles.Analyst, false, false, false)]
     [InlineData(UserRoles.Manager, true, false, true)]
     [InlineData(UserRoles.Manager, false, false, false)]
     public async Task OperationalList_MatchesMissionPolicy(string role, bool grantRegion, bool assigned, bool expected)

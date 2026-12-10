@@ -185,7 +185,7 @@ public sealed class Be203FieldReportGate5Tests
         db.DefectCategories.Add(cat);
         await db.SaveChangesAsync();
 
-        async Task<Guid> SeedTicketAsync(Guid managerId, Guid towerId, string suffix)
+        async Task<Guid> SeedTicketAsync(Guid managerId, Guid towerId, string suffix, Guid? technicianId = null)
         {
             var mission = new Mission { Id = Guid.NewGuid(), MissionCode = $"MS-{suffix}-{tag}", Title = suffix, ManagerId = managerId, RegionId = towerId == towerA1.Id ? regionA.Id : regionB.Id, Status = MissionStatus.Completed };
             var media = new InspectionMedia { Id = Guid.NewGuid(), MissionId = mission.Id, TowerId = towerId, MediaType = "Image", FileUrl = $"uav-media/{tag}-{suffix}.jpg", ValidationStatus = "PendingReview", CapturedAt = DateTime.UtcNow };
@@ -193,7 +193,7 @@ public sealed class Be203FieldReportGate5Tests
             var ticket = new MaintenanceTicket
             {
                 Id = Guid.NewGuid(), TicketCode = $"TKT-{suffix}-{tag}", AnomalyId = anomaly.Id,
-                ManagerId = managerId, Status = TicketStatus.Closed, Priority = TicketPriority.Medium,
+                ManagerId = managerId, TechnicianId = technicianId, Status = TicketStatus.Closed, Priority = TicketPriority.Medium,
                 Description = "Phiếu gốc đã hoàn tất"
             };
             db.AddRange(mission, media, anomaly, ticket);
@@ -201,7 +201,7 @@ public sealed class Be203FieldReportGate5Tests
             return ticket.Id;
         }
 
-        w.TicketRegionA = await SeedTicketAsync(users["ManagerA"], towerA1.Id, "TA");
+        w.TicketRegionA = await SeedTicketAsync(users["ManagerA"], towerA1.Id, "TA", users["TechnicianA"]);
         w.TicketRegionB = await SeedTicketAsync(users["Admin"], towerB1.Id, "TB");
 
         (w.RegionA, w.RegionB, w.RegionParent, w.RegionChild) = (regionA.Id, regionB.Id, regionParent.Id, regionChild.Id);
@@ -310,9 +310,13 @@ public sealed class Be203FieldReportGate5Tests
         using var bothAssets = BuildFieldReportForm("Tower", w.TowerA1, w.SpanA12, "OTHER", "Normal", "Báo lỗi gắn cả cột và khoảng cột phải bị chặn.");
         (await inspectorA.PostAsync(FieldReportsUrl, bothAssets)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        // 5. SourceTicketId khác vùng -> 400
+        // 5. SourceTicketId ngoài quyền và ID không tồn tại trả cùng 404.
         using var wrongSourceTicket = BuildFieldReportForm("Tower", w.TowerA1, null, "OTHER", "Normal", "Báo lỗi tham chiếu phiếu khác vùng phải lỗi.", w.TicketRegionB);
-        (await inspectorA.PostAsync(FieldReportsUrl, wrongSourceTicket)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await inspectorA.PostAsync(FieldReportsUrl, wrongSourceTicket)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using var ticketOfAnotherRole = BuildFieldReportForm("Tower", w.TowerA1, null, "OTHER", "Normal", "Báo lỗi tham chiếu phiếu không được giao.", w.TicketRegionA);
+        (await inspectorA.PostAsync(FieldReportsUrl, ticketOfAnotherRole)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using var missingSourceTicket = BuildFieldReportForm("Tower", w.TowerA1, null, "OTHER", "Normal", "Báo lỗi tham chiếu phiếu không tồn tại.", Guid.NewGuid());
+        (await technicianA.PostAsync(FieldReportsUrl, missingSourceTicket)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         // 6. TechnicianA tạo báo lỗi Emergency trên Span kèm 2 ảnh & SourceTicketId cùng vùng -> 201 Created
         await using (var dbBefore = _fx.CreateOpsContext())

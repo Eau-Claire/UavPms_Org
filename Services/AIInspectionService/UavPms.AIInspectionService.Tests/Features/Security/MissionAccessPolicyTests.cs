@@ -58,7 +58,7 @@ public class MissionAccessPolicyTests
     [Theory]
     [InlineData(UserRoles.Technician, "TECHNICIAN")]
     [InlineData(UserRoles.Inspector, "INSPECTOR")]
-    public async Task AssignedFieldMember_CanView_ButNotOtherMissionsInTheirRegion(string role, string assignmentRole)
+    public async Task FR004_AssignedFieldMember_CanAlsoViewOtherMissionsInTheirRegion(string role, string assignmentRole)
     {
         await using var db = CreateContext();
         await GrantRegionAsync(db);
@@ -68,12 +68,12 @@ public class MissionAccessPolicyTests
         var policy = Policy(db, _userId, role);
 
         (await policy.CanViewAsync(assigned)).Should().BeTrue();
-        (await policy.CanViewAsync(sameRegion)).Should().BeFalse();
+        (await policy.CanViewAsync(sameRegion)).Should().BeTrue();
         (await policy.CanReviewAsync(assigned)).Should().BeFalse();
     }
 
     [Fact]
-    public async Task RegionAnalyst_WithoutAssignment_CannotViewReviewOrUpload()
+    public async Task FR004_RegionAnalyst_WithoutAssignment_CanOnlyView()
     {
         await using var db = CreateContext();
         await GrantRegionAsync(db);
@@ -81,7 +81,7 @@ public class MissionAccessPolicyTests
 
         (await policy.CanReviewAsync(NewMission(_regionId))).Should().BeFalse();
         (await policy.CanReviewAsync(NewMission(_childRegionId))).Should().BeFalse();
-        (await policy.CanViewAsync(NewMission(_regionId))).Should().BeFalse();
+        (await policy.CanViewAsync(NewMission(_regionId))).Should().BeTrue();
         (await policy.CanUploadAsync(NewMission(_regionId))).Should().BeFalse();
         (await policy.CanViewAsync(NewMission(Guid.NewGuid()))).Should().BeFalse();
         (await policy.CanReviewAsync(NewMission(Guid.NewGuid()))).Should().BeFalse();
@@ -130,14 +130,15 @@ public class MissionAccessPolicyTests
     }
 
     [Fact]
-    public async Task Visibility_DoesNotGrantAnalystRegionalReadPermission()
+    public async Task FR004_Visibility_GrantsFieldRolesRegionalReadPermission()
     {
         await using var db = CreateContext();
         await GrantRegionAsync(db);
 
         (await Policy(db, _userId, UserRoles.Analyst).GetVisibilityAsync()).RegionIds
-            .Should().BeEmpty();
-        (await Policy(db, _userId, UserRoles.Technician).GetVisibilityAsync()).RegionIds.Should().BeEmpty();
+            .Should().ContainSingle().Which.Should().Be(_regionId);
+        (await Policy(db, _userId, UserRoles.Technician).GetVisibilityAsync()).RegionIds
+            .Should().ContainSingle().Which.Should().Be(_regionId);
     }
 
     [Fact]
@@ -176,7 +177,7 @@ public class MissionAccessPolicyTests
         var mission = NewMission(_regionId);
         await AssignAsync(db, mission, MissionAssignment.AnalystRole);
         var policy = Policy(db, _userId, UserRoles.Analyst);
-        (await policy.CanViewAsync(mission)).Should().BeFalse();
+        (await policy.CanViewAsync(mission)).Should().BeTrue();
         (await policy.CanReviewAsync(mission)).Should().BeFalse();
         (await policy.CanUploadAsync(mission)).Should().BeFalse();
 

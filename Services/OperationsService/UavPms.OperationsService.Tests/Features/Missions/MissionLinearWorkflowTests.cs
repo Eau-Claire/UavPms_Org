@@ -99,9 +99,9 @@ public class MissionLinearWorkflowTests
     }
 
     [Fact]
-    public async Task GetMissionDetectionsAsync_AssignedTechnicianCanView_UnassignedInspectorInRegionCannot()
+    public async Task GetMissionDetectionsAsync_AssignedTechnicianAndUnassignedInspectorInRegionCanView()
     {
-        // Spec §4: mọi thành viên được giao xem defect của nhiệm vụ; người cùng vùng nhưng không được giao thì không.
+        // BE-REQ-214: vùng trực tiếp là một căn cứ đọc độc lập với phân công.
         var technicianId = Guid.NewGuid();
         var inspectorId = Guid.NewGuid();
         var technician = CreateUserMock(technicianId, UserRoles.Technician);
@@ -115,11 +115,11 @@ public class MissionLinearWorkflowTests
 
         var asTechnician = await new MissionLifecycleService(db, technician.Object)
             .GetMissionDetectionsAsync(missionId, null, null, null, CancellationToken.None);
-        var asInspector = () => new MissionLifecycleService(db, CreateUserMock(inspectorId, UserRoles.Inspector).Object)
+        var asInspector = await new MissionLifecycleService(db, CreateUserMock(inspectorId, UserRoles.Inspector).Object)
             .GetMissionDetectionsAsync(missionId, null, null, null, CancellationToken.None);
 
         asTechnician.Should().BeEmpty();
-        await asInspector.Should().ThrowAsync<ForbiddenException>().WithMessage("MISSION_ACCESS_DENIED");
+        asInspector.Should().BeEmpty();
     }
 
     [Theory]
