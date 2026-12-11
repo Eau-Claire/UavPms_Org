@@ -7,7 +7,7 @@ namespace UavPms.OperationsService.Infrastructure.Services;
 
 /// <summary>
 /// Danh mục Drone người gọi được xem (BD-02/BD-07): SystemAdmin mọi Drone; role khác chỉ Drone thuộc vùng được gán
-/// trực tiếp. Chỉ là quyền đọc danh mục, KHÔNG cấp quyền xem telemetry (xem <see cref="TelemetryScope"/>).
+/// trực tiếp. Chỉ là quyền đọc danh mục, KHÔNG cấp quyền xem telemetry.
 /// </summary>
 public static class DroneScope
 {
@@ -18,7 +18,7 @@ public static class DroneScope
         return Visible(db, current.UserId, current.Roles);
     }
 
-    /// <summary>Bản nhận userId/roles trực tiếp cho nơi không có <see cref="ICurrentUserServices"/> (SignalR hub).</summary>
+    /// <summary>Bản nhận userId/roles trực tiếp cho nơi không có <see cref="ICurrentUserServices"/>.</summary>
     public static IQueryable<Uav> Visible(ApplicationDbContext db, Guid userId, IReadOnlyCollection<string> roles)
     {
         var drones = db.Uavs.Where(u => !u.IsDeleted);

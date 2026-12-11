@@ -25,7 +25,7 @@ flowchart LR
 
     subgraph BE["Backend (D:\UavPms_BEE — .NET 9 Microservices)"]
         ID["IdentityService (Auth, Silent Refresh, OTP, Users, Scope)"]
-        OPS["OperationsService (Assets, Drone BIST/FC, Pre-Mission, Missions, Check-in GPS, MQTT Telemetry RAM-only, Maintenance, Reports, Settings)"]
+        OPS["OperationsService (Assets, Drone BIST/FC, Pre-Mission, Missions, Check-in GPS, Flight Logs, Maintenance, Reports, Settings)"]
         AI_SVC["AIInspectionService (Upload EXIF/Video, AI Runs, Anomalies, chấm điểm detection nội bộ)"]
         NOTIF["NotificationService (NotificationHub, SMTP Email, Hangfire Cron)"]
         MODAL["Modal GPU (Defect Detection)"]
@@ -40,7 +40,9 @@ flowchart LR
 
     UI <-->|"REST (OpenAPI) + SignalR /hubs/notifications"| OCELOT
     GIS --- UI
-    MP -->|"MQTT Telemetry thật (RAM-only, delay <= 10s)"| OPS
+    EMQX["EMQX Cloud (MQTT broker)"]
+    MP -->|"MQTT telemetry thật"| EMQX
+    EMQX -->|"MQTT/WSS trực tiếp"| UI
     OCELOT --> ID & OPS & AI_SVC & NOTIF
     AI_SVC -->|"HTTPS"| MODAL
     ID & OPS & AI_SVC & NOTIF --> PG
@@ -110,7 +112,7 @@ flowchart LR
   - Có quyền quản trị toàn hệ thống (BIST/FC Drone, Pre-Mission, Mission Accept/Check-in/Bay, Upload/Duyệt AI `Approve`/`Reject`, **Giao/gia hạn/đóng Bảo trì**, `SystemSettings`, User/Multi-Role/Scope, Audit Logs); **không Start, upload Proof/Materials hoặc gửi nghiệm thu thay Technician được giao**.
 - **Multi-Role & Geographic Scope cho 4 role còn lại**:
   - Quyền hiệu lực = hợp (union) của các role user đang giữ.
-  - Mọi truy vấn dữ liệu (`Towers`, `UAVs`, `PreMissionAssessments`, `Missions`, `DetectedAnomalies`, `MaintenanceTickets`, `Reports`, Dashboard `monitor/*`, cảnh báo khẩn, telemetry) phải lọc theo `UserGeographicScopes` của user (ngoại trừ `SystemAdmin`). **Chỉ tính vùng được gán trực tiếp**: gán vùng cha không kéo theo vùng con (BE-REQ-005 BD-02).
+  - Mọi truy vấn dữ liệu (`Towers`, `UAVs`, `PreMissionAssessments`, `Missions`, `DetectedAnomalies`, `MaintenanceTickets`, `Reports`, Dashboard `monitor/*`, cảnh báo khẩn) phải lọc theo `UserGeographicScopes` của user (ngoại trừ `SystemAdmin`). **Chỉ tính vùng được gán trực tiếp**: gán vùng cha không kéo theo vùng con (BE-REQ-005 BD-02).
   - **Nhiệm vụ được xem**: `Manager` theo vùng của nhiệm vụ (bất kể ai tạo; người tạo đã mất vùng không còn thấy); `Inspector`/`Analyst`/`Technician` cần **cả** assignment Active có vai trò khớp role tài khoản **và** vùng của nhiệm vụ; nhiệm vụ không có vùng chỉ `SystemAdmin`; nhiệm vụ standalone (`STD-`) chỉ Analyst đã upload. Dữ liệu gắn nhiệm vụ (ảnh, defect, cảnh báo, số liệu dashboard) đi theo luật này.
   - **Danh mục Drone được xem** = Drone thuộc vùng được gán. Thấy Drone trong danh mục **không** cấp quyền xem telemetry.
   - User (kể cả `Manager`) **chưa được gán vùng thì không thấy dữ liệu theo vùng**; `SystemAdmin` phải gán vùng trước. `Manager` chỉ được gán/gỡ vùng nằm trong phạm vi của chính mình.
@@ -126,7 +128,7 @@ flowchart LR
 | Tạo / Sửa / Hủy / Giao Mission (MF02 — chọn đích danh 3 role) | ✅ | ✅ *(trong vùng)* | Xem *(được giao)* | Xem *(được giao)* | Xem *(được giao)* |
 | **Bấm Xác nhận nhận Mission (`Accept`)** | ✅ | ❌ *(người giao)* | **✅ *(được gán)*** | **✅ *(được gán)*** | **✅ *(được gán)*** |
 | **Check-in hiện trường (GPS bán kính 50m tại Cột điện số 1)** — Mission `Ready` khi mọi `Inspector` đã `Accept` đều check-in; `Analyst`, `Technician` chỉ `Accept` | ✅ | ❌ | **✅ (Duy nhất ngoài Admin — Inspector được giao)** | ❌ | ❌ |
-| Xem Telemetry bay (MQTT RAM-only + REST `/drones/{droneCode}/telemetry/latest`) — kết nối đang mở mất quyền khi bị thu hồi | ✅ | ✅ *(trong vùng)* | ✅ *(được giao + trong vùng)* | ❌ | ❌ |
+| Xem telemetry bay (FE ↔ EMQX; quyền yêu cầu theo broker ACL, chưa xác nhận thực thi) | ✅ | ✅ *(trong vùng)* | ✅ *(được giao + trong vùng)* | ❌ | ❌ |
 | Upload Ảnh / Video cho AI (Mission — không bắt buộc chọn cột) | ✅ | ❌ | ✅ *(được giao + trong vùng)* | ✅ *(được giao + trong vùng)* | ❌ |
 | Upload Ảnh / Video Standalone Test (`MissionId = NULL`) | ✅ | ❌ | ❌ | ✅ | ❌ |
 | **Xem danh sách & chi tiết Defect trong Nhiệm vụ** | **✅** | **✅ *(trong vùng)*** | **✅ *(được giao + trong vùng)*** | **✅ *(được giao + trong vùng)*** | **✅ *(được giao + trong vùng)*** |
@@ -209,13 +211,13 @@ flowchart LR
    - **Cập nhật Realtime (Không cần F5)**:
      - Ngay khi Check-in thành công (`MissionCheckIns` + checklist → `Ready`), BE phát **1 sự kiện SignalR** lên `/hubs/notifications` cho nhóm `mission_{id}` (và `Manager` tạo nhiệm vụ); FE tự cập nhật ngay giao diện (kèm polling dự phòng nhẹ khi ở trạng thái `Confirmed`/`Preparing`).
 4. **Bay thực tế & Telemetry Realtime (MF03)**:
-   - **Luồng dữ liệu**: Phần cứng UAV / Mission Planner → **MQTT** (topic `drone/+/telemetry`, TLS) → OperationsService giữ trạng thái trên RAM (offline > 30s) → FE nối thẳng broker MQTT qua **WSS** (theo `docs/contracts/realtime-events.md` §2; broker ACL chỉ cho đọc topic của nhiệm vụ user được xem, credential ngắn hạn, không nhúng secret trong bundle FE; broker không giới hạn được quyền → chuyển qua BE) → FE hiển thị vị trí UAV + pin + độ cao trên bản đồ Local-only GIS.
+   - **Luồng dữ liệu**: UAV / Mission Planner → EMQX Cloud → FE qua MQTT/WSS (RAM-only). OperationsService không nhận gói live. Xem yêu cầu ACL/token ngắn hạn và phần kiểm chứng còn lại ở HANDOFF D-02/D-26.
    - **Quy tắc cứng MF03**:
      - Độ trễ (**delay**) đầu–cuối cho phép **≤ `10 giây`**.
      - **KHÔNG dùng script giả lập**.
      - **KHÔNG lưu lịch sử hay ghi xuống Database PostgreSQL ở BE** (chỉ trung chuyển trên RAM; cấm ghi bảng `DroneTelemetry`).
      - **Vòng đời kết nối**: FE chỉ kết nối khi ở màn tổng quan và nhiệm vụ có trạng thái thật `InProgress`; ngắt kết nối và xóa dữ liệu bộ nhớ khi rời màn hoặc nhiệm vụ `Completed`.
-     - **SignalR không dùng cho telemetry**; `/hubs/telemetry` còn trong code là legacy, chỉ gỡ sau khi kiểm thử xong luồng WSS (`docs/contracts/HANDOFF.md` D-02).
+     - **SignalR chỉ dùng cho thông báo.** Flight log chỉ lưu khi FE gửi qua API flight-log; hoàn thành nhiệm vụ không tổng hợp từ telemetry.
 5. **Kết thúc / Hủy Mission**: Khi `Inspector`/`SystemAdmin` hoàn thành (`Completed`) hoặc `Manager`/`SystemAdmin` hủy (`Cancelled`) → BE tự động cập nhật `UAVs` về `Available`, giải phóng `ResourceBookings` và nhả các cột đang giữ của Mission ([V3]).
    - **[V3 — Điều kiện đóng Mission, bổ sung `BE-REQ-005` FR-008]** Vẫn yêu cầu `Mission == InProgress` + giải phóng booking theo `FR-008`, đồng thời `POST /missions/{id}/complete` yêu cầu có **ít nhất 1 media `AiProcessingStatus == Completed` hoặc `Analyst` đã thẩm định thủ công**. Nếu Mission không có media thỏa điều kiện → không cho `Complete`, bắt buộc `Cancel` kèm lý do.
 
@@ -485,4 +487,4 @@ stateDiagram-v2
 
 ### 8.3. Realtime Contract — SignalR (thông báo) & MQTT (telemetry) (`camelCase`, có xác thực)
 - **`/hubs/notifications`** (`NotificationService` — Ocelot tách HTTP `/negotiate` + WS): mỗi sự kiện nghiệp vụ phát **1 event duy nhất**, `NotificationConnectionRegistry` lọc `Distinct` `connectionId` và dọn group ở `OnDisconnectedAsync`; FE deduplicate theo `notificationId` / `eventId` (dự phòng `type + referenceId + actorId`) trước khi hiện Popup/Toast.
-- **MQTT Telemetry** (`OperationsService` — RAM-only, không ghi DB `DroneTelemetry`, độ trễ ≤ `10s`, offline khi mất tín hiệu > 30s): vòng đời theo trạng thái `InProgress`. Chi tiết: `docs/contracts/realtime-events.md` §2. SignalR `/hubs/telemetry` = legacy, không mở rộng.
+- **MQTT telemetry**: EMQX Cloud → Angular trực tiếp bằng WSS, RAM-only trong FE, chỉ khi InProgress. Không ghi bảng DroneTelemetry; backend không có hub/REST telemetry. Xem realtime-events.md §2.

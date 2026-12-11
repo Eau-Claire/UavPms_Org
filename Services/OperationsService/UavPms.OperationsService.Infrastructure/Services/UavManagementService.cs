@@ -85,7 +85,8 @@ public sealed class UavManagementService : IUavManagementService
 
         if (availableOnly == true)
         {
-            query = query.Where(x => x.OperationalStatus == DroneOperationalStatus.Available);
+            query = query.Where(x => x.OperationalStatus == DroneOperationalStatus.Available
+                && x.FlightStatus == DroneStatus.Idle);
         }
 
         var drones = await query

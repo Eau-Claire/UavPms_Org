@@ -1,3 +1,5 @@
+using UavPms.OperationsService.Domain.Entities;
+
 namespace UavPms.OperationsService.Application.Features.Drones.DTOs;
 
 public sealed record DroneDto(
@@ -10,4 +12,11 @@ public sealed record DroneDto(
     DateTime? LastSeenAt,
     double? Latitude,
     double? Longitude,
-    double? Altitude);
+    double? Altitude)
+{
+    internal static DroneDto FromInventory(Uav uav) => new(
+        uav.Id, uav.UavCode, uav.Model,
+        // False is the legacy value for an inventory response with no live connection information.
+        Online: false, Battery: uav.BatteryLevel, OperationalStatus: uav.FlightStatus.ToString(),
+        LastSeenAt: null, Latitude: null, Longitude: null, Altitude: null);
+}

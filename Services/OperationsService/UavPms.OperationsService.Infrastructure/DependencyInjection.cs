@@ -18,7 +18,6 @@ using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Features.Maintenance;
 using UavPms.OperationsService.Application.Features.FlightControllers;
 using UavPms.OperationsService.Application.Features.Drones;
-using UavPms.OperationsService.Application.Features.Telemetry.DTOs;
 using UavPms.Shared.Contracts.Interfaces;
 
 namespace UavPms.OperationsService.Infrastructure;
@@ -61,10 +60,6 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(MinioOptions.SectionName));
         services.AddOptions<RabbitMQOptions>()
             .Bind(configuration.GetSection(RabbitMQOptions.SectionName))
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-        services.AddOptions<MqttOptions>()
-            .Bind(configuration.GetSection(MqttOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -127,13 +122,6 @@ public static class DependencyInjection
 
         // Đăng ký Inspection Media Repository
         services.AddScoped<IInspectionMediaRepository, InspectionMediaRepository>();
-        services.AddSingleton<InMemoryDroneLiveStateService>();
-        services.AddSingleton<IDroneLiveStateService>(sp => sp.GetRequiredService<InMemoryDroneLiveStateService>());
-        // Telemetry RAM-only: gói mới nhất mỗi Drone + tích lũy flight log mỗi nhiệm vụ (không ghi DB).
-        services.AddSingleton<TelemetryRamStore>();
-        services.AddScoped<IDroneTelemetryService, DroneTelemetryService>();
-        services.AddHostedService<MqttDroneConsumer>();
-        services.AddHostedService<DroneTelemetryMaintenanceJob>();
 
         services.AddHostedService<PreMissionAssessmentExpiryJob>();
         services.AddHostedService<SystemSettingDefaultsSeeder>();

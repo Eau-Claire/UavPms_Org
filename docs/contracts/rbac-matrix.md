@@ -38,14 +38,14 @@
 | Gán vùng cho user | `SystemAdmin` tùy ý; `Manager` chỉ vùng của chính mình | `SetUserGeographicScopesCommandHandler` |
 | Tuyến dây & khoảng cột (`/lines*`, `/spans*`) | Đọc: 5 role theo vùng trực tiếp (ngoài vùng `404`). Ghi/reorder: `SystemAdmin`, `Manager` theo vùng trực tiếp (`403 REGION_OUTSIDE_MANAGER_SCOPE`; 3 role thực thi `403`) | `GeographicAccessFilter`, `RegionScopeAuthorizer`, `TransmissionLineController`, `SpanController` |
 | Cột điện / bản đồ | Vùng được gán, hoặc cột của nhiệm vụ/phiếu đang được giao (ngoài vùng khi GET `{id}` → `404`). Ghi/import: `SystemAdmin`, `Manager` trong vùng (`403 REGION_OUTSIDE_MANAGER_SCOPE`) | `GeographicAccessFilter`, `RegionScopeAuthorizer`, `TowerController` |
-| Telemetry (REST + realtime) | R5; mất vùng/assignment/tài khoản không Active → ngắt trong ≤ 30 s. Kênh WSS trực tiếp: token broker ngắn hạn + ACL theo topic | `DroneTelemetryService`, `TelemetryAccessRevalidator`; broker ACL |
+| Telemetry (FE → EMQX WSS) | R5 / C-04 là yêu cầu phân quyền broker, không phải quyền REST inventory. Kiểm chứng ACL/token ngắn hạn và thu hồi quyền ở broker là backlog. | Broker ACL theo topic; không còn REST/hub telemetry ở BE |
 | SignalR `/hubs/notifications` | `mission_{id}`: Admin, Manager phụ trách, mọi thành viên được giao Active. `assessment_{id}` / `assessments_region_{regionId}`: Admin hoặc Manager/Inspector có vùng. `maintenance_{id}`: bên liên quan phiếu + Admin; `maintenance`: chỉ Admin | `NotificationHub`, `RealtimeNotificationService` |
 
 ## 3. Mã lỗi quyền & nghiệp vụ (FE map sang câu tiếng Việt)
 
 | Nhóm | Mã |
 |---|---|
-| Truy cập | `MISSION_ACCESS_DENIED`, `MISSION_DEFECT_ACCESS_DENIED`, `DRONE_ACCESS_DENIED`, `DRONE_TELEMETRY_ACCESS_DENIED`, `MISSION_TELEMETRY_ACCESS_DENIED`, `ASSESSMENT_ACCESS_DENIED`, `REGION_OUTSIDE_MANAGER_SCOPE`, `TICKET_REGION_SCOPE_REQUIRED`, `INSUFFICIENT_PERMISSIONS`, `UPLOAD_NOT_ALLOWED`, `DEFECT_REVIEW_DENIED` |
+| Truy cập | `MISSION_ACCESS_DENIED`, `MISSION_DEFECT_ACCESS_DENIED`, `DRONE_ACCESS_DENIED`, `ASSESSMENT_ACCESS_DENIED`, `REGION_OUTSIDE_MANAGER_SCOPE`, `TICKET_REGION_SCOPE_REQUIRED`, `INSUFFICIENT_PERMISSIONS`, `UPLOAD_NOT_ALLOWED`, `DEFECT_REVIEW_DENIED` |
 | Check-in / bay | `CHECK_IN_INSPECTOR_ONLY`, `CHECK_IN_GPS_REQUIRED`, `CHECK_IN_TARGET_REQUIRED`, `CHECK_IN_TARGET_GEOMETRY_REQUIRED`, `CHECKIN_OUTSIDE_GEOFENCE`, `START_REQUIRES_CHECKED_IN_INSPECTOR`, `ASSESSMENT_EXPIRED`, `TARGET_PROGRESS_INSPECTOR_ONLY`, `SKIP_REASON_REQUIRED`, `INVALID_TARGET_STATUS` |
 | Nhân sự nhiệm vụ | `MISSING_REQUIRED_ROLE`, `INVALID_ASSIGNMENT_ROLE`, `DRONE_COUNT_MISMATCH`, `MF01_DRONE_IDS_NOT_ALLOWED` |
 | AI / defect | `MISSION_REQUIRED`, `MISSION_NOT_EXECUTING_OR_COMPLETED`, `MISSION_CANCELLED`, `REJECT_REASON_REQUIRED`, `ANOMALY_REVIEW_FINALIZED`, `ANOMALY_SUPERSEDED`, `AI_RUN_ACTIVE`, `AI_RETRY_ONLY_FAILED`, `MEDIA_REVIEW_NOT_REQUIRED`, `AI_TIMEOUT`, `FIELD_REPORT_ROLE_REQUIRED`, `REGION_OUTSIDE_SCOPE`, `ASSET_REGION_MISMATCH`, `ASSET_XOR_REQUIRED`, `INVALID_TARGET_ASSET_TYPE`, `INVALID_DESCRIPTION_LENGTH`, `INVALID_SEVERITY`, `INVALID_CATEGORY`, `ASSET_INACTIVE`, `FILES_REQUIRED`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `INVALID_MEDIA_FILE`, `SOURCE_TICKET_REGION_MISMATCH` |
@@ -125,7 +125,6 @@
 | GET | `/drone-technical-inspections/drone/{droneId}/latest` | ✓ | ✓ | ✓ |  | ✓ |
 | GET | `/drones` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | POST | `/drones` | ✓ | ✓ |  |  |  |
-| GET | `/drones/{droneCode}/telemetry/latest` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | DELETE | `/drones/{droneId}/flight-controller` | ✓ |  |  |  | ✓ |
 | GET | `/drones/{droneId}/flight-controller` | ✓ | ✓ | ✓ |  | ✓ |
 | POST | `/drones/{droneId}/flight-controller` | ✓ |  |  |  | ✓ |

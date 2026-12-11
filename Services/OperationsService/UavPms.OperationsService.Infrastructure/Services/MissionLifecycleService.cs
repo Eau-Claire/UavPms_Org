@@ -25,19 +25,14 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     private readonly ICurrentUserServices _current;
     private readonly IMissionRealtimeNotifier? _notifier;
 
-    // Telemetry RAM-only: nguồn tóm tắt flight log khi hoàn thành nhiệm vụ (null khi không chạy MQTT, vd. test).
-    private readonly TelemetryRamStore? _telemetryStore;
-
     public MissionLifecycleService(
         ApplicationDbContext db,
         ICurrentUserServices current,
-        IMissionRealtimeNotifier? notifier = null,
-        TelemetryRamStore? telemetryStore = null)
+        IMissionRealtimeNotifier? notifier = null)
     {
         _db = db;
         _current = current;
         _notifier = notifier;
-        _telemetryStore = telemetryStore;
     }
 
     private async Task<Guid?> ResolveUserIdAsync(Guid? id, CancellationToken ct)
@@ -719,9 +714,6 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             }
         }
 
-        // Tự lưu MissionFlightLog từ telemetry tích lũy trên RAM nếu chưa có flight log upload tay.
-        await TrySaveFlightLogFromTelemetryAsync(m, ct);
-
         await ReportSnapshotCapture.CaptureMissionAsync(_db, m, _current.UserId, ct);
         Audit(m.Id, "MISSION_COMPLETED");
         await SaveConcurrency(ct);
@@ -743,58 +735,6 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             await _notifier.NotifyAsync(eventDto, ct);
         }
     }
-
-    /// <summary>Nhiệm vụ hoàn thành: lưu vị trí / pin cuối của UAV từ telemetry RAM một lần (không cập nhật theo từng gói).</summary>
-    private async Task PersistDroneLastKnownStateAsync(Mission mission, CancellationToken ct)
-    {
-        if (_telemetryStore == null || mission.UavId == null)
-            return;
-
-        var uav = await _db.Uavs.FirstOrDefaultAsync(u => u.Id == mission.UavId && !u.IsDeleted, ct);
-        var latest = uav == null ? null : _telemetryStore.Latest(uav.UavCode);
-        if (latest != null)
-            DroneLastKnownState.Apply(uav!, latest);
-    }
-
-    /// <summary>
-    /// Lưu bản tóm tắt chuyến bay (đường bay, độ cao cao nhất, pin thấp nhất, thời lượng) từ telemetry tích lũy trên RAM.
-    /// Lịch sử từng gói không được lưu (spec §2, BR-054); không nhận gói nào thì không tạo flight log.
-    /// </summary>
-    private async Task TrySaveFlightLogFromTelemetryAsync(Mission mission, CancellationToken ct)
-    {
-        await PersistDroneLastKnownStateAsync(mission, ct);
-
-        var summary = _telemetryStore?.TakeMissionSummary(mission.Id);
-        if (summary == null)
-            return;
-
-        var hasExistingLog = await _db.MissionFlightLogs
-            .AsNoTracking()
-            .AnyAsync(l => l.MissionId == mission.Id && !l.IsDeleted, ct);
-        if (hasExistingLog)
-            return;
-
-        var durationSeconds = (int)Math.Max(0, Math.Round((summary.LastTimestamp - summary.FirstTimestamp).TotalSeconds));
-        if (durationSeconds == 0 && mission.StartedAt.HasValue && mission.EndedAt.HasValue)
-        {
-            durationSeconds = (int)Math.Max(0, Math.Round((mission.EndedAt.Value - mission.StartedAt.Value).TotalSeconds));
-        }
-
-        var trackPoints = summary.Track.Select(p => new { lat = p.Lat, lon = p.Lon, alt = p.Alt, ts = p.Ts });
-        _db.MissionFlightLogs.Add(new MissionFlightLog
-        {
-            Id = Guid.NewGuid(),
-            MissionId = mission.Id,
-            GpsTrack = JsonSerializer.Serialize(trackPoints),
-            MinBatteryRecorded = Math.Clamp(summary.MinBatteryPct ?? 100.0, 0.0, 100.0),
-            MaxAltitudeM = Math.Round(summary.MaxAltitudeM, 2),
-            FlightDurationSeconds = durationSeconds,
-            ConnectionStatus = "Normal",
-            RecordedAt = DateTime.UtcNow,
-            CreatedBy = _current.UserId
-        });
-    }
-
 
     public async Task<Mission> ConfirmMissionAsync(Guid missionId, string? reason, CancellationToken ct)
     {

@@ -12,11 +12,9 @@ using Swashbuckle.AspNetCore.SwaggerGen;
 using UavPms.OperationsService.Application;
 using UavPms.OperationsService.Infrastructure;
 using UavPms.OperationsService.Infrastructure.Persistence;
-using UavPms.OperationsService.API.Hubs;
 using UavPms.OperationsService.API.Middlewares;
 using UavPms.OperationsService.API.Swagger;
 using UavPms.OperationsService.Application.Common.Options;
-using UavPms.OperationsService.Application.Features.Telemetry.DTOs;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -47,11 +45,6 @@ builder.Services.AddControllers(options =>
 });
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSignalR();
-builder.Services.AddSingleton<ITelemetryRealtimeNotifier, TelemetryRealtimeNotifier>();
-// FR-009: kiểm tra lại quyền telemetry của kết nối SignalR đang mở để thu hồi vùng/assignment có hiệu lực.
-builder.Services.AddSingleton<TelemetrySubscriptionRegistry>();
-builder.Services.AddHostedService<TelemetryAccessRevalidator>();
 builder.Services.AddApiVersioning(options =>
     {
         options.DefaultApiVersion = new ApiVersion(1, 0);
@@ -87,21 +80,6 @@ builder.Services.AddAuthentication(options =>
             ClockSkew = TimeSpan.Zero
         };
 
-        options.Events = new JwtBearerEvents
-        {
-            OnMessageReceived = context =>
-            {
-                var accessToken = context.Request.Query["access_token"];
-                var path = context.HttpContext.Request.Path;
-                if (!string.IsNullOrEmpty(accessToken) &&
-                    path.StartsWithSegments("/hubs/telemetry"))
-                {
-                    context.Token = accessToken;
-                }
-
-                return Task.CompletedTask;
-            }
-        };
     });
 
 builder.Services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
@@ -205,5 +183,4 @@ app.MapGet("/_internal/health", async (IServiceProvider services, CancellationTo
     }
 }).ExcludeFromDescription();
 app.MapControllers();
-app.MapHub<TelemetryHub>("/hubs/telemetry");
 app.Run();

@@ -15,7 +15,6 @@ using UavPms.Shared.Contracts.Constants;
 using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Features.Assessments.DTOs;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
-using UavPms.OperationsService.Application.Features.Telemetry.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 
 namespace UavPms.OperationsService.API.Controllers;

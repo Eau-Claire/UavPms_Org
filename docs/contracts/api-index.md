@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **148 path / 189 operation.** Thiếu response schema 200: **110/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **117/189**.
+> **147 path / 188 operation.** Thiếu response schema 200: **110/188**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **116/188**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -18,8 +18,7 @@
 | W-08 | Bí danh method — `/missions/{id}/priority` | `PATCH /missions/{id}/priority`<br>`PUT /missions/{id}/priority` | Giữ 1 method chuẩn (PUT cho cập nhật, POST cho hành động); method còn lại là legacy. |
 | W-09 | Cùng request schema `identity_RefreshTokenRequest` trên nhiều route | `POST /auth/refresh-token`<br>`POST /auth/validate-session` | Kiểm tra có phải 2 tên cho 1 hành động; nếu đúng, giữ 1 route. |
 | W-10 | Cùng request schema `operations_PostponeAssignmentRequest` trên nhiều route | `POST /missions/{id}/assignments/postpone`<br>`POST /missions/{id}/postpone` | Kiểm tra có phải 2 tên cho 1 hành động; nếu đúng, giữ 1 route. |
-| W-11 | Schema `operations_DroneTelemetryDto` dùng snake_case (16 field: drone_id, flight_mode, alt_relative_m, alt_msl_m…) | `GET /drones/{droneCode}/telemetry/latest` | Vi phạm `C-05` camelCase. Không thêm field snake_case mới; đổi tên cần mục HANDOFF + FE cùng đợt. |
-| W-12 | Phân trang lệch chuẩn: `pageIndex` (3 route) vs `page` (17 route) | `GET /anomalies`<br>`GET /anomalies/pending`<br>`GET /maintenance/tickets` | Chuẩn `page`/`pageSize` 1-based (`C-05`). Route mới cấm dùng `pageIndex`. |
+| W-11 | Phân trang lệch chuẩn: `pageIndex` (3 route) vs `page` (17 route) | `GET /anomalies`<br>`GET /anomalies/pending`<br>`GET /maintenance/tickets` | Chuẩn `page`/`pageSize` 1-based (`C-05`). Route mới cấm dùng `pageIndex`. |
 
 ## Bảng tra cứu
 
@@ -30,12 +29,12 @@
 | GET | `/missions/{missionId}/ai-analysis/detections` | AIAnalysis | — | aiinspection_ApiResponse | W-02 |
 | PUT | `/missions/{missionId}/ai-analysis/detections/{detectionId}/review` | AIAnalysis | aiinspection_ReviewMissionAiDetectionRequest | — | W-02 |
 | POST | `/missions/{missionId}/ai-analysis/from-media/{mediaId}` | AIAnalysis | — | — | q: analysisType,preferredModel,notes |
-| GET | `/anomalies` | Anomalies | — | aiinspection_ApiResponse | W-02; W-12; q: pageIndex,pageSize,status,search |
+| GET | `/anomalies` | Anomalies | — | aiinspection_ApiResponse | W-02; W-11; q: pageIndex,pageSize,status,search |
 | GET | `/anomalies/{id}` | Anomalies | — | aiinspection_ApiResponse | W-02 |
 | PUT | `/anomalies/{id}/tower` | Anomalies | aiinspection_AssignAnomalyTowerRequest | aiinspection_ApiResponse | W-02 |
 | GET | `/anomalies/{id}/tower-suggestions` | Anomalies | — | aiinspection_ApiResponse | W-02; q: radiusMeters,limit |
 | PUT | `/anomalies/{id}/validate` | Anomalies | aiinspection_AnomalyValidateRequestDto | aiinspection_ApiResponse | W-02 |
-| GET | `/anomalies/pending` | Anomalies | — | aiinspection_ApiResponse | W-02; W-12; q: pageIndex,pageSize,search |
+| GET | `/anomalies/pending` | Anomalies | — | aiinspection_ApiResponse | W-02; W-11; q: pageIndex,pageSize,search |
 | GET | `/audit-logs` | Audit | — | — | q: page,pageSize,search,tableName,actionType |
 | POST | `/auth/login` | Auth | identity_LoginRequest | — |  |
 | POST | `/auth/otp/send` | Auth | identity_SendOtpRequest | — |  |
@@ -46,7 +45,6 @@
 | GET | `/defect-categories` | DefectCategories | — | aiinspection_ApiResponse |  |
 | GET | `/drones` | Drones | — | — | q: search,operationalStatus,status,technicalHealth,regionId,availableOnly,detailed,includeInactive |
 | POST | `/drones` | Drones | operations_CreateUavRequest | operations_UavDetailsDto |  |
-| GET | `/drones/{droneCode}/telemetry/latest` | Drones | — | operations_DroneTelemetryDto | W-11 |
 | DELETE | `/drones/{droneId}/flight-controller` | Drones | — | — |  |
 | GET | `/drones/{droneId}/flight-controller` | Drones | — | operations_FlightControllerBindingDto |  |
 | POST | `/drones/{droneId}/flight-controller` | Drones | operations_PairFlightControllerRequest | operations_FlightControllerBindingDto |  |
@@ -82,7 +80,7 @@
 | POST | `/projects/{id}/complete` | InspectionProject | operations_CompleteInspectionProjectRequest | operations_ApiResponse |  |
 | GET | `/projects/{id}/makeup-towers` | InspectionProject | — | operations_ApiResponse | q: page,pageSize |
 | PUT | `/projects/{id}/towers` | InspectionProject | operations_UpdateProjectTowersRequest | operations_ApiResponse |  |
-| GET | `/maintenance/tickets` | MaintenanceTicket | — | operations_ApiResponse | W-12; q: page,pageIndex,pageSize,status,priority,search |
+| GET | `/maintenance/tickets` | MaintenanceTicket | — | operations_ApiResponse | W-11; q: page,pageIndex,pageSize,status,priority,search |
 | POST | `/maintenance/tickets` | MaintenanceTicket | operations_CreateMaintenanceTicketRequest | operations_ApiResponse |  |
 | GET | `/maintenance/tickets/{id}` | MaintenanceTicket | — | operations_ApiResponse |  |
 | PUT | `/maintenance/tickets/{id}/assign` | MaintenanceTicket | operations_AssignTechnicianRequest | operations_ApiResponse |  |
