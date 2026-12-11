@@ -18,7 +18,7 @@ namespace UavPms.OperationsService.Tests.Features.Missions;
 
 /// <summary>
 /// SRS UC-MF03-04 / Table 18 / BR-048: khi nhiệm vụ đang bay, Inspector được giao (hoặc SystemAdmin) đánh dấu từng cột
-/// Inspected hoặc Skipped; bỏ qua cột cần lý do 5–500 ký tự, được ghi audit và báo Manager.
+/// Inspected cho client cũ; BE-REQ-216 từ chối ghi Skipped mới.
 /// </summary>
 public class TargetInspectionProgressTests
 {
@@ -41,33 +41,29 @@ public class TargetInspectionProgressTests
     [InlineData(null)]
     [InlineData("   ")]
     [InlineData("cây")]
-    public async Task SkippingTarget_RequiresReasonOfAtLeastFiveCharacters(string? reason)
+    public async Task SkippingTarget_IsRejectedRegardlessOfMissingOrShortReason(string? reason)
     {
         var s = await SeedAsync(MissionAssignment.InspectorRole);
 
         var act = () => s.Service.RecordTargetProgressAsync(s.MissionId, s.FirstTowerId, "Skipped", reason, CancellationToken.None);
 
-        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*SKIP_REASON_REQUIRED*");
+        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*INVALID_TARGET_STATUS*");
         (await s.Db.MissionTargets.SingleAsync(t => t.TowerId == s.FirstTowerId)).InspectionStatus.Should().Be(MissionTargetInspectionStatus.Pending);
     }
 
     [Fact]
-    public async Task SkippingTarget_KeepsReason_AuditsAndNotifiesManager()
+    public async Task SkippingTarget_WithValidReason_DoesNotWriteAuditOrNotification()
     {
         var s = await SeedAsync(MissionAssignment.InspectorRole);
 
-        var result = await s.Service.RecordTargetProgressAsync(s.MissionId, s.FirstTowerId, "Skipped", "  Cây che khuất cột  ", CancellationToken.None);
+        var act = () => s.Service.RecordTargetProgressAsync(s.MissionId, s.FirstTowerId, "Skipped", "Cây che khuất cột", CancellationToken.None);
 
-        result.Status.Should().Be("Skipped");
-        result.SkipReason.Should().Be("Cây che khuất cột");
-        result.SkippedCount.Should().Be(1);
+        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*INVALID_TARGET_STATUS*");
         var target = await s.Db.MissionTargets.SingleAsync(t => t.TowerId == s.FirstTowerId);
-        target.InspectionStatus.Should().Be(MissionTargetInspectionStatus.Skipped);
-        target.Notes.Should().Be("Cây che khuất cột");
-        (await s.Db.AuditLogs.SingleAsync(a => a.ActionType == "TARGET_SKIPPED")).NewValues.Should().Contain("Cây che khuất cột");
-        var notification = await s.Db.Notifications.SingleAsync(n => n.Type == "MISSION_TARGET_SKIPPED");
-        notification.UserId.Should().Be(s.ManagerId);
-        notification.Body.Should().Contain("Cây che khuất cột");
+        target.InspectionStatus.Should().Be(MissionTargetInspectionStatus.Pending);
+        target.Notes.Should().BeNull();
+        (await s.Db.AuditLogs.AnyAsync(a => a.ActionType == "TARGET_SKIPPED")).Should().BeFalse();
+        (await s.Db.Notifications.AnyAsync(n => n.Type == "MISSION_TARGET_SKIPPED")).Should().BeFalse();
     }
 
     [Theory]

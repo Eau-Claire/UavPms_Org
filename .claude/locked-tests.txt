@@ -207,3 +207,8 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Miss
 # RED: Ops 4/5 fail (three availability variants and legacy hub negotiate); retired REST URL already returned 404 for the unknown code. Gateway 2/2 fail (legacy route exists in both environments). 0 skip.
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be215TelemetryRetirementGate5Tests.cs
 UavPms.ApiGateway.Tests/Be215TelemetryRetirementTests.cs
+
+# BE-REQ-216 (2026-12-11, Human Owner approved C-07): TargetInspectionProgressTests.cs thay đúng 2 method Skipped (4 ca), kiểm 409 INVALID_TARGET_STATUS và không ghi audit/thông báo; giữ mọi assertion khác.
+# Be202InspectionProjectGate5Tests.cs chỉ FR-007: seed Skipped lịch sử, không thao tác Inspected tay trước Complete; giữ kỳ vọng bay bù và fixture media BE-REQ-205.
+# RED tại 1381550: 4/11 unit + 3/4 integration fail đúng nghiệp vụ (Manager được Complete; ID thiếu 403; Skip còn được ghi; tiến độ cột = 0). Test media BE-REQ-205 giữ nguyên, pass.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be216MissionCompletionGate5Tests.cs

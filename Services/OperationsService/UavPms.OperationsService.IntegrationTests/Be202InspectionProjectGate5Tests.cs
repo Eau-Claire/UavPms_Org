@@ -376,7 +376,7 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
 
     [Fact]
     [Trait("Req", "FR-007")]
-    public async Task FR007_Q1A_ProgressAndMakeupTowers_SyncsInspectedOnComplete_ReturnsSkippedWithReason()
+    public async Task FR007_Q1A_CompleteRecordsPendingTowerAndPreservesLegacySkippedForMakeup()
     {
         var region = await SeedRegionOnlyAsync("202F7");
         var manager = await _world.SeedUserAsync([UserRoles.Manager], region);
@@ -398,7 +398,7 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         var projectId = await CreateAndActivateProjectAsync(managerClient, region, "PRJ-F7", [t1, t2, t3, t4],
             startDate: DateTime.UtcNow.AddHours(-1));
 
-        // M1 bay [T1, T2]: T1 Inspected, T2 Skipped, rồi Complete
+        // M1 bay [T1, T2]: T1 Pending; T2 là lịch sử Skipped từ trước BE-REQ-216.
         var a1 = await CreateReadyAssessmentAsync(managerClient, region, projectId, [t1, t2],
             DateTime.UtcNow.AddMinutes(5), DateTime.UtcNow.AddHours(3));
         var m1 = await CreateMissionFromAssessmentAsync(managerClient, a1, "M1 Complete", inspector, analyst, technician, drone, saveAsDraft: false);
@@ -408,11 +408,13 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         (await Be101World.PostJsonAsync(techClient, $"/api/v1/missions/{m1}/assignments/accept", null)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await Be101World.PostJsonAsync(inspectorClient, $"/api/v1/missions/{m1}/check-in", new { latitude = 10.770, longitude = 106.700 })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await Be101World.PostJsonAsync(inspectorClient, $"/api/v1/missions/{m1}/start", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await PutJsonAsync(inspectorClient, $"/api/v1/missions/{m1}/targets/{t1}/inspection", new { status = "Inspected" })).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await PutJsonAsync(inspectorClient, $"/api/v1/missions/{m1}/targets/{t2}/inspection", new { status = "Skipped", skipReason = "Khuất tán cây cao" })).StatusCode.Should().Be(HttpStatusCode.OK);
+
         // Setup FR-008 (BE-REQ-205): Complete yêu cầu >= 1 media hoàn tất AI hoặc đã thẩm định.
         await _world.WithDbAsync(async db =>
         {
+            var legacy = await db.MissionTargets.SingleAsync(t => t.MissionId == m1 && t.TowerId == t2);
+            legacy.InspectionStatus = MissionTargetInspectionStatus.Skipped;
+            legacy.Notes = "Khuất tán cây cao";
             db.InspectionMedia.Add(new InspectionMedia
             {
                 Id = Guid.NewGuid(),
