@@ -232,3 +232,9 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217Resche
 # MissionRosterRolesTests (OptionalMember_DoesNotCoverARole, RemovingTheOnlyAnalyst). The other three roster cases are authorized separately below.
 
 # BE-REQ-217 C-07 separate Human Owner approval (2026-12-11 21:44 ICT): ONLY MissionRosterRolesTests.CreatingMission_WithFewerDronesThanMf01Requires_IsRejected, CreatingMission_WithFewerRequiredInspectorsThanAssessment_IsRejected, CreatingMission_WithOnlyInspector_IsRejected. Replace zero-mission checks with same sole Draft, zero Active bookings, unchanged Notifications and Outbox after the rejected Dispatch. Keep error codes and RED 090fbe2.
+
+# BE-REQ-218 (2026-12-11, Human Owner approved C-07 supersede): ONLY the Completed expectation in UploadMissionStateTests.cs changes from saved to 409 MISSION_ORIGINAL_MEDIA_CLOSED; all other assertions (InProgress, Suspended, pre-flight, Cancelled) remain locked.
+# RED verified CI=true Release: Ops Unit 1/7 fail (FR001_Completed_RejectsOriginalUpload), AI Unit 1/2 fail (FR001_Completed_RejectsOriginalUploadBeforeStorageOrAi), Ops Gate 5 2/3 fail (FR001 & FR002 return 200 instead of 409), AI Gate 5 2/3 fail (FR001 & FR002 return 200 instead of 409), 0 skip.
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/UploadStandaloneAnalysisTests.cs
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be218OriginalMediaAfterCompleteGate5Tests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be218AiOriginalMediaAfterCompleteGate5Tests.cs
