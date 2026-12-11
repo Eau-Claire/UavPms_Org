@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **147 path / 188 operation.** Thiếu response schema 200: **108/188**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **114/188**.
+> **147 path / 188 operation.** Thiếu response schema 200: **105/188**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **111/188**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -25,7 +25,7 @@
 | Method | Path | Tag | Request Schema | Response Schema | Notes |
 |---|---|---|---|---|---|
 | GET | `/ai-analysis/{id}` | AIAnalysis | — | aiinspection_ApiResponse |  |
-| POST | `/ai-analysis/upload` | AIAnalysis | multipart(files, file, missionId, towerId, analysisType, preferredModel, notes) | — | W-03 |
+| POST | `/ai-analysis/upload` | AIAnalysis | multipart(files, file, missionId, towerId, analysisType, preferredModel, notes) | aiinspection_ApiResponse | W-03 |
 | GET | `/missions/{missionId}/ai-analysis/detections` | AIAnalysis | — | aiinspection_ApiResponse | W-02 |
 | PUT | `/missions/{missionId}/ai-analysis/detections/{detectionId}/review` | AIAnalysis | aiinspection_ReviewMissionAiDetectionRequest | — | W-02 |
 | POST | `/missions/{missionId}/ai-analysis/from-media/{mediaId}` | AIAnalysis | — | — | q: analysisType,preferredModel,notes |
@@ -70,7 +70,7 @@
 | GET | `/gis/infrastructure` | Gis | — | operations_ApiResponse | q: administrativeAreaId |
 | GET | `/inspections/mission/{missionId}` | Inspection | — | operations_ApiResponse |  |
 | GET | `/inspections/report/{id}` | Inspection | — | operations_ApiResponse |  |
-| POST | `/inspections/upload` | Inspection | multipart(missionId, capturedAt, latitude, longitude, file) | — | W-03 |
+| POST | `/inspections/upload` | Inspection | multipart(missionId, capturedAt, latitude, longitude, file) | operations_ApiResponse | W-03 |
 | GET | `/projects` | InspectionProject | — | operations_ApiResponse | q: page,pageSize,regionId,status,search |
 | POST | `/projects` | InspectionProject | operations_CreateInspectionProjectRequest | operations_ApiResponse |  |
 | GET | `/projects/{id}` | InspectionProject | — | operations_ApiResponse |  |
@@ -120,7 +120,7 @@
 | GET | `/missions/{id}/incidents` | Mission | — | — |  |
 | POST | `/missions/{id}/incidents` | Mission | operations_SubmitIncidentReportRequest | — |  |
 | GET | `/missions/{id}/maintenance-tasks` | Mission | — | — |  |
-| POST | `/missions/{id}/media` | Mission | multipart(capturedAt, latitude, longitude, file) | — | W-03 |
+| POST | `/missions/{id}/media` | Mission | multipart(capturedAt, latitude, longitude, file) | operations_ApiResponse | W-03 |
 | POST | `/missions/{id}/postpone` | Mission | operations_PostponeAssignmentRequest | — | W-10 |
 | PATCH | `/missions/{id}/priority` | Mission | operations_UpdateMissionPriorityRequest | — | W-08 |
 | PUT | `/missions/{id}/priority` | Mission | operations_UpdateMissionPriorityRequest | — | W-08 |

@@ -101,6 +101,7 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddScoped<IInspectionEvaluationClient, LocalInspectionEvaluationClient>();
         services.AddScoped<IMissionTowerLocator, MissionTowerLocator>();
+        services.AddScoped<IOriginalMediaWriteGate, OriginalMediaWriteGate>();
         services.AddScoped<ISystemSettingService, SystemSettingService>();
 
         // Đăng ký Unit of Work và Generic Repository

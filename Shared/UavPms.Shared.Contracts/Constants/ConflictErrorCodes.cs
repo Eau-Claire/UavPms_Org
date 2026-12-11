@@ -75,6 +75,9 @@ public static class ConflictErrorCodes
     /// <summary>Nhiệm vụ đã hủy nên chặn thao tác thẩm định / cắt frame / hoàn tất.</summary>
     public const string MissionCancelled = "MISSION_CANCELLED";
 
+    /// <summary>Nhiệm vụ đã hoàn thành nên chặn tải lên ảnh/video gốc mới (BE-REQ-218 FR-001).</summary>
+    public const string MissionOriginalMediaClosed = "MISSION_ORIGINAL_MEDIA_CLOSED";
+
     public const string ReportReadOnly = "REPORT_READ_ONLY";
     public const string ReportPdfNotGenerated = "REPORT_PDF_NOT_GENERATED";
     public const string ReportSourceUnavailable = "REPORT_SOURCE_UNAVAILABLE";
@@ -124,6 +127,7 @@ public static class ConflictErrorCodes
         MediaHasUnrejectedAnomalies,
         MediaLockedClean,
         MissionCompleteRequiresMediaOrReview,
+        MissionOriginalMediaClosed,
         MissionWindowOutsideAssessment,
         InvalidTargetStatus,
         MissionCancelled,
