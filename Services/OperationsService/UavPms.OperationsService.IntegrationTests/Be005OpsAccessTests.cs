@@ -1,11 +1,8 @@
 using FluentAssertions;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NetTopologySuite.Geometries;
-using UavPms.OperationsService.API.Hubs;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Features.Drones.DTOs;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
@@ -177,62 +174,6 @@ public sealed class Be005OpsAccessTests
         // /confirm represents the caller's own assignment. Its role must be Inspector even for a regional Manager.
         var act = () => service.ConfirmMissionAsync(w.MissionA, null, CancellationToken.None);
         await act.Should().ThrowAsync<ForbiddenException>();
-    }
-
-    [Fact]
-    public async Task Telemetry_AdminManagerAndAssignedInspector_AnalystTechnicianDenied_InventoryIsNotEnough()
-    {
-        if (!_pg.Available) return;
-        var w = await SeedAsync();
-        var s = w.Site;
-        await using var db = _pg.CreateContext();
-
-        async Task<(bool Mission, bool Drone)> TelemetryAsync(Guid userId, params string[] roles) => (
-            await TelemetryScope.Missions(db, userId, roles).AnyAsync(m => m.Id == w.MissionA),
-            await TelemetryScope.Drones(db, userId, roles).AnyAsync(u => u.Id == w.DroneA));
-
-        (await TelemetryAsync(Guid.NewGuid(), UserRoles.SystemAdmin)).Should().Be((true, true));
-        (await TelemetryAsync(s.ManagerId, UserRoles.Manager)).Should().Be((true, true));
-        (await TelemetryAsync(s.InspectorId, UserRoles.Inspector)).Should().Be((true, true));
-        (await TelemetryAsync(w.OtherRegionInspector, UserRoles.Inspector)).Should().Be((false, false), "Inspector được giao nhưng không có vùng nhiệm vụ");
-        (await TelemetryAsync(s.AnalystId, UserRoles.Analyst)).Should().Be((false, false));
-        (await TelemetryAsync(s.TechnicianId, UserRoles.Technician)).Should().Be((false, false));
-
-        // Technician thấy Drone trong danh mục vùng nhưng không vì thế mà xem được telemetry.
-        (await DroneScope.Visible(db, s.TechnicianId, new[] { UserRoles.Technician }).AnyAsync(u => u.Id == w.DroneA)).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task OpenTelemetryConnection_LosesGroups_WhenRegionIsRevoked()
-    {
-        if (!_pg.Available) return;
-        var w = await SeedAsync();
-        var s = w.Site;
-
-        var registry = new TelemetrySubscriptionRegistry();
-        var roles = new[] { UserRoles.Inspector };
-        registry.AddMission("conn-1", s.InspectorId, roles, w.MissionA);
-        registry.AddDrone("conn-1", s.InspectorId, roles, w.DroneCode);
-
-        var groups = new Mock<IGroupManager>();
-        var hub = new Mock<IHubContext<TelemetryHub>>();
-        hub.SetupGet(h => h.Groups).Returns(groups.Object);
-        var services = new ServiceCollection().AddScoped(_ => _pg.CreateContext()).BuildServiceProvider();
-        var revalidator = new TelemetryAccessRevalidator(registry, hub.Object, services.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<TelemetryAccessRevalidator>.Instance);
-
-        await revalidator.RevalidateOnceAsync(CancellationToken.None);
-        groups.Verify(g => g.RemoveFromGroupAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-
-        await using (var db = _pg.CreateContext())
-        {
-            db.UserGeographicScopes.RemoveRange(db.UserGeographicScopes.Where(x => x.UserId == s.InspectorId));
-            await db.SaveChangesAsync();
-        }
-        await revalidator.RevalidateOnceAsync(CancellationToken.None);
-
-        groups.Verify(g => g.RemoveFromGroupAsync("conn-1", TelemetryHub.MissionGroupName(w.MissionA), It.IsAny<CancellationToken>()), Times.Once);
-        groups.Verify(g => g.RemoveFromGroupAsync("conn-1", TelemetryHub.DroneGroupName(w.DroneCode), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

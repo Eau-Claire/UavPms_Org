@@ -9,7 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using UavPms.OperationsService.API.Hubs;
+using UavPms.OperationsService.API.Controllers;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.Shared.Contracts.Constants;
@@ -260,7 +260,7 @@ public sealed class Be206ReportsV3Gate5Tests(PostgresFixture pg)
         return client;
     }
 
-    private sealed class ApiFactory(string connection) : WebApplicationFactory<TelemetryHub>
+    private sealed class ApiFactory(string connection) : WebApplicationFactory<DronesController>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -272,7 +272,6 @@ public sealed class Be206ReportsV3Gate5Tests(PostgresFixture pg)
                 ["Jwt:Issuer"] = Be101ApiFactory.JwtIssuer,
                 ["Jwt:Audience"] = Be101ApiFactory.JwtAudience,
                 ["RunMigrations"] = "false",
-                ["Mqtt:Enabled"] = "false"
             }));
             builder.ConfigureServices(services => services.RemoveAll<IHostedService>());
         }

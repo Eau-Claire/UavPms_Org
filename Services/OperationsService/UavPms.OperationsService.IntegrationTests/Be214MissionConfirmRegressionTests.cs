@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using UavPms.OperationsService.API.Hubs;
+using UavPms.OperationsService.API.Controllers;
 using UavPms.OperationsService.Application.Features.Assessments.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
@@ -60,7 +60,7 @@ public sealed class Be214MissionConfirmRegressionTests(PostgresFixture pg)
         afterAccepted.Assignments.Single(a => a.UserId == inspectorId).ResponseStatus.Should().Be(MissionAssignmentResponse.Accepted);
     }
 
-    private sealed class PostgresApiFactory(string connectionString) : WebApplicationFactory<TelemetryHub>
+    private sealed class PostgresApiFactory(string connectionString) : WebApplicationFactory<DronesController>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -71,7 +71,6 @@ public sealed class Be214MissionConfirmRegressionTests(PostgresFixture pg)
                 ["Jwt:SecretKey"] = Be101ApiFactory.JwtSecret,
                 ["Jwt:Issuer"] = Be101ApiFactory.JwtIssuer,
                 ["Jwt:Audience"] = Be101ApiFactory.JwtAudience,
-                ["Mqtt:Enabled"] = "false",
                 ["RunMigrations"] = "false"
             }));
             builder.ConfigureServices(services => services.RemoveAll<IHostedService>());

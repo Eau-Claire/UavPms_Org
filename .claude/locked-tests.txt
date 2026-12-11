@@ -199,3 +199,11 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be206Report
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MissionLinearWorkflowTests.cs
 # BE-REQ-214 (2026-12-10): Human Owner duyệt sửa setup ở MissionLinearWorkflowTests.GetMissionMaintenanceTasksAsync, Be005WorkflowRulesTests.Verification_NeedsBeforeAndAfterPhotos_AndReworkNeedsReason và MaintenanceNotificationRecipientsTests.TicketProgress_NotifiesTheOtherParty_NeverTheActor. Đồng bộ vùng của mission/cột hoặc tạo neo vùng thật trong fixture và cấp đúng scope Technician. Giữ mọi assertion nghiệp vụ và thông báo.
 # BE-REQ-214 FR-004 (2026-12-10): Human Owner duyệt đổi duy nhất assertion role của GetPendingAnomalies trong AiRbacAuthorizationAuditTests.cs sang đủ 5 role. Giữ nguyên assertion của ValidateAnomaly, AssignTower và các thao tác ghi khác. Bốn file tiếp tục khóa.
+
+# BE-REQ-215 (2026-12-11), Human Owner Q2: supersede only BE-REQ-005 FR-009's retired REST/hub transport.
+# Be005OpsAccessTests: remove exactly Telemetry_AdminManagerAndAssignedInspector_AnalystTechnicianDenied_InventoryIsNotEnough and OpenTelemetryConnection_LosesGroups_WhenRegionIsRevoked. Other assertions remain unchanged; broker controls remain C-04 backlog verification.
+# Nine locked API factories: switch entry marker and remove MQTT-only config; all assertions unchanged. Exact files/lines in BE-REQ-215 acceptance.md.
+# Owner also approved Be214MissionConfirmRegressionTests fixture, BottomUp Level 3/8 replacement/retirement, and removal of obsolete MqttDroneHandlersTests.
+# RED: Ops 4/5 fail (three availability variants and legacy hub negotiate); retired REST URL already returned 404 for the unknown code. Gateway 2/2 fail (legacy route exists in both environments). 0 skip.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be215TelemetryRetirementGate5Tests.cs
+UavPms.ApiGateway.Tests/Be215TelemetryRetirementTests.cs

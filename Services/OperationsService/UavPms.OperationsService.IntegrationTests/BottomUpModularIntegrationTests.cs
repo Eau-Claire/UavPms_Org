@@ -7,7 +7,6 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Moq;
 using NetTopologySuite.Geometries;
 using UavPms.OperationsService.Application.Common.Exceptions;
@@ -395,10 +394,10 @@ public class BottomUpModularIntegrationTests
     }
 
     // =========================================================================================================
-    // LEVEL 3 (MF03 + Telemetry): CheckIn Geofence + Start + Periodic DroneTelemetry + Complete FlightLog
+    // LEVEL 3 (MF03): Check-in, flight log submission and mission completion
     // =========================================================================================================
     [Fact]
-    public async Task Level3_Mf03_GeofenceCheckIn_Start_TelemetryIngestion_AndComplete_ShouldAggregateFlightLogAndReleaseResources()
+    public async Task Level3_Mf03_GeofenceCheckIn_Start_SubmitFlightLog_AndComplete_ShouldPreserveLogAndReleaseResources()
     {
         await using var scope = new TestDatabaseScope(_pg);
         var tag = Mf01Seed.Tag();
@@ -497,49 +496,22 @@ public class BottomUpModularIntegrationTests
             await lifecycle.StartAsync(missionId, CancellationToken.None);
         }
 
-        // 3. Ingest periodic MQTT telemetry frames while mission is InProgress
-        var liveState = new InMemoryDroneLiveStateService();
-        var telemetryStore = new TelemetryRamStore();
+        // The public flight-log workflow persists the explicitly submitted summary.
+        Guid submittedLogId;
+        double? batteryBeforeComplete;
         await using (var db = scope.CreateContext(UserContext(inspectorId, UserRoles.Inspector)))
         {
-            var telemetryService = new DroneTelemetryService(
-                db,
-                UserContext(inspectorId, UserRoles.Inspector),
-                liveState,
-                telemetryStore,
-                Options.Create(new MqttOptions()),
-                NullLogger<DroneTelemetryService>.Instance);
-
-            var frame1 = $$"""
-            {
-              "drone_id": "{{droneCode}}",
-              "timestamp": "2026-11-23T06:00:00.000Z",
-              "flight_mode": "AUTO",
-              "armed": true,
-              "lat": 10.7770,
-              "lon": 106.7055,
-              "alt_relative_m": 30.0,
-              "battery_remaining_pct": 96
-            }
-            """;
-            var frame2 = $$"""
-            {
-              "drone_id": "{{droneCode}}",
-              "timestamp": "2026-11-23T06:03:00.000Z",
-              "flight_mode": "AUTO",
-              "armed": true,
-              "lat": 10.7775,
-              "lon": 106.7060,
-              "alt_relative_m": 54.5,
-              "battery_remaining_pct": 81
-            }
-            """;
-
-            await telemetryService.IngestAsync($"drone/{droneCode}/telemetry", frame1);
-            await telemetryService.IngestAsync($"drone/{droneCode}/telemetry", frame2);
+            (await db.MissionFlightLogs.AnyAsync(l => l.MissionId == missionId)).Should().BeFalse();
+            batteryBeforeComplete = (await db.Uavs.SingleAsync(d => d.Id == droneId)).BatteryLevel;
+            var lifecycle = new MissionLifecycleService(db, UserContext(inspectorId, UserRoles.Inspector));
+            var log = await lifecycle.UploadFlightLogAsync(missionId,
+                new UploadFlightLogRequest("[]", 81, 54.5, 180, "Normal"), CancellationToken.None);
+            submittedLogId = log.Id;
+            var readBack = await lifecycle.GetFlightLogsAsync(missionId, CancellationToken.None);
+            readBack.Should().ContainSingle().Which.Id.Should().Be(submittedLogId);
         }
 
-        // 4. Complete Mission -> InProgress -> Completed, UAV -> Idle, Booking -> Released, MissionFlightLog auto-created
+        // 4. Complete Mission -> InProgress -> Completed, UAV -> Idle, Booking -> Released.
         await using (var db = scope.CreateContext(UserContext(inspectorId, UserRoles.Inspector)))
         {
             db.InspectionMedia.Add(new InspectionMedia
@@ -555,7 +527,7 @@ public class BottomUpModularIntegrationTests
                 CapturedAt = DateTime.UtcNow
             });
             await db.SaveChangesAsync();
-            var lifecycle = new MissionLifecycleService(db, UserContext(inspectorId, UserRoles.Inspector), notifier: null, telemetryStore: telemetryStore);
+            var lifecycle = new MissionLifecycleService(db, UserContext(inspectorId, UserRoles.Inspector));
             await lifecycle.CompleteAsync(missionId, CancellationToken.None);
         }
 
@@ -566,12 +538,13 @@ public class BottomUpModularIntegrationTests
 
             var uav = await db.Uavs.SingleAsync(d => d.Id == droneId);
             uav.FlightStatus.Should().Be(DroneStatus.Idle);
-            uav.BatteryLevel.Should().Be(81);
+            uav.BatteryLevel.Should().Be(batteryBeforeComplete);
 
             var booking = await db.ResourceBookings.SingleAsync(b => b.MissionId == missionId);
             booking.Status.Should().Be(ResourceBookingStatus.Released);
 
             var flightLog = await db.MissionFlightLogs.SingleAsync(l => l.MissionId == missionId);
+            flightLog.Id.Should().Be(submittedLogId);
             flightLog.MinBatteryRecorded.Should().Be(81);
             flightLog.MaxAltitudeM.Should().Be(54.5);
             flightLog.FlightDurationSeconds.Should().Be(180);
@@ -1096,159 +1069,4 @@ public class BottomUpModularIntegrationTests
         }
     }
 
-    // =========================================================================================================
-    // LEVEL 8 (MF03 Telemetry Load & Maintenance): 120-Frame 10Hz Burst Ingestion + LiveState + Retention Purge
-    // =========================================================================================================
-    [Fact]
-    public async Task Level8_Mf03_MqttTelemetryThroughput120Frames_LiveStateConsistency_AndRetentionPurge_ShouldSucceed()
-    {
-        await using var scope = new TestDatabaseScope(_pg);
-        var tag = Mf01Seed.Tag();
-
-        Guid regionId, droneId, missionId;
-        var droneCode = $"UAV-LOAD-{tag}";
-        await using (var db = scope.CreateContext())
-        {
-            var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = $"Province {tag}", Type = RegionTypes.Province };
-            var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = RegionTypes.Ward, ParentId = parent.Id };
-            var drone = new Uav
-            {
-                Id = Guid.NewGuid(),
-                UavCode = droneCode,
-                Name = "M350-RTK",
-                Model = "DJI M350",
-                SerialNumber = $"SN-{tag}",
-                AssignedRegionId = region.Id,
-                OperationalStatus = DroneOperationalStatus.Available,
-                TechnicalHealth = TechnicalHealth.Healthy,
-                FlightStatus = DroneStatus.Flying,
-                BatteryLevel = 100
-            };
-            regionId = region.Id;
-            droneId = drone.Id;
-            db.AddRange(parent, region, drone);
-            await db.SaveChangesAsync();
-        }
-
-        var managerId = await scope.SeedUserAsync(tag, UserRoles.Manager, regionId);
-        var inspectorId = await scope.SeedUserAsync(tag, UserRoles.Inspector, regionId);
-
-        await using (var db = scope.CreateContext())
-        {
-            var mission = new Mission
-            {
-                Id = Guid.NewGuid(),
-                MissionCode = $"MS-LOAD-{tag}",
-                Title = $"High Frequency Telemetry {tag}",
-                ManagerId = managerId,
-                RegionId = regionId,
-                UavId = droneId,
-                Status = MissionStatus.InProgress,
-                StartedAt = DateTime.UtcNow.AddMinutes(-5)
-            };
-            mission.Assignments.Add(new MissionAssignment
-            {
-                Id = Guid.NewGuid(),
-                MissionId = mission.Id,
-                UserId = inspectorId,
-                AssignedById = managerId,
-                AssignmentRole = "INSPECTOR",
-                Status = MissionAssignmentStatus.Active,
-                ResponseStatus = MissionAssignmentResponse.Accepted
-            });
-            db.Missions.Add(mission);
-            missionId = mission.Id;
-            await db.SaveChangesAsync();
-        }
-
-        // 1. Burst-ingest 120 telemetry frames (simulating 10Hz stream over 12 seconds) + 1 expired frame (45 days old)
-        var liveState = new InMemoryDroneLiveStateService();
-        var telemetryStore = new TelemetryRamStore();
-        var mqttOptions = Options.Create(new MqttOptions
-        {
-            RetentionDays = 30,
-            OfflineTimeoutSeconds = 15
-        });
-
-        var baseTimestamp = DateTime.UtcNow.AddSeconds(-20);
-        await using (var db = scope.CreateContext(UserContext(inspectorId, UserRoles.Inspector)))
-        {
-            var telemetryService = new DroneTelemetryService(
-                db,
-                UserContext(inspectorId, UserRoles.Inspector),
-                liveState,
-                telemetryStore,
-                mqttOptions,
-                NullLogger<DroneTelemetryService>.Instance);
-
-            for (var i = 0; i < 120; i++)
-            {
-                var frameTime = baseTimestamp.AddMilliseconds(i * 100);
-                var lat = (10.7700 + i * 0.0001).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var lon = (106.7000 + i * 0.0001).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var alt = (25.0 + i * 0.5).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var battery = 100 - (i / 10);
-
-                var payload = $$"""
-                {
-                  "drone_id": "{{droneCode}}",
-                  "timestamp": "{{frameTime:yyyy-MM-ddTHH:mm:ss.fffZ}}",
-                  "flight_mode": "AUTO",
-                  "armed": true,
-                  "lat": {{lat}},
-                  "lon": {{lon}},
-                  "alt_relative_m": {{alt}},
-                  "battery_remaining_pct": {{battery}},
-                  "groundspeed_ms": 12.4
-                }
-                """;
-
-                var dto = await telemetryService.IngestAsync($"drone/{droneCode}/telemetry", payload);
-                dto.Should().NotBeNull();
-                dto!.MissionId.Should().Be(missionId);
-            }
-
-            // Seed 1 historical telemetry row older than RetentionDays (45 days old)
-            db.DroneTelemetry.Add(new DroneTelemetry
-            {
-                Id = Guid.NewGuid(),
-                UavId = droneId,
-                MissionId = missionId,
-                SourceTimestamp = DateTime.UtcNow.AddDays(-45),
-                ReceivedAt = DateTime.UtcNow.AddDays(-45),
-                Location = new Point(106.7000, 10.7700) { SRID = 4326 },
-                BatteryRemainingPct = 99
-            });
-            await db.SaveChangesAsync();
-        }
-
-        // 2. Verify InMemoryDroneLiveStateService & GetLatestByDroneCodeAsync hold the exact 120th (latest) frame and online state
-        var cachedLive = await liveState.GetAsync(droneCode);
-        cachedLive.Should().NotBeNull();
-        cachedLive!.Online.Should().BeTrue();
-        cachedLive.Battery.Should().Be(89);
-        cachedLive.Altitude.Should().BeApproximately(84.5, 0.01);
-
-        // 3. Execute PurgeExpiredTelemetryAsync (RetentionDays = 30) -> deletes the 45-day-old legacy row; live frames were never stored
-        await using (var db = scope.CreateContext(UserContext(inspectorId, UserRoles.Inspector)))
-        {
-            var telemetryService = new DroneTelemetryService(
-                db,
-                UserContext(inspectorId, UserRoles.Inspector),
-                liveState,
-                telemetryStore,
-                mqttOptions,
-                NullLogger<DroneTelemetryService>.Instance);
-
-            var latestDto = await telemetryService.GetLatestByDroneCodeAsync(droneCode, CancellationToken.None);
-            latestDto.BatteryRemainingPct.Should().Be(89);
-            latestDto.IsOnline.Should().BeTrue();
-
-            var deletedCount = await telemetryService.PurgeExpiredTelemetryAsync(CancellationToken.None);
-            deletedCount.Should().BeGreaterThanOrEqualTo(1);
-
-            // RAM-only: 120 gói vừa nhận không có dòng nào trong bảng DroneTelemetry; job chỉ dọn dữ liệu legacy.
-            (await db.DroneTelemetry.CountAsync(t => t.MissionId == missionId)).Should().Be(0);
-        }
-    }
 }

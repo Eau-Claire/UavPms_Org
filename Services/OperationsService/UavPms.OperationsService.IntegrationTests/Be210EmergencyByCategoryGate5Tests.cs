@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using NetTopologySuite.Geometries;
-using UavPms.OperationsService.API.Hubs;
+using UavPms.OperationsService.API.Controllers;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Infrastructure.Persistence;
@@ -68,7 +68,7 @@ public sealed class Be210EmergencyByCategoryGate5Tests : IDisposable
         return new JwtSecurityTokenHandler().WriteToken(jwt);
     }
 
-    private sealed class OpsPostgresApiFactory : WebApplicationFactory<TelemetryHub>
+    private sealed class OpsPostgresApiFactory : WebApplicationFactory<DronesController>
     {
         private readonly string _connectionString;
 
@@ -83,7 +83,6 @@ public sealed class Be210EmergencyByCategoryGate5Tests : IDisposable
                 ["Jwt:SecretKey"] = JwtSecret,
                 ["Jwt:Issuer"] = JwtIssuer,
                 ["Jwt:Audience"] = JwtAudience,
-                ["Mqtt:Enabled"] = "false",
                 ["RunMigrations"] = "false"
             }));
             builder.ConfigureServices(services => services.RemoveAll<IHostedService>());
