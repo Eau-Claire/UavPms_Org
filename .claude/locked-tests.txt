@@ -218,3 +218,17 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217Missio
 
 # BE-REQ-217 FR-003 (2026-12-11): RED local 880919f, PostgreSQL/PostGIS + JWT; 37/40 fail vì PUT vẫn dùng validation cũ, 3 baseline PASS; giữ nguyên 26 ca đã khóa.
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217MissionRescheduleGate5Tests.cs
+
+# BE-REQ-217 FR-001 regression (2026-12-11): RED 2/2; legacy edits dispatch or book MF01 drafts before explicit Dispatch.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217DraftDispatchGuardTests.cs
+
+# BE-REQ-217 JUDGE regression (2026-12-11): 3/3 RED for old check-in after reschedule and wrong malformed legacy body response.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217RescheduleReadinessTests.cs
+
+# BE-REQ-217 C-07 setup only (Human Owner approved, 2026-12-11): 12 of 15 approved fixtures applied; original assertions and RED commit 090fbe2 preserved.
+# Be217MissionRescheduleGate5Tests.ConcurrentReschedules: move both old UAV bookings outside the target window; still require one 200, one 409 and unchanged loser data.
+# Explicit Dispatch setup only: Be005MissionFlowTests (CheckIn_RequiresGps, Start_OnlyFromReady); Be202InspectionProjectGate5Tests (FR006-FR009);
+# Be205CancelInProgressRegressionTests (InProgressCancel); DeadlineReminderJobTests (CheckInOverdue); NotificationRecipientsTests (AcceptAndCheckIn);
+# MissionRosterRolesTests (OptionalMember_DoesNotCoverARole, RemovingTheOnlyAnalyst). The other three roster cases are authorized separately below.
+
+# BE-REQ-217 C-07 separate Human Owner approval (2026-12-11 21:44 ICT): ONLY MissionRosterRolesTests.CreatingMission_WithFewerDronesThanMf01Requires_IsRejected, CreatingMission_WithFewerRequiredInspectorsThanAssessment_IsRejected, CreatingMission_WithOnlyInspector_IsRejected. Replace zero-mission checks with same sole Draft, zero Active bookings, unchanged Notifications and Outbox after the rejected Dispatch. Keep error codes and RED 090fbe2.

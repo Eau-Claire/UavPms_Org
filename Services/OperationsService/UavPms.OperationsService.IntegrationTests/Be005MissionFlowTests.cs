@@ -28,7 +28,7 @@ public sealed class Be005MissionFlowTests
         if (!_pg.Available) return;
         var w = await MissionWorld.CreateAsync(_pg);
         var inspector = await w.AddUserAsync();
-        var mission = await w.CreateMissionAsync(Hour(0), Hour(2), inspector, await w.AddDroneAsync());
+        var mission = await w.CreateAndDispatchMissionAsync(Hour(0), Hour(2), inspector, await w.AddDroneAsync());
         await w.AcceptAllAsync(mission);
         var tower = await w.Read(db => db.MissionTargets.AsNoTracking().Where(t => t.MissionId == mission.Id)
             .OrderBy(t => t.Sequence).Select(t => t.Tower!.Geom).FirstAsync());
@@ -55,7 +55,7 @@ public sealed class Be005MissionFlowTests
         if (!_pg.Available) return;
         var w = await MissionWorld.CreateAsync(_pg);
         var inspector = await w.AddUserAsync();
-        var mission = await w.CreateMissionAsync(Hour(0), Hour(2), inspector, await w.AddDroneAsync());
+        var mission = await w.CreateAndDispatchMissionAsync(Hour(0), Hour(2), inspector, await w.AddDroneAsync());
         await w.AcceptAllAsync(mission);
 
         // Confirmed (đã Accept nhưng chưa check-in) chưa được bay.

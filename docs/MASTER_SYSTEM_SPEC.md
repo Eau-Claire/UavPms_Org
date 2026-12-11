@@ -198,11 +198,11 @@ flowchart LR
 1. **Tạo & Giao Mission (MF02 — `Manager` / `SystemAdmin`)**:
    - Chọn bản `PreMissionAssessment` đạt chuẩn, vẽ/xem cột và tuyến bay trên bản đồ **Local-only GIS** (`MapLibre` + `public/maps/evnspc-south-z12.pmtiles` + schematic local fallback — **0 request ra Google/OSM/ArcGIS/CDN**).
    - **Chọn đích danh người tham gia** cho đủ **3 role của nhiệm vụ**: **`Inspector`**, **`Analyst`**, **`Technician`** (lưu `MissionAssignments` + `ResourceBookings` khóa Drone & nhân sự chống trùng lịch `409 Conflict`).
-   - Khi Mission chưa bay (`Draft` / `PendingAcceptance` / `Postponed` / `Confirmed`), `PUT /api/v1/missions/{id}` cho cập nhật đầy đủ trường; nếu đang `Confirmed` mà đổi lịch/nhân sự → quay về `PendingAcceptance`.
+   - Tạo từ MF01 luôn lưu `Draft`; chỉ `Dispatch` mới khóa booking và chuyển `PendingAcceptance`. `PUT /api/v1/missions/{id}` giữ cách sửa thông tin cũ; dời lịch gửi riêng cặp `plannedStart` / `plannedEnd` UTC. Chỉ dời `Postponed` chưa Start, trong khung MF01 và còn hạn tại thời điểm bắt đầu mới. Giữ hai ID, cập nhật booking, yêu cầu xác nhận lại và check-in GPS lại theo lịch mới. Từ `Confirmed` hoặc `Ready`, muốn đổi người/lịch thì hủy và tạo Mission mới.
    - **[V3 — Giữ/nhả cột & Snapshot Span]** Mission `Draft` không giữ cột. Tại thời điểm `Dispatch`, kiểm tra xem cột mục tiêu có đang bị mission đã điều phối khác trong **cùng Dự án** giữ không (giữa 2 Dự án khác nhau cho phép trùng cột) và lưu snapshot danh sách Span liên quan của Mission (gồm các Span kề mọi cột mục tiêu để hỗ trợ bay bù cột lẻ). Khi mission `Completed` hoặc `Cancelled` thì nhả cột; cột chưa kiểm tra (chưa giao, được nhả sau khi hủy hoặc `Skipped` lịch sử) đủ điều kiện bay bù theo luật Dự án.
 2. **Xác nhận nhiệm vụ (`Accept`) — Đủ 3 Role**:
    - Sau khi giao nhiệm vụ (`PendingAcceptance`), **cả 3 role được gán (`Inspector`, `Analyst`, `Technician`) đều phải bấm Xác nhận (`Accept`)**.
-   - Chỉ khi **tất cả 3 người được gán đều đã `Accept`**, Mission mới tự chuyển sang **`Confirmed`**. Nếu bất kỳ ai từ chối hoặc quá `ConfirmationDeadline` → giữ `PendingAcceptance` và báo ngay cho `Manager` để phân công lại.
+   - Khi tất cả phân công bắt buộc đã `Accept`, Mission chuyển `Confirmed`. Chỉ khi đang `PendingAcceptance`, yêu cầu hoãn của Quản lý hoặc thành viên bắt buộc mới chuyển `Postponed`; thành viên tùy chọn chỉ hoãn phân công của mình. Luật cưỡng chế quá hạn xác nhận không đổi trong BE-REQ-217.
 3. **Check-in hiện trường GPS 50m tại Cột điện số 1 (Realtime)**:
    - **Ai được Check-in**: **Chỉ `Inspector` được phân công trong nhiệm vụ (và `SystemAdmin`)** mới thực hiện Check-in *(lưu ý: `Inspector` là người bay hiện trường tại cột số 1; `Analyst` và `Technician` chỉ bấm Xác nhận nhiệm vụ, không bấm Check-in)*.
    - **Kiểm tra khoảng cách GPS bắt buộc**:
@@ -360,8 +360,8 @@ stateDiagram-v2
     Confirmed --> Cancelled: "cancelMission"
     Ready --> InProgress: "startMission (Pre-Mission còn hạn)"
     Ready --> Cancelled: "emergencyCancel"
-    InProgress --> Suspended: "pauseExecution"
-    Suspended --> InProgress: "resumeExecution"
+    InProgress --> Suspended: "pauseExecution (StartedAt)"
+    Suspended --> InProgress: "resumeExecution (StartedAt)"
     Suspended --> Cancelled: "abortMission"
     InProgress --> Cancelled: "criticalAbort [hoặc không có media hợp lệ để Complete]"
     InProgress --> Completed: "finishInspection [FR-008 + >=1 media AI Completed hoặc Analyst đã thẩm định]"

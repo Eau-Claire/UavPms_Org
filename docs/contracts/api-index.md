@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **147 path / 188 operation.** Thiếu response schema 200: **109/188**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **115/188**.
+> **147 path / 188 operation.** Thiếu response schema 200: **108/188**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **114/188**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -93,7 +93,7 @@
 | GET | `/missions` | Mission | — | operations_ApiResponse | q: page,pageSize,search,status,priority,sortBy,sortDescending |
 | DELETE | `/missions/{id}` | Mission | — | — |  |
 | GET | `/missions/{id}` | Mission | — | operations_ApiResponse |  |
-| PUT | `/missions/{id}` | Mission | operations_UpdateMissionRequest | — |  |
+| PUT | `/missions/{id}` | Mission | operations_MissionUpdateRequestBody | operations_ApiResponse |  |
 | GET | `/missions/{id}/activities` | Mission | — | — |  |
 | POST | `/missions/{id}/activities` | Mission | operations_CreateMissionActivityRequest | — |  |
 | GET | `/missions/{id}/assignments` | Mission | — | — |  |

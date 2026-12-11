@@ -331,7 +331,7 @@ public class AssignmentAcceptPostponeTests
             Title = "Mission Reassign Success Test",
             ManagerId = managerId,
             RegionId = region.Id,
-            Status = MissionStatus.Confirmed,
+            Status = MissionStatus.PendingAcceptance,
             PlannedStart = start,
             PlannedEnd = end,
             AssignedToUserId = originalInspectorId
@@ -343,7 +343,7 @@ public class AssignmentAcceptPostponeTests
             UserId = originalInspectorId,
             AssignmentRole = "INSPECTOR",
             Status = MissionAssignmentStatus.Active,
-            ResponseStatus = MissionAssignmentResponse.Accepted,
+            ResponseStatus = MissionAssignmentResponse.Pending,
             IsRequired = true
         };
         mission.Assignments.Add(assignment);

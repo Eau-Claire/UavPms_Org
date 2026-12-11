@@ -30,7 +30,7 @@ public sealed class Be214MissionConfirmRegressionTests(PostgresFixture pg)
             SELECT {analystId}, "Id", now() FROM "Roles" WHERE "RoleName" = {UserRoles.Inspector}
             """));
         var start = DateTime.UtcNow.Date.AddHours(DateTime.UtcNow.Hour + 1);
-        var mission = await world.CreateMissionAsync(start, start.AddHours(2), inspectorId, await world.AddDroneAsync(),
+        var mission = await world.CreateAndDispatchMissionAsync(start, start.AddHours(2), inspectorId, await world.AddDroneAsync(),
             new MissionPersonnelAssignmentRequest(analystId, MissionAssignment.AnalystRole, true));
 
         using var factory = new PostgresApiFactory(pg.ConnectionString);

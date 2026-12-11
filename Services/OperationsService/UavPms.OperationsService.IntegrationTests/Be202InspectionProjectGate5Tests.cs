@@ -345,6 +345,7 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
             DateTime.UtcNow.AddDays(1), DateTime.UtcNow.AddDays(1).AddHours(3));
 
         var missionId = await CreateMissionFromAssessmentAsync(client, assessmentId, "M Snapshot", inspector, analyst, technician, drone, saveAsDraft: false);
+        (await Be101World.PostJsonAsync(client, $"/api/v1/missions/{missionId}/dispatch", null)).EnsureSuccessStatusCode();
 
         // T2 kề S12 (T1-T2) và S23 (T2-T3); không gồm S34 (T3-T4)
         var missionJson = await Be101World.ReadJsonAsync(await client.GetAsync($"/api/v1/missions/{missionId}"));
@@ -402,6 +403,7 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         var a1 = await CreateReadyAssessmentAsync(managerClient, region, projectId, [t1, t2],
             DateTime.UtcNow.AddMinutes(5), DateTime.UtcNow.AddHours(3));
         var m1 = await CreateMissionFromAssessmentAsync(managerClient, a1, "M1 Complete", inspector, analyst, technician, drone, saveAsDraft: false);
+        (await Be101World.PostJsonAsync(managerClient, $"/api/v1/missions/{m1}/dispatch", null)).EnsureSuccessStatusCode();
 
         (await Be101World.PostJsonAsync(inspectorClient, $"/api/v1/missions/{m1}/assignments/accept", null)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await Be101World.PostJsonAsync(analystClient, $"/api/v1/missions/{m1}/assignments/accept", null)).StatusCode.Should().Be(HttpStatusCode.OK);
@@ -435,7 +437,8 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         // M2 đang giữ T3 (PendingAcceptance)
         var a2 = await CreateReadyAssessmentAsync(managerClient, region, projectId, [t3],
             DateTime.UtcNow.AddDays(2), DateTime.UtcNow.AddDays(2).AddHours(3));
-        await CreateMissionFromAssessmentAsync(managerClient, a2, "M2 Holding T3", inspector, analyst, technician, drone, saveAsDraft: false);
+        var m2 = await CreateMissionFromAssessmentAsync(managerClient, a2, "M2 Holding T3", inspector, analyst, technician, drone, saveAsDraft: false);
+        (await Be101World.PostJsonAsync(managerClient, $"/api/v1/missions/{m2}/dispatch", null)).EnsureSuccessStatusCode();
 
         // Tiến độ: 1/4 = 25%
         var detailJson = await Be101World.ReadJsonAsync(await managerClient.GetAsync($"{ProjectsUrl}/{projectId}"));
@@ -476,6 +479,7 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         var a1 = await CreateReadyAssessmentAsync(client, region, projectId, [t1],
             DateTime.UtcNow.AddDays(1), DateTime.UtcNow.AddDays(1).AddHours(3));
         var m1 = await CreateMissionFromAssessmentAsync(client, a1, "M Active", inspector, analyst, technician, drone, saveAsDraft: false);
+        (await Be101World.PostJsonAsync(client, $"/api/v1/missions/{m1}/dispatch", null)).EnsureSuccessStatusCode();
 
         // Còn mission đã dispatch chưa kết thúc -> complete & cancel trả 409 PROJECT_HAS_ACTIVE_MISSIONS, không hủy dây chuyền
         var blockComplete = await Be101World.PostJsonAsync(client, $"{ProjectsUrl}/{projectId}/complete", new { earlyCloseReason = "Lý do đủ mười ký tự" });
@@ -522,6 +526,7 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         var assessmentId = await CreateReadyAssessmentAsync(managerClient, region, projectId, [t1],
             DateTime.UtcNow.AddDays(1), DateTime.UtcNow.AddDays(1).AddHours(3));
         var missionId = await CreateMissionFromAssessmentAsync(managerClient, assessmentId, "M ReadOnly", inspector, analyst, technician, drone, saveAsDraft: false);
+        (await Be101World.PostJsonAsync(managerClient, $"/api/v1/missions/{missionId}/dispatch", null)).EnsureSuccessStatusCode();
 
         foreach (var (role, userId) in new[]
         {

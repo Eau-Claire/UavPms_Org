@@ -22,7 +22,7 @@ public sealed class NotificationRecipientsTests
         var w = await MissionWorld.CreateAsync(_pg);
         var inspector = await w.AddUserAsync();
         var analyst = await w.AddUserAsync(UserRoles.Analyst);
-        var mission = await w.CreateMissionAsync(DateTime.UtcNow, DateTime.UtcNow.AddHours(2), inspector, await w.AddDroneAsync(),
+        var mission = await w.CreateAndDispatchMissionAsync(DateTime.UtcNow, DateTime.UtcNow.AddHours(2), inspector, await w.AddDroneAsync(),
             new MissionPersonnelAssignmentRequest(analyst, "ANALYST", true));
 
         await w.AcceptAllAsync(mission);

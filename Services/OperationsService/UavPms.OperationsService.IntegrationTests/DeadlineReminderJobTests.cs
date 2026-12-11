@@ -45,7 +45,7 @@ public sealed class DeadlineReminderJobTests
         var lateInspector = await w.AddUserAsync();
         var onTimeInspector = await w.AddUserAsync();
         var start = DateTime.UtcNow.AddMinutes(30);
-        var mission = await w.CreateMissionAsync(start, start.AddHours(2), lateInspector, await w.AddDroneAsync(),
+        var mission = await w.CreateAndDispatchMissionAsync(start, start.AddHours(2), lateInspector, await w.AddDroneAsync(),
             new MissionPersonnelAssignmentRequest(onTimeInspector, "INSPECTOR", true));
         await w.AcceptAllAsync(mission);
         await w.CheckInAtFirstTargetAsync(onTimeInspector, mission.Id);

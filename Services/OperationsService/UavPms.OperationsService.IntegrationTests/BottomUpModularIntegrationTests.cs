@@ -327,7 +327,7 @@ public class BottomUpModularIntegrationTests
             assessmentId = assessment.Id;
         }
 
-        // 2. Create Mission from Assessment -> Assessment becomes Completed, Mission is PendingAcceptance, ResourceBookings are Active
+        // 2. Create the Draft, then Dispatch to consume the Assessment and book resources.
         Guid missionId;
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
@@ -347,7 +347,14 @@ public class BottomUpModularIntegrationTests
                 CancellationToken.None);
 
             missionId = mission.Id;
-            mission.Status.Should().Be(MissionStatus.PendingAcceptance);
+            mission.Status.Should().Be(MissionStatus.Draft);
+        }
+
+        await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
+        {
+            var assessmentService = new PreMissionAssessmentService(db, UserContext(managerId, UserRoles.Manager));
+            var dispatched = await assessmentService.DispatchDraftMissionAsync(missionId, null, CancellationToken.None);
+            dispatched.Status.Should().Be(MissionStatus.PendingAcceptance);
         }
 
         await using (var db = scope.CreateContext())

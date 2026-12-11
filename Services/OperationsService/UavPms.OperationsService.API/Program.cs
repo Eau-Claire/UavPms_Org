@@ -83,7 +83,7 @@ builder.Services.AddAuthentication(options =>
     });
 
 builder.Services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerOptions>();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options => options.OperationFilter<UavPms.OperationsService.API.Controllers.MissionUpdateContractFilter>());
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);

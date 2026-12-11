@@ -252,6 +252,7 @@ public sealed class Be205CancelInProgressRegressionTests : IDisposable
         }
 
         var m1Id = await CreateMissionAsync(assessment1Id, "M1 InProgress Cancel", saveAsDraft: false);
+        (await Be101World.PostJsonAsync(managerAClient, $"/api/v1/missions/{m1Id}/dispatch", null)).EnsureSuccessStatusCode();
         var m2DraftId = await CreateMissionAsync(assessment2Id, "M2 Waiting Tower", saveAsDraft: true);
 
         // Chấp nhận đủ 3 vai trò, check-in tại cột T1 và bắt đầu bay -> InProgress (UAV Flying, T1 đang bị M1 giữ)

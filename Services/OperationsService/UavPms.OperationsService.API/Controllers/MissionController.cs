@@ -3,6 +3,7 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using UavPms.OperationsService.Application.Features.Missions;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Application.Features.Missions.Commands.DeleteMission;
@@ -391,16 +392,50 @@ public class MissionController : ControllerBase
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
-    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateMissionRequest request, CancellationToken cancellationToken = default)
+    [Consumes("application/json", "text/json", "application/*+json")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Update(
+        Guid id, [FromBody] JsonElement body, [FromServices] IOptions<JsonOptions> json, CancellationToken cancellationToken = default)
     {
+        if (body.ValueKind == JsonValueKind.Object && MissionScheduleUpdate.HasSchedule(body))
+        {
+            if (_lifecycle == null) return BadRequest(new ApiResponse(false, "Lifecycle service unavailable"));
+            var schedule = MissionScheduleUpdate.Parse(body);
+            var updated = await _lifecycle.RescheduleAsync(id, schedule.Start, schedule.End, cancellationToken);
+            return Ok(new ApiResponse(true, "Mission rescheduled successfully", updated));
+        }
+
+        return await UpdateMissionInformationAsync(id, body, json.Value.JsonSerializerOptions, cancellationToken);
+    }
+
+    private async Task<IActionResult> UpdateMissionInformationAsync(
+        Guid id, JsonElement body, JsonSerializerOptions json, CancellationToken cancellationToken)
+    {
+        UpdateMissionRequest? request;
+        try
+        {
+            request = body.Deserialize<UpdateMissionRequest>(json);
+        }
+        catch (JsonException ex)
+        {
+            ModelState.AddModelError(ex.Path ?? "$", ex.Message);
+            request = null;
+        }
+
+        if (request == null)
+        {
+            ModelState.AddModelError("request", "The request field is required.");
+            return ValidationProblem(ModelState);
+        }
+        if (!TryValidateModel(request))
+            return ValidationProblem(ModelState);
         var command = new UpdateMissionCommand(
-            id,
-            request.Title,
-            request.RouteData,
-            request.AssignedToUserId,
-            request.DroneCode,
-            request.Status,
-            request.Description);
+            id, request.Title, request.RouteData, request.AssignedToUserId, request.DroneCode, request.Status, request.Description);
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(new ApiResponse(true, "Mission updated successfully", result));
     }

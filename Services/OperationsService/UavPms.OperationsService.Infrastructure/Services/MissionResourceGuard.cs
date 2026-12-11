@@ -177,6 +177,14 @@ internal static class MissionResourceGuard
         return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value >= 0 ? value : defaultValue;
     }
 
+    public static async Task<DateTime> ConfirmationDeadlineAsync(
+        ApplicationDbContext db, DateTime now, DateTime cap, CancellationToken ct)
+    {
+        var hours = await GetIntSettingAsync(db, SettingKeys.MissionConfirmationDeadlineHours, DefaultConfirmationDeadlineHours, ct);
+        var byDefault = now.AddHours(hours);
+        return byDefault < cap ? byDefault : cap;
+    }
+
     /// <summary>BR-09: positive integer system setting (> 0) read without the settings service.</summary>
     public static async Task<int> GetPositiveIntSettingAsync(ApplicationDbContext db, string key, int defaultValue, CancellationToken ct)
     {

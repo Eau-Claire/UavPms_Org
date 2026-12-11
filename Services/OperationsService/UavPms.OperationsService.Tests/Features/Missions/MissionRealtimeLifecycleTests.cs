@@ -158,10 +158,10 @@ public class MissionRealtimeLifecycleTests
         {
             Id = Guid.NewGuid(),
             MissionCode = "MS-POSTPONE-01",
-            Title = "Mission Ready",
+            Title = "Mission Awaiting Acceptance",
             ManagerId = managerId,
             RegionId = regionId,
-            Status = MissionStatus.Ready
+            Status = MissionStatus.PendingAcceptance
         };
         db.Missions.Add(mission);
         await db.SaveChangesAsync();

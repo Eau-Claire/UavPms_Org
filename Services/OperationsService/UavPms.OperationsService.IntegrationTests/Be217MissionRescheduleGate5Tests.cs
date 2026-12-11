@@ -171,8 +171,8 @@ public sealed class Be217MissionRescheduleGate5Tests(PostgresFixture pg)
     [Fact]
     public async Task FR003_ConcurrentReschedulesForOneUavOnlyBookOneMission()
     {
-        var first = await SeedAsync();
-        var second = await SeedAsync(world: first.World, sharedDrone: first.Drone, oldWindowOffset: 30, startAt: first.Start);
+        var first = await SeedAsync(oldWindowOffset: -75);
+        var second = await SeedAsync(world: first.World, sharedDrone: first.Drone, oldWindowOffset: -45, startAt: first.Start);
         using var factory = new ApiFactory(pg.ConnectionString);
         using var client = Client(factory, first.World.ManagerId, UserRoles.Manager);
         var oldFirst = await SnapshotAsync(first);
