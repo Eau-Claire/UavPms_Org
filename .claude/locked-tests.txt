@@ -212,3 +212,9 @@ UavPms.ApiGateway.Tests/Be215TelemetryRetirementTests.cs
 # Be202InspectionProjectGate5Tests.cs chỉ FR-007: seed Skipped lịch sử, không thao tác Inspected tay trước Complete; giữ kỳ vọng bay bù và fixture media BE-REQ-205.
 # RED tại 1381550: 4/11 unit + 3/4 integration fail đúng nghiệp vụ (Manager được Complete; ID thiếu 403; Skip còn được ghi; tiến độ cột = 0). Test media BE-REQ-205 giữ nguyên, pass.
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be216MissionCompletionGate5Tests.cs
+
+# BE-REQ-217 (2026-12-11): RED local trên 880919f, PostgreSQL/JWT thật; 14/26 fail đúng nghiệp vụ (FR-001 1, FR-002 4, FR-003 2, FR-005 6, HC-01 1). 29 ca hồi quy hiện có PASS. Chưa khóa các ca đổi lịch vì hợp đồng chưa chốt.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217MissionStateGate5Tests.cs
+
+# BE-REQ-217 FR-003 (2026-12-11): RED local 880919f, PostgreSQL/PostGIS + JWT; 37/40 fail vì PUT vẫn dùng validation cũ, 3 baseline PASS; giữ nguyên 26 ca đã khóa.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217MissionRescheduleGate5Tests.cs
