@@ -202,7 +202,7 @@ flowchart LR
    - **[V3 — Giữ/nhả cột & Snapshot Span]** Mission `Draft` không giữ cột. Tại thời điểm `Dispatch`, kiểm tra xem cột mục tiêu có đang bị mission đã điều phối khác trong **cùng Dự án** giữ không (giữa 2 Dự án khác nhau cho phép trùng cột) và lưu snapshot danh sách Span liên quan của Mission (gồm các Span kề mọi cột mục tiêu để hỗ trợ bay bù cột lẻ). Khi mission `Completed` hoặc `Cancelled` thì nhả cột; cột chưa kiểm tra (chưa giao, được nhả sau khi hủy hoặc `Skipped` lịch sử) đủ điều kiện bay bù theo luật Dự án.
 2. **Xác nhận nhiệm vụ (`Accept`) — Đủ 3 Role**:
    - Sau khi giao nhiệm vụ (`PendingAcceptance`), **cả 3 role được gán (`Inspector`, `Analyst`, `Technician`) đều phải bấm Xác nhận (`Accept`)**.
-   - Khi tất cả phân công bắt buộc đã `Accept`, Mission chuyển `Confirmed`. Chỉ khi đang `PendingAcceptance`, yêu cầu hoãn của Quản lý hoặc thành viên bắt buộc mới chuyển `Postponed`; thành viên tùy chọn chỉ hoãn phân công của mình. Luật cưỡng chế quá hạn xác nhận không đổi trong BE-REQ-217.
+   - Khi tất cả phân công bắt buộc đã `Accept`, Mission chuyển `Confirmed`. `ConfirmationDeadline` chỉ là mốc nhắc; quá hạn vẫn được xác nhận (`Accept`) nếu đúng quyền, phân công và trạng thái hợp lệ (`BE-REQ-219`). Chỉ khi đang `PendingAcceptance`, yêu cầu hoãn của Quản lý hoặc thành viên bắt buộc mới chuyển `Postponed`; thành viên tùy chọn chỉ hoãn phân công của mình.
 3. **Check-in hiện trường GPS 50m tại Cột điện số 1 (Realtime)**:
    - **Ai được Check-in**: **Chỉ `Inspector` được phân công trong nhiệm vụ (và `SystemAdmin`)** mới thực hiện Check-in *(lưu ý: `Inspector` là người bay hiện trường tại cột số 1; `Analyst` và `Technician` chỉ bấm Xác nhận nhiệm vụ, không bấm Check-in)*.
    - **Kiểm tra khoảng cách GPS bắt buộc**:
