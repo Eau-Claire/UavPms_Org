@@ -7,15 +7,30 @@ namespace UavPms.OperationsService.Infrastructure.Repositories;
 
 public class AuditLogRepository : GenericRepository<AuditLog>, IAuditLogRepository
 {
+    private static readonly string[] ExcludedTechnicalTables =
+    [
+        "refreshtokens",
+        "trusteddevices",
+        "usertrusteddevices",
+        "otpverifications",
+        "notifications",
+        "outboxmessages",
+        "inboxmessages",
+        "processedinboxevents"
+    ];
+
     public AuditLogRepository(ApplicationDbContext context) : base(context)
     {
     }
 
     public async Task<(IReadOnlyList<AuditLog> Items, int TotalCount)> GetAuditLogsPagedAsync(int page, int pageSize, string? search, string? tableName, string? actionType)
     {
+        // Chỉ hiển thị nhật ký thao tác của người dùng thật, ẩn sự kiện hệ thống nền và bảng kỹ thuật nội bộ.
         var query = _context.AuditLogs
             .Include(x => x.User)
-            .AsNoTracking();
+            .AsNoTracking()
+            .Where(x => x.UserId != null
+                && (x.TableName == null || !ExcludedTechnicalTables.Contains(x.TableName.ToLower())));
 
         if (!string.IsNullOrEmpty(tableName))
         {
