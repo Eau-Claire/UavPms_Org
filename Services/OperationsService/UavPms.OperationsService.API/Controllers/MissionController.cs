@@ -138,8 +138,14 @@ public class MissionController : ControllerBase
     }
 
     [HttpPut("{id:guid}/targets/{towerId:guid}/inspection")]
-    // UC-MF03-04: Inspector được giao (hoặc SystemAdmin) đánh dấu cột Inspected/Skipped khi đang bay; service kiểm tra phân công.
+    // BE-REQ-216: route tương thích chỉ nhận Inspected; FE mới không dùng để kết thúc chuyến.
     [Authorize(Roles = UserRoles.AdminInspector)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> RecordTargetProgress(Guid id, Guid towerId, [FromBody] RecordTargetProgressRequest request, CancellationToken ct)
     {
         var progress = await _lifecycle!.RecordTargetProgressAsync(id, towerId, request.Status, request.SkipReason, ct);
@@ -170,13 +176,13 @@ public class MissionController : ControllerBase
     [Authorize(Roles = UserRoles.AdminInspector)]
     public async Task<IActionResult> Start(Guid id, CancellationToken ct) { await _lifecycle!.StartAsync(id, ct); return Ok(new ApiResponse(true, "Mission started")); }
     [HttpPost("{id:guid}/complete")]
-    [Authorize(Roles = UserRoles.AdminManagerInspector)]
+    [Authorize(Roles = UserRoles.AdminInspector)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Complete(Guid id, CancellationToken ct) { await _lifecycle!.CompleteAsync(id, ct); return Ok(new ApiResponse(true, "Mission completed")); }
 
     [HttpPost("{id:guid}/flight-log")]

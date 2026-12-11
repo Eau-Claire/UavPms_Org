@@ -48,7 +48,7 @@ public record ReviewDetectionRequest(
     Guid? TowerId = null,
     Guid? SpanId = null);
 
-/// <summary>SRS Table 18: Status = Inspected | Skipped; SkipReason bắt buộc 5–500 ký tự khi Skipped.</summary>
+/// <summary>BE-REQ-216: chỉ chấp nhận Inspected. SkipReason giữ để tương thích DTO cũ.</summary>
 public record RecordTargetProgressRequest(string Status, string? SkipReason = null);
 
 public class MissionTargetProgressDto

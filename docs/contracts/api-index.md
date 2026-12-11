@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **147 path / 188 operation.** Thiếu response schema 200: **110/188**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **116/188**.
+> **147 path / 188 operation.** Thiếu response schema 200: **109/188**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **115/188**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -129,7 +129,7 @@
 | POST | `/missions/{id}/scope/resolve` | Mission | operations_MissionScopeRequest | — |  |
 | POST | `/missions/{id}/start` | Mission | — | — |  |
 | POST | `/missions/{id}/suspend` | Mission | operations_SuspendMissionRequest | — |  |
-| PUT | `/missions/{id}/targets/{towerId}/inspection` | Mission | operations_RecordTargetProgressRequest | — |  |
+| PUT | `/missions/{id}/targets/{towerId}/inspection` | Mission | operations_RecordTargetProgressRequest | operations_ApiResponse |  |
 | PUT | `/missions/{id}/towers` | Mission | operations_MissionAssetsRequest | — |  |
 | POST | `/missions/{missionId}/detections/{detectionId}/review` | Mission | operations_ReviewDetectionRequest | — | W-02 |
 | PUT | `/missions/{missionId}/detections/{detectionId}/review` | Mission | operations_ReviewDetectionRequest | — | W-02 |

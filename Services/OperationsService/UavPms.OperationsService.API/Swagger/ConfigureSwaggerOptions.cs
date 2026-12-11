@@ -1,7 +1,10 @@
 using Asp.Versioning.ApiExplorer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
+using UavPms.OperationsService.Application.Features.Missions.DTOs;
+using UavPms.OperationsService.Domain.Enums;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace UavPms.OperationsService.API.Swagger;
@@ -25,6 +28,8 @@ public class ConfigureSwaggerOptions : IConfigureOptions<SwaggerGenOptions>
             }
         }
         
+        options.SchemaFilter<TargetProgressRequestSchema>();
+
         // Định nghĩa Schema bảo mật Bearer Token cho Swagger
         options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
         {
@@ -51,6 +56,20 @@ public class ConfigureSwaggerOptions : IConfigureOptions<SwaggerGenOptions>
                 System.Array.Empty<string>()
             }
         });
+    }
+
+    public sealed class TargetProgressRequestSchema : ISchemaFilter
+    {
+        public void Apply(OpenApiSchema schema, SchemaFilterContext context)
+        {
+            if (context.Type != typeof(RecordTargetProgressRequest))
+                return;
+
+            var status = schema.Properties["status"];
+            status.Enum = [new OpenApiString(nameof(MissionTargetInspectionStatus.Inspected))];
+            status.Description = "Compatibility write only. Skipped returns 409 INVALID_TARGET_STATUS.";
+            schema.Properties["skipReason"].Description = "Legacy field, ignored.";
+        }
     }
 
     private static OpenApiInfo CreateInfoForApiVersion(ApiVersionDescription description)

@@ -30,7 +30,7 @@
 |---|---|---|---|
 | `NotificationReceived` | Mỗi thông báo đã lưu DB (1 event / người nhận) | `id, type, title, body, referenceType, referenceId, priority, createdAt, isRead` | Toast/chuông; **dedupe theo `id`** |
 | `AiAnalysisStatusChanged` | Run AI `Pending` / `Completed` / `Failed` (gửi người upload) | `requestId, batchId, missionId, mediaId, mediaType, status, savedDetections, errorCode, errorMessage, createdAt, completedAt` | `Completed` → gọi lại detections; `Failed` → hiện `errorMessage` |
-| `MissionLifecycleEvent` | Đổi trạng thái mission, `CHECKED_IN`, `TARGET_PROGRESS`, `OVERDUE` | `missionId, type, status, …` | Tải lại màn mission (không toast riêng) |
+| `MissionLifecycleEvent` | Đổi trạng thái mission, `CHECKED_IN`, `TARGET_PROGRESS` (chỉ ghi `Inspected` qua API cũ), `OVERDUE` | `missionId, type, status, …` | Tải lại màn mission (không toast riêng) |
 | `AssessmentRealtimeEvent` | Đổi hồ sơ MF01 | `assessmentId, regionId, type, status` | Tải lại danh sách/chi tiết |
 | `MaintenanceTicketEvent` | `MaintenanceTicketCreated\|Assigned\|StatusChanged\|MaintenanceProofUploaded\|MaintenanceDueDateChanged\|MaintenanceTicketClosed` | `ticketId, ticketCode, type, status, missionId, managerId, technicianId, timestamp` | Gọi `GET /maintenance/tickets/{id}` |
 

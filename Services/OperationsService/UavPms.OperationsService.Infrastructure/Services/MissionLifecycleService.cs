@@ -551,14 +551,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
     }
 
-    private const int SkipReasonMinLength = 5;
-    private const int SkipReasonMaxLength = 500;
-
-    /// <summary>
-    /// UC-MF03-04 / BR-048: khi nhiệm vụ đang bay, Inspector được giao (hoặc SystemAdmin) đánh dấu cột Inspected hoặc
-    /// Skipped. Bỏ qua cột cần lý do (lưu ở MissionTarget.Notes), được ghi audit và báo Manager; mọi thay đổi phát
-    /// một sự kiện SignalR để màn nhiệm vụ cập nhật tiến độ.
-    /// </summary>
+    /// <summary>BE-REQ-216: giữ Inspected cho client cũ, không cho ghi hoặc ghi đè Skipped lịch sử.</summary>
     public async Task<MissionTargetProgressDto> RecordTargetProgressAsync(Guid missionId, Guid towerId, string status, string? skipReason, CancellationToken ct)
     {
         var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
@@ -569,28 +562,20 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         var target = mission.MissionTargets.SingleOrDefault(t => t.TowerId == towerId && !t.IsDeleted)
             ?? throw new NotFoundException("MissionTarget", towerId);
 
-        var newStatus = status?.Trim().ToLowerInvariant() switch
-        {
-            "inspected" => MissionTargetInspectionStatus.Inspected,
-            "skipped" => MissionTargetInspectionStatus.Skipped,
-            _ => throw new BusinessRuleException("INVALID_TARGET_STATUS", "Trạng thái cột phải là 'Inspected' hoặc 'Skipped'.")
-        };
-
-        var isSkip = newStatus == MissionTargetInspectionStatus.Skipped;
-        var reason = skipReason?.Trim();
-        if (isSkip && (reason is null || reason.Length < SkipReasonMinLength || reason.Length > SkipReasonMaxLength))
-            throw new BusinessRuleException("SKIP_REASON_REQUIRED", $"Bỏ qua cột cần lý do từ {SkipReasonMinLength} đến {SkipReasonMaxLength} ký tự.");
+        const MissionTargetInspectionStatus newStatus = MissionTargetInspectionStatus.Inspected;
+        if (!string.Equals(status?.Trim(), nameof(MissionTargetInspectionStatus.Inspected), StringComparison.OrdinalIgnoreCase))
+            throw new BusinessRuleException(ConflictErrorCodes.InvalidTargetStatus, "Chỉ hỗ trợ ghi trạng thái 'Inspected'.");
+        if (target.InspectionStatus == MissionTargetInspectionStatus.Skipped)
+            throw new BusinessRuleException(ConflictErrorCodes.InvalidTargetStatus, "Không được sửa bản ghi bỏ qua đã lưu trước đây.");
 
         var oldValues = JsonSerializer.Serialize(new { TowerId = towerId, InspectionStatus = target.InspectionStatus.ToString(), SkipReason = target.Notes }, AuditJson);
         target.InspectionStatus = newStatus;
-        target.Notes = isSkip ? reason : null;
+        target.Notes = null;
         var newValues = JsonSerializer.Serialize(new { TowerId = towerId, InspectionStatus = newStatus.ToString(), SkipReason = target.Notes }, AuditJson);
-        Audit(mission.Id, isSkip ? "TARGET_SKIPPED" : "TARGET_INSPECTED", oldValues, newValues);
+        Audit(mission.Id, "TARGET_INSPECTED", oldValues, newValues);
 
         var towerCode = await _db.Towers.AsNoTracking().Where(t => t.Id == towerId).Select(t => t.TowerCode).FirstOrDefaultAsync(ct)
             ?? $"#{target.Sequence}";
-        if (isSkip)
-            NotifyTargetSkipped(mission, towerCode, reason!);
         await SaveConcurrency(ct);
 
         if (_notifier != null)
@@ -637,31 +622,11 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             throw new ForbiddenException("TARGET_PROGRESS_INSPECTOR_ONLY");
     }
 
-    /// <summary>BR-048: bỏ qua cột phải báo Manager của nhiệm vụ, kèm mã cột và lý do.</summary>
-    private void NotifyTargetSkipped(Mission m, string towerCode, string reason)
-    {
-        if (m.ManagerId == Guid.Empty)
-            return;
-
-        var notification = new Notification
-        {
-            UserId = m.ManagerId,
-            Type = "MISSION_TARGET_SKIPPED",
-            ReferenceType = "MISSION",
-            ReferenceId = m.Id,
-            Title = $"[BỎ QUA CỘT] Cột {towerCode} bị bỏ qua: {m.MissionCode}",
-            Body = $"Inspector đã bỏ qua cột {towerCode} trong nhiệm vụ \"{m.Title}\" ({m.MissionCode}). Lý do: {reason}",
-            SentAt = DateTime.UtcNow
-        };
-        _db.Notifications.Add(notification);
-        // Cùng transaction với bản ghi: NotificationService nhận sự kiện và đẩy chuông SignalR, không phải F5.
-        _db.OutboxMessages.Add(MaintenanceTicketNotifications.PushEventFor(notification));
-    }
 
     public async Task CompleteAsync(Guid missionId, CancellationToken ct)
     {
-        var m = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
-        EnsureAssignedInspectorOrManager(m);
+        var m = await AccessibleMission(missionId, ct, graph: true, forWrite: true, missingIsNotFound: true);
+        EnsureAssignedInspectorOrManager(m, allowManager: false);
         if (m.Status == MissionStatus.InProgress)
         {
             // Bổ sung FR-008 (BE-REQ-205): yêu cầu >= 1 media hoàn tất AI hoặc đã được Analyst thẩm định; ngược lại chặn 409.
@@ -670,7 +635,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                 .AnyAsync(media => !media.IsDeleted
                                    && media.MissionId == m.Id
                                    && (media.AiProcessingStatus == InspectionMediaStates.AiCompleted
-                                       || media.ReviewStatus != InspectionMediaStates.ReviewPending),
+                                       || media.ReviewStatus == InspectionMediaStates.ReviewClean
+                                       || media.ReviewStatus == InspectionMediaStates.ReviewHasAnomalies),
                     ct);
             if (!hasCompletedOrReviewedMedia)
             {
@@ -692,27 +658,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         await MissionResourceGuard.ReleaseUavAsync(_db, m.UavId, m.Id, ct);
         await MissionResourceGuard.EndActiveBookingsAsync(_db, m.Id, ResourceBookingStatus.Released, ct);
 
-        // Q1 = A: đồng bộ trạng thái cột đã xác nhận kiểm tra sang InspectionProjectTowers khi đóng Mission.
-        if (m.ProjectId.HasValue)
-        {
-            var inspectedTowerIds = m.MissionTargets
-                .Where(t => !t.IsDeleted && t.InspectionStatus == MissionTargetInspectionStatus.Inspected)
-                .Select(t => t.TowerId)
-                .Distinct()
-                .ToList();
-            if (inspectedTowerIds.Count > 0)
-            {
-                var projectTowers = await _db.InspectionProjectTowers
-                    .Where(pt => pt.ProjectId == m.ProjectId.Value && inspectedTowerIds.Contains(pt.TowerId))
-                    .ToListAsync(ct);
-                var confirmedAt = m.EndedAt ?? DateTime.UtcNow;
-                foreach (var pt in projectTowers)
-                {
-                    pt.IsInspected = true;
-                    pt.LastConfirmedAt ??= confirmedAt;
-                }
-            }
-        }
+        await RecordCompletedTargetsAsync(m, ct);
 
         await ReportSnapshotCapture.CaptureMissionAsync(_db, m, _current.UserId, ct);
         Audit(m.Id, "MISSION_COMPLETED");
@@ -733,6 +679,30 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                 Timestamp = DateTime.UtcNow
             };
             await _notifier.NotifyAsync(eventDto, ct);
+        }
+    }
+
+    private async Task RecordCompletedTargetsAsync(Mission mission, CancellationToken ct)
+    {
+        // Skipped lịch sử vẫn giữ lý do và đủ điều kiện bay bù sau khi nhả chuyến.
+        var completed = mission.MissionTargets
+            .Where(t => !t.IsDeleted && t.InspectionStatus != MissionTargetInspectionStatus.Skipped)
+            .ToList();
+        foreach (var target in completed)
+            target.InspectionStatus = MissionTargetInspectionStatus.Inspected;
+
+        if (mission.ProjectId is not Guid projectId || completed.Count == 0)
+            return;
+
+        var inspectedTowerIds = completed.Select(t => t.TowerId).Distinct().ToList();
+        var projectTowers = await _db.InspectionProjectTowers
+            .Where(t => t.ProjectId == projectId && !t.IsDeleted && inspectedTowerIds.Contains(t.TowerId))
+            .ToListAsync(ct);
+        var confirmedAt = mission.EndedAt ?? DateTime.UtcNow;
+        foreach (var tower in projectTowers)
+        {
+            tower.IsInspected = true;
+            tower.LastConfirmedAt ??= confirmedAt;
         }
     }
 
@@ -2151,12 +2121,14 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         return g;
     }
     private async Task<Mission> ManagedMission(Guid id, CancellationToken ct, bool graph = false) { await RequireActiveCaller(ct); await RequireManageMission(id, ct); return await MissionQuery(graph).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("Mission", id); }
-    private async Task<Mission> AccessibleMission(Guid id, CancellationToken ct, bool graph = false, bool forWrite = false)
+    private async Task<Mission> AccessibleMission(Guid id, CancellationToken ct, bool graph = false, bool forWrite = false, bool missingIsNotFound = false)
     {
         await RequireActiveCaller(ct);
-        // Nhiệm vụ ngoài quyền và ID không tồn tại dùng cùng mã lỗi.
         var scope = forWrite ? MissionScope.ForWrite(_db, _current) : MissionScope.Visible(_db, _current);
         var visible = await scope.AnyAsync(x => x.Id == id, ct);
+        // Chỉ Complete phân biệt ID không tồn tại theo BE-REQ-216; luồng khác giữ mã lỗi cũ.
+        if (!visible && missingIsNotFound && !await _db.Missions.AnyAsync(x => x.Id == id, ct))
+            throw new NotFoundException("Mission", id);
         if (!visible)
             throw new ForbiddenException("MISSION_ACCESS_DENIED");
         return await MissionQuery(graph).SingleAsync(x => x.Id == id, ct);
@@ -2301,9 +2273,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             throw new BusinessRuleException("ASSESSMENT_EXPIRED", "Hồ sơ đánh giá tiền bay của nhiệm vụ đã hết hiệu lực.");
     }
 
-    private void EnsureAssignedInspectorOrManager(Mission m)
+    private void EnsureAssignedInspectorOrManager(Mission m, bool allowManager = true)
     {
-        if (IsGlobal || _current.Roles.Contains(UserRoles.Manager, StringComparer.OrdinalIgnoreCase))
+        if (IsGlobal || (allowManager && RegionScope.HasRole(_current, UserRoles.Manager)))
             return;
 
         var uid = _current.UserId;

@@ -199,7 +199,7 @@ flowchart LR
    - Chọn bản `PreMissionAssessment` đạt chuẩn, vẽ/xem cột và tuyến bay trên bản đồ **Local-only GIS** (`MapLibre` + `public/maps/evnspc-south-z12.pmtiles` + schematic local fallback — **0 request ra Google/OSM/ArcGIS/CDN**).
    - **Chọn đích danh người tham gia** cho đủ **3 role của nhiệm vụ**: **`Inspector`**, **`Analyst`**, **`Technician`** (lưu `MissionAssignments` + `ResourceBookings` khóa Drone & nhân sự chống trùng lịch `409 Conflict`).
    - Khi Mission chưa bay (`Draft` / `PendingAcceptance` / `Postponed` / `Confirmed`), `PUT /api/v1/missions/{id}` cho cập nhật đầy đủ trường; nếu đang `Confirmed` mà đổi lịch/nhân sự → quay về `PendingAcceptance`.
-   - **[V3 — Giữ/nhả cột & Snapshot Span]** Mission `Draft` không giữ cột. Tại thời điểm `Dispatch`, kiểm tra xem cột mục tiêu có đang bị mission đã điều phối khác trong **cùng Dự án** giữ không (giữa 2 Dự án khác nhau cho phép trùng cột) và lưu snapshot danh sách Span liên quan của Mission (gồm các Span kề mọi cột mục tiêu để hỗ trợ bay bù cột lẻ). Khi mission `Completed` hoặc `Cancelled` thì nhả cột; cột chưa kiểm tra (`Skipped`) quay lại danh sách bay bù của Dự án sau khi mission kết thúc.
+   - **[V3 — Giữ/nhả cột & Snapshot Span]** Mission `Draft` không giữ cột. Tại thời điểm `Dispatch`, kiểm tra xem cột mục tiêu có đang bị mission đã điều phối khác trong **cùng Dự án** giữ không (giữa 2 Dự án khác nhau cho phép trùng cột) và lưu snapshot danh sách Span liên quan của Mission (gồm các Span kề mọi cột mục tiêu để hỗ trợ bay bù cột lẻ). Khi mission `Completed` hoặc `Cancelled` thì nhả cột; cột chưa kiểm tra (chưa giao, được nhả sau khi hủy hoặc `Skipped` lịch sử) đủ điều kiện bay bù theo luật Dự án.
 2. **Xác nhận nhiệm vụ (`Accept`) — Đủ 3 Role**:
    - Sau khi giao nhiệm vụ (`PendingAcceptance`), **cả 3 role được gán (`Inspector`, `Analyst`, `Technician`) đều phải bấm Xác nhận (`Accept`)**.
    - Chỉ khi **tất cả 3 người được gán đều đã `Accept`**, Mission mới tự chuyển sang **`Confirmed`**. Nếu bất kỳ ai từ chối hoặc quá `ConfirmationDeadline` → giữ `PendingAcceptance` và báo ngay cho `Manager` để phân công lại.
@@ -218,8 +218,10 @@ flowchart LR
      - **KHÔNG lưu lịch sử hay ghi xuống Database PostgreSQL ở BE** (chỉ trung chuyển trên RAM; cấm ghi bảng `DroneTelemetry`).
      - **Vòng đời kết nối**: FE chỉ kết nối khi ở màn tổng quan và nhiệm vụ có trạng thái thật `InProgress`; ngắt kết nối và xóa dữ liệu bộ nhớ khi rời màn hoặc nhiệm vụ `Completed`.
      - **SignalR chỉ dùng cho thông báo.** Flight log chỉ lưu khi FE gửi qua API flight-log; hoàn thành nhiệm vụ không tổng hợp từ telemetry.
-5. **Kết thúc / Hủy Mission**: Khi `Inspector`/`SystemAdmin` hoàn thành (`Completed`) hoặc `Manager`/`SystemAdmin` hủy (`Cancelled`) → BE tự động cập nhật `UAVs` về `Available`, giải phóng `ResourceBookings` và nhả các cột đang giữ của Mission ([V3]).
-   - **[V3 — Điều kiện đóng Mission, bổ sung `BE-REQ-005` FR-008]** Vẫn yêu cầu `Mission == InProgress` + giải phóng booking theo `FR-008`, đồng thời `POST /missions/{id}/complete` yêu cầu có **ít nhất 1 media `AiProcessingStatus == Completed` hoặc `Analyst` đã thẩm định thủ công**. Nếu Mission không có media thỏa điều kiện → không cho `Complete`, bắt buộc `Cancel` kèm lý do.
+5. **Kết thúc / Hủy Mission**: `POST /missions/{id}/complete` chỉ dành cho `SystemAdmin` hoặc `Inspector` được phân công Active và có vùng trực tiếp của nhiệm vụ. `Manager` chỉ có vai trò quản lý không được Complete; quyền hủy của `Manager`/`SystemAdmin` và luật Start giữ nguyên.
+   - Mission phải `InProgress` và có ít nhất một tư liệu còn hiệu lực của chính chuyến đã xong AI (`Completed`) hoặc được thẩm định (`Clean`, `HasAnomalies`), kể cả khi AI thất bại. Nếu thiếu, Complete trả `409 MISSION_COMPLETE_REQUIRES_MEDIA_OR_REVIEW`.
+   - Complete ghi các cột còn hiệu lực đã chọn thành `Inspected`, đồng bộ tiến độ Dự án, tạo snapshot biên bản v1 trong cùng lần lưu và giải phóng booking. UAV về `FlightStatus = Idle` nếu không còn chuyến khác đang bay; không đổi `OperationalStatus`.
+   - FE không cần đánh dấu từng cột. Route `PUT /missions/{id}/targets/{towerId}/inspection` chỉ còn ghi `Inspected` cho client cũ; `Skipped` mới trả `409 INVALID_TARGET_STATUS`. Giữ trạng thái/lý do `Skipped` lịch sử và các snapshot đã lưu.
 
 ---
 
@@ -366,7 +368,7 @@ stateDiagram-v2
     Completed --> [*]
     Cancelled --> [*]
 ```
-*(Khi chuyển sang `Completed` hoặc `Cancelled`, hệ thống tự động giải phóng/trả Drone về `Available`, nhả cột đang giữ trong Dự án; cột `Skipped` quay lại danh sách bay bù.)*
+*(Khi chuyển sang `Completed` hoặc `Cancelled`, hệ thống giải phóng tài nguyên, trả UAV về `FlightStatus = Idle` nếu không còn chuyến đang bay, và nhả cột đang giữ. Cột `Skipped` lịch sử vẫn có thể bay bù theo luật dự án.)*
 
 3. **`InspectionMedia` State Machine ([V3 — 2 trục độc lập])**:
    - **Trục xử lý AI (`AiProcessingStatus`)**: `Queued` → `Processing` → `Completed | Failed` *(riêng frame cắt tay hoặc ảnh báo lỗi hiện trường khởi tạo trực tiếp là `Skipped`)*.

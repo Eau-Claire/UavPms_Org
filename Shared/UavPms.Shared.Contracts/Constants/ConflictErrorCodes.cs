@@ -68,6 +68,8 @@ public static class ConflictErrorCodes
     /// <summary>Hoàn tất Mission yêu cầu >= 1 media hoàn tất AI hoặc đã được Analyst thẩm định (BE-REQ-205 FR-008).</summary>
     public const string MissionCompleteRequiresMediaOrReview = "MISSION_COMPLETE_REQUIRES_MEDIA_OR_REVIEW";
 
+    public const string InvalidTargetStatus = "INVALID_TARGET_STATUS";
+
     /// <summary>Nhiệm vụ đã hủy nên chặn thao tác thẩm định / cắt frame / hoàn tất.</summary>
     public const string MissionCancelled = "MISSION_CANCELLED";
 
@@ -120,6 +122,7 @@ public static class ConflictErrorCodes
         MediaHasUnrejectedAnomalies,
         MediaLockedClean,
         MissionCompleteRequiresMediaOrReview,
+        InvalidTargetStatus,
         MissionCancelled,
         ReportReadOnly,
         ReportPdfNotGenerated,
