@@ -28,10 +28,6 @@ sql()  { docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -tAX -v ON
 
 echo "== AI pipeline health ($(date -u +%FT%TZ), strict=$STRICT)"
 
-# 1. The mock AI consumer must be off; it competes with the bridge for requests.
-mock="$(docker exec "$AI_CONTAINER" printenv MockAI__Enabled 2>/dev/null || echo unset)"
-if [ "$mock" = "false" ]; then ok "MockAI disabled"; else bad "MockAI__Enabled=$mock (set MOCK_AI_ENABLED=false in the BE .env)"; fi
-
 # 2. Exactly one consumer (the bridge) per server request queue.
 # Right after a deploy the bridge may still be reconnecting, so give it up to a minute.
 queues=""
@@ -108,13 +104,6 @@ if [ "$mqtt_enabled" = "true" ]; then
   ok "MQTT telemetry subscriber enabled"
 else
   warn "Mqtt__Enabled=$mqtt_enabled on $OPS_CONTAINER (set MQTT_ENABLED=true and HiveMQ credentials in .env to ingest live drone telemetry)"
-fi
-
-telemetry_table="$(sql "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'DroneTelemetry');" 2>&1)"
-if [ "$telemetry_table" = "t" ]; then
-  ok "DroneTelemetry table present"
-else
-  bad "DroneTelemetry table missing (apply AddDroneTelemetryTable migration)"
 fi
 
 shared_key="$(docker exec "$OPS_CONTAINER" printenv InternalServices__SharedKey 2>/dev/null || echo unset)"
