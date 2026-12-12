@@ -18,6 +18,7 @@ internal static class ReportV3Pdf
     private const string Participants = "Thành viên";
     private const string TicketPeople = "Người thực hiện và nghiệm thu";
     private const string Targets = "Cột điện và kết quả kiểm tra";
+    private const string AssignedRoute = ProjectMissionProgressCutover.AssignedRouteSection;
     private const string Spans = "Khoảng cột";
     private const string Defects = "Khuyết tật đã xác nhận";
     private const string Evidence = "Minh chứng";
@@ -103,6 +104,9 @@ internal static class ReportV3Pdf
 
     private static (string, string)[] MissionSummary(ReportV3Snapshot snapshot)
     {
+        if (snapshot.Sections.ContainsKey(AssignedRoute))
+            return [("Khiếm khuyết", Number(snapshot.TotalAnomalies)), ("Khẩn cấp", Missing)];
+
         var targets = Rows(snapshot, Targets);
         var checkedCount = targets.Count(row => Split(row, ": ").Detail == "Đã kiểm tra");
         return [
@@ -132,11 +136,15 @@ internal static class ReportV3Pdf
         AddInformation(body, "Thông tin chung", Rows(snapshot, MissionInfo),
             ["Mã nhiệm vụ", "Tên nhiệm vụ", "Khu vực", "Đợt kiểm tra", "Quản lý phụ trách", "Kế hoạch", "Thực tế"]);
         AddTable(body, "Thành viên đội bay", "Vai trò", "Họ và tên", Rows(snapshot, Participants).Select(row => Split(row, ": ")));
-        AddTable(body, Targets, "Tuyến / Vị trí cột", "Kết quả", Rows(snapshot, Targets).Select(row => Split(row, ": ", fromEnd: true)), centerDetail: true, detailShare: 0.34f);
+        var hasAssignedRoute = snapshot.Sections.ContainsKey(AssignedRoute);
+        if (hasAssignedRoute)
+            AddTable(body, AssignedRoute, "Tuyến / Vị trí cột", null, Rows(snapshot, AssignedRoute).Select(row => (Value(row), Missing)));
+        else
+            AddTable(body, Targets, "Tuyến / Vị trí cột", "Kết quả", Rows(snapshot, Targets).Select(row => Split(row, ": ", fromEnd: true)), centerDetail: true, detailShare: 0.34f);
         AddTable(body, Spans, "Mã khoảng cột", null, Rows(snapshot, Spans).Select(row => (Value(row), Missing)));
         AddTable(body, Defects, "Loại khiếm khuyết", "Tài sản / Mã khiếm khuyết", Rows(snapshot, Defects).Select(row => Split(row, " | ")), detailShare: 0.6f);
         AddTable(body, Evidence, "Mã tư liệu", "Phân tích / Thẩm định", Rows(snapshot, Evidence).Select(row => Split(row, " | ")), detailShare: 0.4f);
-        return [MissionInfo, Participants, Targets, Spans, Defects, Evidence];
+        return [MissionInfo, Participants, hasAssignedRoute ? AssignedRoute : Targets, Spans, Defects, Evidence];
     }
 
     private static string[] TicketBody(ColumnDescriptor body, ReportV3Snapshot snapshot)

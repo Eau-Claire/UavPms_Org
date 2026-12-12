@@ -2267,17 +2267,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_PaginatedProjectsResponseApiResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_PaginatedProjectsResponseApiResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_PaginatedProjectsResponseApiResponse"
                 }
               }
             }
@@ -2623,17 +2623,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_InspectionProjectDetailDtoApiResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_InspectionProjectDetailDtoApiResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_InspectionProjectDetailDtoApiResponse"
                 }
               }
             }
@@ -3408,17 +3408,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_InspectionProjectDtoApiResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_InspectionProjectDtoApiResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_InspectionProjectDtoApiResponse"
                 }
               }
             }
@@ -7546,17 +7546,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_MissionDtoApiResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_MissionDtoApiResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/operations_ApiResponse"
+                  "$ref": "#/components/schemas/operations_MissionDtoApiResponse"
                 }
               }
             }
@@ -18961,7 +18961,7 @@
               "Inspected"
             ],
             "type": "string",
-            "description": "Compatibility write only. Skipped returns 409 INVALID_TARGET_STATUS.",
+            "description": "Compatibility write before the mission-progress cutover. After cutover, tower writes return 409 INVALID_TARGET_STATUS. Skipped always returns 409.",
             "nullable": true
           },
           "skipReason": {
@@ -19864,6 +19864,810 @@
           "spanId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_InspectionProjectDetailDto": {
+        "type": "object",
+        "properties": {
+          "progressBasis": {
+            "type": "string",
+            "nullable": true
+          },
+          "completedMissionCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "eligibleMissionCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "cancelledMissionCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "draftMissionCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "missionProgressPercent": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "canComplete": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "requiresScopeReductionReason": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "regionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "regionName": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "managerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "earlyCloseReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "closedById": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "totalScopeTowerCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inspectedTowerCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "progressPercent": {
+            "type": "number",
+            "format": "double"
+          },
+          "activeMissionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "towers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/operations_ProjectTowerDto"
+            },
+            "nullable": true
+          },
+          "missions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/operations_ProjectMissionSummaryDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_InspectionProjectDetailDtoApiResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/operations_InspectionProjectDetailDto"
+          },
+          "errors": {
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_InspectionProjectDto": {
+        "type": "object",
+        "properties": {
+          "progressBasis": {
+            "type": "string",
+            "nullable": true
+          },
+          "completedMissionCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "eligibleMissionCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "cancelledMissionCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "draftMissionCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "missionProgressPercent": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "canComplete": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "requiresScopeReductionReason": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "regionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "regionName": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "managerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "earlyCloseReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "closedById": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "totalScopeTowerCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inspectedTowerCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "progressPercent": {
+            "type": "number",
+            "format": "double"
+          },
+          "activeMissionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_InspectionProjectDtoApiResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/operations_InspectionProjectDto"
+          },
+          "errors": {
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_MissionAssignmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string",
+            "nullable": true
+          },
+          "assignmentRole": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "responseStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "checkedInAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_MissionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "missionCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "routeData": {
+            "type": "string",
+            "nullable": true
+          },
+          "assignedToUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignedToEmail": {
+            "type": "string",
+            "nullable": true
+          },
+          "droneCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "inspectorId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "inspectorEmail": {
+            "type": "string",
+            "nullable": true
+          },
+          "uavId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "scheduledStartAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true
+          },
+          "regionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "regionName": {
+            "type": "string",
+            "nullable": true
+          },
+          "scheduleId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "preMissionAssessmentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "preMissionAssessmentCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "scheduleName": {
+            "type": "string",
+            "nullable": true
+          },
+          "missionType": {
+            "type": "string",
+            "nullable": true
+          },
+          "priority": {
+            "type": "string",
+            "nullable": true
+          },
+          "objective": {
+            "type": "string",
+            "nullable": true
+          },
+          "priorityDefects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "emergencyReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "isImmediate": {
+            "type": "boolean"
+          },
+          "triggerReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "plannedStart": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "plannedEnd": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "actualStart": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "actualCompleted": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "boundaryWkt": {
+            "type": "string",
+            "nullable": true
+          },
+          "team": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/operations_MissionAssignmentDto"
+            },
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "managerEmail": {
+            "type": "string",
+            "nullable": true
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/operations_MissionTargetDto"
+            },
+            "nullable": true
+          },
+          "showsTowerProgress": {
+            "type": "boolean"
+          },
+          "spans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/operations_MissionSpanDto"
+            },
+            "nullable": true
+          },
+          "assignedToUsername": {
+            "type": "string",
+            "nullable": true
+          },
+          "droneId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "confirmationDeadline": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "managerInstructions": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_MissionDtoApiResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/operations_MissionDto"
+          },
+          "errors": {
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_MissionSpanDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "spanId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "spanCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "sequenceOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/operations_SpanGeometryDto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_MissionTargetDto": {
+        "type": "object",
+        "properties": {
+          "towerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "towerCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inspectionStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "regionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_PaginatedProjectsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/operations_InspectionProjectDto"
+            },
+            "nullable": true
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/operations_PaginationMetaData"
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_PaginatedProjectsResponseApiResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/operations_PaginatedProjectsResponse"
+          },
+          "errors": {
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_PaginationMetaData": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_ProjectMissionSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "missionCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "plannedStart": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "plannedEnd": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_ProjectTowerDto": {
+        "type": "object",
+        "properties": {
+          "towerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "towerCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "transmissionLineId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "transmissionLineCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "sequenceOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "towerType": {
+            "type": "string",
+            "nullable": true
+          },
+          "isInspected": {
+            "type": "boolean"
+          },
+          "lastConfirmedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_SpanGeometryDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "coordinates": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
             "nullable": true
           }
         },

@@ -12,7 +12,8 @@ internal static class ReportSnapshotCapture
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    internal static async Task<Report?> CaptureMissionAsync(ApplicationDbContext db, Mission mission, Guid actor, CancellationToken ct, int version = 1)
+    internal static async Task<Report?> CaptureMissionAsync(ApplicationDbContext db, Mission mission, Guid actor,
+        CancellationToken ct, int version = 1, bool assignedRoute = false)
     {
         if (mission.MissionCode.StartsWith(MissionCodes.StandalonePrefix, StringComparison.OrdinalIgnoreCase))
             return null;
@@ -50,11 +51,17 @@ internal static class ReportSnapshotCapture
                 "Kế hoạch: " + DateTimeText(mission.PlannedStart) + " – " + DateTimeText(mission.PlannedEnd),
                 "Thực tế: " + DateTimeText(mission.StartedAt) + " – " + DateTimeText(mission.EndedAt)],
             ["Thành viên"] = participants.Select(x => $"{AssignmentText(x.AssignmentRole)}: {x.FullName}").ToArray(),
-            ["Cột điện và kết quả kiểm tra"] = targets.Select(x => $"{x.Line} / {x.TowerCode}: {TargetText(trackedTargetStatuses.GetValueOrDefault(x.Id, x.InspectionStatus))}").ToArray(),
             ["Khoảng cột"] = spans.ToArray(),
             ["Khuyết tật đã xác nhận"] = defects.Select(x => $"{x.Name} | {x.Tower ?? x.Span ?? "Chưa ghi nhận tài sản"} | Mã lỗi: {x.Id}").ToArray(),
             ["Minh chứng"] = media.Select(x => $"{x.Id} | AI: {MediaText(x.AiProcessingStatus)} | Thẩm định: {MediaText(x.ReviewStatus)}").ToArray()
         };
+        if (assignedRoute)
+            sections[ProjectMissionProgressCutover.AssignedRouteSection] = targets
+                .Select(x => string.IsNullOrWhiteSpace(x.Line) ? x.TowerCode : $"{x.Line} / {x.TowerCode}").ToArray();
+        else
+            sections["Cột điện và kết quả kiểm tra"] = targets
+                .Select(x => $"{x.Line} / {x.TowerCode}: {TargetText(trackedTargetStatuses.GetValueOrDefault(x.Id, x.InspectionStatus))}").ToArray();
+
         var report = AddReport(db, ReportType.MissionAudit, mission.Id, mission.RegionId, actor, date, defects.Count, sections, version);
         report.ReportMissions.Add(new ReportMission { MissionId = mission.Id, AddedAt = new DateTimeOffset(date) });
         return report;

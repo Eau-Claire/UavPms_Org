@@ -183,6 +183,7 @@ flowchart LR
    - `Draft`: `Manager` lưu dở, chỉnh phạm vi (1 hoặc nhiều tuyến / đoạn cột trong cùng `Region`) và khung ngày, xác minh xong mới chuyển `Active`.
    - Chỉ Dự án `Active` mới tạo được MF01; khung ngày MF01/Mission phải nằm trong khung ngày Dự án (cho phép gia hạn `EndDate`). Dự án `Active` vẫn thêm cột được; chỉ bỏ được cột chưa có kết quả kiểm tra và không nằm trong MF01/Mission đang hiệu lực.
    - Tiến độ = `(Số cột đã xác nhận kiểm tra trong Dự án) / (Tổng số cột thuộc phạm vi hiện tại của Dự án)`. Chặn đóng/hủy Dự án (`409 Conflict`) nếu còn nhiệm vụ đã điều phối chưa kết thúc (cấm tự động hủy dây chuyền). Đóng khi `< 100%` bắt buộc nhập lý do đóng sớm.
+   - **[D-32 — Sau mốc chuyển BE/FE]** Đợt đang mở dùng `Completed / đã Dispatch chưa Cancelled`. Đếm hủy riêng, nháp không tính, mẫu số 0 hiện “Chưa có nhiệm vụ”. Chỉ đóng đợt Active khi đã xử lý hết nháp, hết nhiệm vụ đang mở và có Completed. Hủy đã Dispatch hoặc legacy không rõ lần Dispatch bắt buộc lý do giảm phạm vi kể cả khi tiến độ 100%. Đợt đã đóng trước mốc giữ số liệu và cơ sở lịch sử.
 4. **Đánh giá Tiền nhiệm vụ (Pre-Mission Assessment — MF01)**:
    - **Loại bỏ hoàn toàn màn hình & bước kiểm tra kỹ thuật Drone khỏi Pre-Mission** (không bắt `Manager` kiểm tra BIST/FC trong MF01).
    - **Các bước của `Manager` (hoặc `SystemAdmin`) trong MF01**:
@@ -221,6 +222,7 @@ flowchart LR
 5. **Kết thúc / Hủy Mission**: `POST /missions/{id}/complete` chỉ dành cho `SystemAdmin` hoặc `Inspector` được phân công Active và có vùng trực tiếp của nhiệm vụ. `Manager` chỉ có vai trò quản lý không được Complete; quyền hủy của `Manager`/`SystemAdmin` và luật Start giữ nguyên.
    - Mission phải `InProgress` và có ít nhất một tư liệu còn hiệu lực của chính chuyến đã xong AI (`Completed`) hoặc được thẩm định (`Clean`, `HasAnomalies`), kể cả khi AI thất bại. Nếu thiếu, Complete trả `409 MISSION_COMPLETE_REQUIRES_MEDIA_OR_REVIEW`.
    - Complete ghi các cột còn hiệu lực đã chọn thành `Inspected`, đồng bộ tiến độ Dự án, tạo snapshot biên bản v1 trong cùng lần lưu và giải phóng booking. UAV về `FlightStatus = Idle` nếu không còn chuyến khác đang bay; không đổi `OperationalStatus`.
+   - **[D-32 — Sau mốc chuyển BE/FE]** Complete bao phủ tuyến được giao, không ghi trạng thái tiến độ từng cột mới và kết thúc luồng bay thiếu/bù. Cột/khoảng cột vẫn dùng cho tuyến, check-in, khiếm khuyết và phiếu bảo trì. Snapshot/PDF mới hiện tuyến và minh chứng. Dữ liệu cột cũ và báo cáo đã phát hành được giữ nguyên.
    - FE không cần đánh dấu từng cột. Route `PUT /missions/{id}/targets/{towerId}/inspection` chỉ còn ghi `Inspected` cho client cũ; `Skipped` mới trả `409 INVALID_TARGET_STATUS`. Giữ trạng thái/lý do `Skipped` lịch sử và các snapshot đã lưu.
 
 ---

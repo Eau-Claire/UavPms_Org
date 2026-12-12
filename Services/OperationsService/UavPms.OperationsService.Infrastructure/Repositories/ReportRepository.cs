@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
@@ -17,8 +18,11 @@ namespace UavPms.OperationsService.Infrastructure.Repositories;
 
 public class ReportRepository : GenericRepository<Report>, IReportRepository
 {
-    public ReportRepository(ApplicationDbContext context) : base(context)
+    private readonly DateTime? _missionProgressCutover;
+
+    public ReportRepository(ApplicationDbContext context, IConfiguration? configuration = null) : base(context)
     {
+        _missionProgressCutover = ProjectMissionProgressCutover.Read(configuration);
     }
 
     /// <summary>
@@ -141,7 +145,8 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
                 .MaxAsync(r => r.Version, ct);
             if (latest == null)
                 throw new BusinessRuleException(ConflictErrorCodes.ReportSourceUnavailable, "Nhiệm vụ chưa có biên bản phiên bản đầu.");
-            var revision = await ReportSnapshotCapture.CaptureMissionAsync(_context, mission, current.UserId, ct, latest.Value + 1)
+            var revision = await ReportSnapshotCapture.CaptureMissionAsync(_context, mission, current.UserId, ct,
+                latest.Value + 1, ProjectMissionProgressCutover.IsActive(_missionProgressCutover))
                 ?? throw new BusinessRuleException(ConflictErrorCodes.ReportSourceUnavailable, "Không lập được phiên bản biên bản mới.");
             await _context.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);

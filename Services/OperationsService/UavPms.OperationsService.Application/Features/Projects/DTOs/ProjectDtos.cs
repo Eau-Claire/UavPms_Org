@@ -28,6 +28,18 @@ public record CompleteInspectionProjectRequest(string? EarlyCloseReason = null);
 
 public record CancelInspectionProjectRequest(string? Reason = null);
 
+public abstract record ProjectProgressDto
+{
+    public string ProgressBasis { get; init; } = "tower";
+    public int? CompletedMissionCount { get; init; }
+    public int? EligibleMissionCount { get; init; }
+    public int? CancelledMissionCount { get; init; }
+    public int? DraftMissionCount { get; init; }
+    public double? MissionProgressPercent { get; init; }
+    public bool? CanComplete { get; init; }
+    public bool? RequiresScopeReductionReason { get; init; }
+}
+
 public record InspectionProjectDto(
     Guid Id,
     string ProjectCode,
@@ -48,7 +60,7 @@ public record InspectionProjectDto(
     double ProgressPercent,
     int ActiveMissionCount,
     DateTime CreatedAt,
-    DateTime? UpdatedAt);
+    DateTime? UpdatedAt) : ProjectProgressDto;
 
 public record ProjectTowerDto(
     Guid TowerId,
@@ -91,7 +103,7 @@ public record InspectionProjectDetailDto(
     DateTime CreatedAt,
     DateTime? UpdatedAt,
     IReadOnlyList<ProjectTowerDto> Towers,
-    IReadOnlyList<ProjectMissionSummaryDto> Missions);
+    IReadOnlyList<ProjectMissionSummaryDto> Missions) : ProjectProgressDto;
 
 public record ProjectMakeupTowerDto(
     Guid TowerId,

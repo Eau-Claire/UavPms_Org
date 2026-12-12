@@ -67,7 +67,7 @@ public class ConfigureSwaggerOptions : IConfigureOptions<SwaggerGenOptions>
 
             var status = schema.Properties["status"];
             status.Enum = [new OpenApiString(nameof(MissionTargetInspectionStatus.Inspected))];
-            status.Description = "Compatibility write only. Skipped returns 409 INVALID_TARGET_STATUS.";
+            status.Description = "Compatibility write before the mission-progress cutover. After cutover, tower writes return 409 INVALID_TARGET_STATUS. Skipped always returns 409.";
             schema.Properties["skipReason"].Description = "Legacy field, ignored.";
         }
     }

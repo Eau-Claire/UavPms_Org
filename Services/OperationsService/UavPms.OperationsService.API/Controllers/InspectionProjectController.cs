@@ -26,7 +26,7 @@ public class InspectionProjectController : ControllerBase
     }
 
     [HttpGet]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<PaginatedProjectsResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -40,11 +40,11 @@ public class InspectionProjectController : ControllerBase
         CancellationToken ct = default)
     {
         var result = await _mediator.Send(new GetInspectionProjectsQuery(page, pageSize, regionId, status, search), ct);
-        return Ok(new ApiResponse(true, "Lấy danh sách dự án thành công.", result));
+        return Ok(new ApiResponse<PaginatedProjectsResponse>(true, "Lấy danh sách dự án thành công.", result));
     }
 
     [HttpGet("{id:guid}")]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<InspectionProjectDetailDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -52,7 +52,7 @@ public class InspectionProjectController : ControllerBase
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct = default)
     {
         var result = await _mediator.Send(new GetInspectionProjectByIdQuery(id), ct);
-        return Ok(new ApiResponse(true, "Lấy chi tiết dự án thành công.", result));
+        return Ok(new ApiResponse<InspectionProjectDetailDto>(true, "Lấy chi tiết dự án thành công.", result));
     }
 
     [HttpPost]
@@ -125,7 +125,7 @@ public class InspectionProjectController : ControllerBase
     }
 
     [HttpPost("{id:guid}/complete")]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<InspectionProjectDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -134,7 +134,7 @@ public class InspectionProjectController : ControllerBase
     public async Task<IActionResult> Complete(Guid id, [FromBody] CompleteInspectionProjectRequest? request = null, CancellationToken ct = default)
     {
         var result = await _mediator.Send(new CompleteInspectionProjectCommand(id, request?.EarlyCloseReason), ct);
-        return Ok(new ApiResponse(true, "Đóng dự án thành công.", result));
+        return Ok(new ApiResponse<InspectionProjectDto>(true, "Đóng dự án thành công.", result));
     }
 
     [HttpPost("{id:guid}/cancel")]
