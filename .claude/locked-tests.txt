@@ -241,3 +241,6 @@ Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be218Ai
 
 # BE-REQ-219 (2026-12-12, Tier 2): Gate 5 advisory deadline verified 5/5 PASS (PostgreSQL + JWT thật) trên Accept/Confirm trước/đúng/sau hạn, idempotency và giữ 401/403/409 + Postpone D-28.
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be219AssignmentDeadlineAdvisoryGate5Tests.cs
+
+# BE-REQ-220 MF01 (2026-12-12): RED 8/12, missing defaults and invalid values accepted; 4 PASS including authorization and consumer.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be220Mf01SettingsTests.cs
