@@ -127,8 +127,7 @@ public class SystemSettingService : ISystemSettingService
     private static readonly string[] KeysWithoutConsumer =
     {
         SettingKeys.AiDefaultPreferredModel,
-        SettingKeys.AiTimeoutSeconds,
-        SettingKeys.ScheduleDefaultPlannedDurationHours
+        SettingKeys.AiTimeoutSeconds
     };
 
     public async Task<IReadOnlyList<SystemSettingDto>> GetAllAsync(string? category = null, CancellationToken ct = default)
@@ -158,56 +157,19 @@ public class SystemSettingService : ISystemSettingService
 
     public async Task<SystemSettingDto> UpdateAsync(string key, string value, CancellationToken ct = default)
     {
-        ValidateMf01Setting(key, value);
+        // #200: chỉ sửa khóa đã có, gõ sai tên không được tạo dòng mới mà không ai đọc.
         var setting = await _db.SystemSettings
-            .FirstOrDefaultAsync(s => s.Key == key && !s.IsDeleted, ct);
+            .FirstOrDefaultAsync(s => s.Key == key && !s.IsDeleted, ct)
+            ?? throw new KeyNotFoundException($"Không tìm thấy cấu hình với mã: {key}");
+        SystemSettingRules.Validate(key, value);
 
-        if (setting == null)
-        {
-            setting = new SystemSetting
-            {
-                Key = key,
-                Value = value,
-                UpdatedAt = DateTime.UtcNow
-            };
-            await _db.SystemSettings.AddAsync(setting, ct);
-        }
-        else
-        {
-            setting.Value = value;
-            setting.UpdatedAt = DateTime.UtcNow;
-        }
-
+        setting.Value = value;
+        setting.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         Cache.TryRemove(key, out _);
 
         return new SystemSettingDto(
             setting.Id, setting.Key, setting.Value, setting.Description, setting.Category, setting.DataType, setting.UpdatedAt
         );
-    }
-
-    private static void ValidateMf01Setting(string key, string value)
-    {
-        if (key == SettingKeys.AssessmentValidityHours &&
-            (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours) ||
-             hours < 1 || hours > MissionResourceGuard.MaxAssessmentValidityHours))
-        {
-            throw new ArgumentException($"Hiệu lực MF01 phải là số nguyên từ 1 đến {MissionResourceGuard.MaxAssessmentValidityHours} giờ.");
-        }
-
-        if (key == SettingKeys.AssessmentReserveBatteryPercent &&
-            (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var reserve) ||
-             !double.IsFinite(reserve) || reserve <= 0 || reserve >= 100))
-        {
-            throw new ArgumentException("Pin dự phòng MF01 phải lớn hơn 0% và nhỏ hơn 100%.");
-        }
-
-        // #201: không cho đặt vượt trần Gateway Ocelot, nếu không người dùng thấy cấu hình nhưng upload vẫn bị chặn.
-        if (key == SettingKeys.MediaMaxUploadSizeMb &&
-            (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mb) ||
-             mb < 1 || mb > MediaUploadLimits.MaxUploadSizeMb))
-        {
-            throw new ArgumentException($"Dung lượng tải lên tối đa phải là số nguyên từ 1 đến {MediaUploadLimits.MaxUploadSizeMb} MB (giới hạn Gateway).");
-        }
     }
 }

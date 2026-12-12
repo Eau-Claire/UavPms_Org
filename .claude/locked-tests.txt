@@ -290,3 +290,8 @@ Services/NotificationService/UavPms.NotificationService.Tests/Features/Notificat
 # Be005WorkflowRulesTests (bỏ bước đòi Before, giữ rework/notification), Be204MaintenanceV3Gate5Tests (thiếu ảnh -> REPAIR_PROOF_AFTER_REQUIRED; gửi Before vẫn lưu After).
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/Be229MaintenanceProofAfterOnlyTests.cs
 # RED BE-REQ-229: Be229 7/9 fail đúng lý do (đòi Before / mã REPAIR_PROOF_BEFORE_AFTER_REQUIRED / INVALID_PROOF_TYPE); FR004 + FR001(null) pass sẵn.
+# Issue #200 (Human Owner chat 2026-12-13: "PlannedWindow cộng 2 giờ là hardcode, phải lấy từ db"): Schedule:DefaultPlannedDurationHours
+# nay được MissionLifecycleService đọc nên bỏ khỏi KeysWithoutConsumer. Sửa hẹp UnusedSettingKeysHiddenTests: khóa Schedule phải hiện, 2 khóa AI vẫn ẩn.
+Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/SystemSettingValidationTests.cs
+# Issue #200: kiểu + khoảng mọi setting (400 UPDATE_SETTING_FAILED), khóa lạ 404 SETTING_NOT_FOUND không tạo dòng, PlannedEnd thiếu -> giờ từ setting.
+# Code và test cùng lượt (Human Owner yêu cầu làm luôn); ca PlannedWindow fail với code cũ (cộng 2 giờ cố định).

@@ -51,6 +51,11 @@ public class SystemSettingsController : ControllerBase
     /// Cập nhật giá trị ngưỡng hệ thống (Chỉ dành cho SystemAdmin)
     /// </summary>
     [HttpPut("{key}")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateSetting(string key, [FromBody] UpdateSystemSettingRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request?.Value))
@@ -60,11 +65,16 @@ public class SystemSettingsController : ControllerBase
 
         try
         {
-            var updatedSetting = await _settingService.UpdateAsync(key, request.Value, ct);
+            var updatedSetting = await _settingService.UpdateAsync(key, request.Value.Trim(), ct);
             return Ok(new ApiResponse(true, $"Cập nhật cấu hình '{key}' thành công", updatedSetting));
         }
-        catch (System.Exception ex)
+        catch (KeyNotFoundException ex)
         {
+            return NotFound(new ApiResponse(false, ex.Message, ErrorCode: "SETTING_NOT_FOUND"));
+        }
+        catch (ArgumentException ex)
+        {
+            // #200: sai kiểu / ngoài khoảng (SystemSettingRules); giữ mã cũ để FE không phải đổi.
             return BadRequest(new ApiResponse(false, ex.Message, ErrorCode: "UPDATE_SETTING_FAILED"));
         }
     }

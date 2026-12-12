@@ -11,8 +11,9 @@ using UavPms.Shared.Contracts.Constants;
 namespace UavPms.OperationsService.Tests.Infrastructure;
 
 /// <summary>
-/// P1-4: các khóa đã seed nhưng chưa có nơi dùng (Ai:DefaultPreferredModel, Ai:TimeoutSeconds,
-/// Schedule:DefaultPlannedDurationHours) không hiện trên màn System Settings, để Admin không chỉnh một giá trị không có tác dụng.
+/// P1-4: các khóa đã seed nhưng chưa có nơi dùng (Ai:DefaultPreferredModel, Ai:TimeoutSeconds) không hiện trên
+/// màn System Settings, để Admin không chỉnh một giá trị không có tác dụng.
+/// #200: Schedule:DefaultPlannedDurationHours nay đã được MissionLifecycleService đọc nên phải hiện.
 /// </summary>
 public class UnusedSettingKeysHiddenTests
 {
@@ -28,6 +29,6 @@ public class UnusedSettingKeysHiddenTests
 
         var keys = (await new SystemSettingService(db, Mock.Of<ILogger<SystemSettingService>>()).GetAllAsync()).Select(s => s.Key);
 
-        keys.Should().Equal(SettingKeys.AiCriticalScoreThreshold);
+        keys.Should().BeEquivalentTo(new[] { SettingKeys.ScheduleDefaultPlannedDurationHours, SettingKeys.AiCriticalScoreThreshold });
     }
 }

@@ -143,7 +143,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         }
 
         // BR-18/BR-19 re-validation: Active, verified, field role, in scope and not booked in the window.
-        var (plannedStart, plannedEnd) = PlannedWindow(mission);
+        var (plannedStart, plannedEnd) = await PlannedWindowAsync(mission, ct);
         if (plannedStart.HasValue && plannedEnd.HasValue)
         {
             await MissionResourceGuard.EnsurePersonEligibleAsync(_db, request.UserId, RequireRegion(mission), plannedStart.Value, plannedEnd.Value, mission.Id, IsGlobal, ct);
@@ -234,7 +234,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         var mission = await ManagedMission(missionId, ct, true);
         RequireDispatchedResourceEdit(mission);
         if (droneId == Guid.Empty) throw new BusinessRuleException("DRONE_ASSIGNMENT_REQUIRED", "DroneId is required.");
-        var (plannedStart, plannedEnd) = PlannedWindow(mission);
+        var (plannedStart, plannedEnd) = await PlannedWindowAsync(mission, ct);
 
         Uav drone;
         if (plannedStart.HasValue && plannedEnd.HasValue)
@@ -849,7 +849,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
             throw new BusinessRuleException("ASSIGNEE_ALREADY_ASSIGNED", $"User {newUserId} is already a member of this mission.");
 
         // BR-18/BR-19/BR-32: the new user is Active, eligible and not booked in the window.
-        var (plannedStart, plannedEnd) = PlannedWindow(mission);
+        var (plannedStart, plannedEnd) = await PlannedWindowAsync(mission, ct);
         if (plannedStart.HasValue && plannedEnd.HasValue)
         {
             await MissionResourceGuard.EnsurePersonEligibleAsync(_db, newUserId, RequireRegion(mission), plannedStart.Value, plannedEnd.Value, mission.Id, IsGlobal, ct);
@@ -2150,11 +2150,14 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
             throw new BusinessRuleException("INVALID_MISSION_STATE", $"Cannot respond to an assignment while the mission is {m.Status}.");
     }
 
-    private static (DateTime? Start, DateTime? End) PlannedWindow(Mission m)
+    // Thiếu PlannedEnd thì lấy thời lượng mặc định từ SystemSettings (Schedule:DefaultPlannedDurationHours), không hardcode.
+    private async Task<(DateTime? Start, DateTime? End)> PlannedWindowAsync(Mission m, CancellationToken ct)
     {
         var start = m.PlannedStart;
-        var end = m.PlannedEnd ?? start?.AddHours(2);
-        return (start, end);
+        if (m.PlannedEnd.HasValue || !start.HasValue) return (start, m.PlannedEnd);
+        var hours = await MissionResourceGuard.GetPositiveIntSettingAsync(
+            _db, SettingKeys.ScheduleDefaultPlannedDurationHours, MissionResourceGuard.DefaultSchedulePlannedDurationHours, ct);
+        return (start, start.Value.AddHours(hours));
     }
 
     private static Guid RequireRegion(Mission m) => m.RegionId ?? throw new BusinessRuleException("MISSION_REGION_REQUIRED");

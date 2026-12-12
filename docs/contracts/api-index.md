@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **144 path / 185 operation.** Thiếu response schema 200: **105/185**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **111/185**.
+> **144 path / 185 operation.** Thiếu response schema 200: **104/185**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **110/185**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -179,7 +179,7 @@
 | GET | `/spans/{id}` | Span | — | operations_ApiResponse |  |
 | GET | `/system-settings` | SystemSettings | — | — | q: category |
 | GET | `/system-settings/{key}` | SystemSettings | — | — |  |
-| PUT | `/system-settings/{key}` | SystemSettings | operations_UpdateSystemSettingRequest | — |  |
+| PUT | `/system-settings/{key}` | SystemSettings | operations_UpdateSystemSettingRequest | operations_ApiResponse |  |
 | POST | `/system-settings/reload` | SystemSettings | — | — |  |
 | GET | `/towers` | Tower | — | operations_ApiResponse | q: page,pageSize,regionId,search,transmissionLineId,isActive,sortBy,sortOrder,includeInactive |
 | POST | `/towers` | Tower | operations_CreateTowerRequest | operations_ApiResponse |  |

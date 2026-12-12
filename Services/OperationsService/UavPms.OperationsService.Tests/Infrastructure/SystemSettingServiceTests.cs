@@ -24,6 +24,15 @@ public class SystemSettingServiceTests
         return new ApplicationDbContext(options, userMock.Object);
     }
 
+    // #200: PUT chỉ sửa khóa đã có trong DB, nên test cập nhật phải seed khóa trước.
+    private static async Task<ApplicationDbContext> CreateContextWithSettingAsync(string key, string value)
+    {
+        var db = CreateContext();
+        db.SystemSettings.Add(new SystemSetting { Id = Guid.NewGuid(), Key = key, Value = value, Category = "TEST" });
+        await db.SaveChangesAsync();
+        return db;
+    }
+
     [Fact]
     public async Task GetValues_WhenKeyDoesNotExist_ShouldReturnDefaultValue()
     {
@@ -206,7 +215,7 @@ public class SystemSettingServiceTests
     public async Task UpdateAsync_MaxUploadSizeAboveGatewayCap_IsRejected(string value)
     {
         // #201: Media:MaxUploadSizeMb chỉ chỉnh trong 1..50 MB (trần Gateway Ocelot).
-        await using var db = CreateContext();
+        await using var db = await CreateContextWithSettingAsync(SettingKeys.MediaMaxUploadSizeMb, "20");
         var service = new SystemSettingService(db, new Mock<ILogger<SystemSettingService>>().Object);
 
         var act = () => service.UpdateAsync(SettingKeys.MediaMaxUploadSizeMb, value);
@@ -219,7 +228,7 @@ public class SystemSettingServiceTests
     [InlineData("50")]
     public async Task UpdateAsync_MaxUploadSizeWithinGatewayCap_IsSaved(string value)
     {
-        await using var db = CreateContext();
+        await using var db = await CreateContextWithSettingAsync(SettingKeys.MediaMaxUploadSizeMb, "20");
         var service = new SystemSettingService(db, new Mock<ILogger<SystemSettingService>>().Object);
 
         var result = await service.UpdateAsync(SettingKeys.MediaMaxUploadSizeMb, value);
