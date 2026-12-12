@@ -2222,7 +2222,10 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.HasIndex("Type", "SourceId", "Version")
                         .IsUnique();
 
-                    b.ToTable("Reports", (string)null);
+                    b.ToTable("Reports", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Reports_Type", "\"Type\" IN ('Defect', 'Periodic', 'Thermal', 'Corridor', 'MissionAudit', 'ClosedTicket')");
+                        });
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.ReportMission", b =>
