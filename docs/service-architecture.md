@@ -12,8 +12,7 @@ UavPms.ApiGateway (Ocelot)
   |
   +--> IdentityService
   +--> OperationsService
-  +--> AIInspectionService
-        +--> InspectionEvaluationService (gRPC)
+  +--> AIInspectionService (chấm detection nội bộ)
   +--> NotificationService
   |
   +--> FastAPI AI service (independent)
@@ -65,14 +64,9 @@ Owns user notifications and background notification workloads:
 
 This isolates realtime and background processing from synchronous operations APIs.
 
-### InspectionEvaluationService
+### Detection evaluation (trong AIInspectionService)
 
-Owns a small synchronous gRPC business capability:
-
-- `uavpms.inspectionevaluation.InspectionEvaluation/EvaluateDetection`
-- Calculates severity, risk level, priority score, and immediate-alert decision for AI detections.
-
-This service is internal-only. AIInspectionService calls it directly over the Docker network; Ocelot does not route gRPC traffic.
+Không còn service gRPC riêng. `LocalInspectionEvaluationClient` (implement `IInspectionEvaluationClient`) tính severity, risk level, priority score và cờ cảnh báo ngay trong AIInspectionService, ngưỡng đọc từ `SystemSettings`.
 
 ### FastAPI AI Service
 
@@ -93,7 +87,6 @@ Each .NET service runs independently and owns its API/runtime/config/Dockerfile/
 - `operationsservice`
 - `aiinspectionservice`
 - `notificationservice`
-- `inspectionevaluationservice`
 - `rabbitmq`
 - `redis`
 
@@ -123,7 +116,6 @@ Domain models now live under service-local namespaces, for example `UavPms.Ident
 - `OperationsService/Application/Features`: `Assets`, `AuditLogs`, `Devices`, `Inspections`, `Missions`, `Monitor`, `Regions`, `Substations`, `Towers`, `TransmissionLines`
 - `AIInspectionService/Application/Features`: `AIAnalysis`, `VisionBridge`
 - `NotificationService/Application/Features`: `Notifications`
-- `InspectionEvaluationService`: gRPC endpoint and evaluation rules under `Services/InspectionEvaluationService`
 
 Cross-domain background consumers are compiled only in their owning services:
 
@@ -139,9 +131,9 @@ Cross-domain background consumers are compiled only in their owning services:
 RabbitMQ producer-consumer paths:
 
 - `OperationsService` publishes `MissionCreatedEvent`; `NotificationService` consumes it.
-- `AIInspectionService` publishes `DefectDetectedEvent` after gRPC-evaluated critical detections; `NotificationService` consumes it.
+- `AIInspectionService` publishes `DefectDetectedEvent` after locally evaluated critical detections; `NotificationService` consumes it.
 
-REST services expose `/health` on their HTTP port. `InspectionEvaluationService` uses port `8080` for internal gRPC over HTTP/2 and port `8081` for HTTP/1 health checks.
+REST services expose `/health` on their HTTP port.
 
 EF Core migration history for the current shared PostgreSQL database is retained under `Services/OperationsService/Infrastructure/Migrations`. This keeps deployment migration support while removing the old global Infrastructure project.
 
@@ -167,7 +159,6 @@ dotnet run --project Services/IdentityService/UavPms.IdentityService.csproj
 dotnet run --project Services/OperationsService/UavPms.OperationsService.csproj
 dotnet run --project Services/AIInspectionService/UavPms.AIInspectionService.csproj
 dotnet run --project Services/NotificationService/UavPms.NotificationService.csproj
-dotnet run --project Services/InspectionEvaluationService/UavPms.InspectionEvaluationService.csproj
 dotnet run --project UavPms.ApiGateway/UavPms.ApiGateway.csproj
 ```
 
@@ -182,5 +173,5 @@ docker compose up -d --build
 - Authentication/authorization behavior remains inside the services and uses the same JWT settings.
 - FastAPI AI capability is not rewritten or merged into .NET.
 - RabbitMQ is still used where the repository already used it.
-- The architecture intentionally uses 4 .NET REST business services, one focused internal gRPC service, plus the existing FastAPI service, avoiding tiny services around every entity.
+- The architecture intentionally uses 4 .NET REST business services plus the existing FastAPI service, avoiding tiny services around every entity.
 - Remaining migration risk: services still share one PostgreSQL database instance and should only access tables owned by their domain until a future schema split is justified.
