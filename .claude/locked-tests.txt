@@ -254,3 +254,13 @@ Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be222Ai
 # BE-REQ-224 (2026-12-12): Human Owner approved only Be202 FR007/FR008 and Be216 FR003 for the mission progress transition.
 # RED 5/6: missing mission counts and closure guards; Complete still writes Inspected. Legacy reason fixture already passed.
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be224ProjectMissionProgressGate5Tests.cs
+
+# BE-REQ-226 (2026-12-12, Tier 1, OWNER-APPROVAL-226-1212): Human Owner duyệt spec FROZEN và sửa hẹp 7 file khóa theo acceptance §Test khóa:
+# Be101ApiFactory (seed 1 tuyến + 2 cột liền nhau, dự án gắn tuyến), Be202 Gate5 (gỡ FR002/FR006 sang Be226; helper gửi transmissionLineId; FR003 tuyến rỗng;
+# FR004 TOWER_OUTSIDE_PROJECT_SCOPE -> TOWER_OUTSIDE_PROJECT_LINE; bỏ dòng makeup-towers), Be202ProjectRulesUnitTests (gỡ SelectAdjacentActiveSpans; Spans/InspectionProjectTower/MissionSpan
+# phải không còn; HC04 số action 9 -> 7 là hệ quả trực tiếp của FR-008 gỡ 2 route), Be205 (seed dự án theo tuyến, bỏ đọc makeup-towers), Be206 (DroneTelemetry/InspectionProjectTowers/MissionSpans
+# sang danh sách đã bỏ), Be209 (payload transmissionLineId), BottomUp Ops (seed tuyến). Không đổi assertion quyền/trạng thái nào khác.
+# RED 2026-12-12: cả hai project test không biên dịch, đúng lý do (thiếu InspectionProject.TransmissionLineId, ProjectRules.IsContiguousOnLine).
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be226ProjectLineScopeGate5Tests.cs
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be226ProjectLineSchemaPostgresTests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Projects/Be226ContiguousTowerRuleUnitTests.cs

@@ -187,9 +187,10 @@ public sealed class Be206ReportsV3Gate5Tests(PostgresFixture pg)
     {
         Assert.True(pg.Available);
         await using var db = pg.CreateContext();
-        foreach (var table in new[] { "EmergencyAlerts", "AlertEscalations", "InspectionSchedules" })
+        // BE-REQ-226 FR-009: DroneTelemetry, InspectionProjectTowers, MissionSpans đã bỏ.
+        foreach (var table in new[] { "EmergencyAlerts", "AlertEscalations", "InspectionSchedules", "DroneTelemetry", "InspectionProjectTowers", "MissionSpans" })
             Assert.False(await TableExistsAsync(db, table), $"Retired table {table} is still present.");
-        foreach (var table in new[] { "IncidentReports", "Reports", "MaterialLogs", "DroneTelemetry" })
+        foreach (var table in new[] { "IncidentReports", "Reports", "MaterialLogs" })
             Assert.True(await TableExistsAsync(db, table), $"Unrelated table {table} must not be dropped.");
     }
 

@@ -122,10 +122,14 @@ public sealed class Be101World : IDisposable
             var tag = Guid.NewGuid().ToString("N")[..8];
             var parent = new Region { Code = $"P-{tag}", Name = $"Province {tag}", Type = "Province" };
             var region = new Region { Code = $"R-{tag}", Name = $"Region {tag}", Type = "Ward", ParentId = parent.Id };
+            // BE-REQ-226: dự án gắn 1 tuyến; 2 cột seed nằm liền nhau trên tuyến đó.
+            var line = new TransmissionLine { RegionId = region.Id, LineCode = $"LN-{tag}", Name = $"Line {tag}" };
             var towers = Enumerable.Range(0, 2)
                 .Select(i => new Tower
                 {
                     RegionId = region.Id,
+                    TransmissionLineId = line.Id,
+                    SequenceOrder = i + 1,
                     TowerCode = $"T-{tag}-{i}",
                     Geom = new Point(105.85, 21.03 + i * 0.001) { SRID = 4326 }
                 })
@@ -145,21 +149,14 @@ public sealed class Be101World : IDisposable
                 ProjectCode = $"PRJ-{tag}",
                 Name = $"Project {tag}",
                 RegionId = region.Id,
+                TransmissionLineId = line.Id,
                 ManagerId = fixtureManager.Id,
                 Status = InspectionProjectStatus.Active,
                 StartDate = DateTime.UtcNow.AddDays(-1),
                 EndDate = DateTime.UtcNow.AddDays(30)
             };
-            foreach (var tower in towers)
-            {
-                project.Towers.Add(new InspectionProjectTower
-                {
-                    Id = Guid.NewGuid(),
-                    ProjectId = project.Id,
-                    TowerId = tower.Id
-                });
-            }
             db.Regions.AddRange(parent, region);
+            db.TransmissionLines.Add(line);
             db.Towers.AddRange(towers);
             db.Users.Add(fixtureManager);
             db.InspectionProjects.Add(project);

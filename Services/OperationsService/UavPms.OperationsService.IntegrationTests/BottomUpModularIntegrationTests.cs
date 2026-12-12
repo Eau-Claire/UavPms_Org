@@ -130,13 +130,15 @@ public class BottomUpModularIntegrationTests
         await using var scope = new TestDatabaseScope(_pg);
         var tag = Mf01Seed.Tag();
 
-        Guid regionId, tower1Id, tower2Id, droneId;
+        Guid regionId, lineId, tower1Id, tower2Id, droneId;
         await using (var db = scope.CreateContext())
         {
             var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = $"Province {tag}", Type = RegionTypes.Province };
             var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = RegionTypes.Ward, ParentId = parent.Id };
-            var t1 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = $"T-{tag}-1", Geom = new Point(105.85, 21.03) { SRID = 4326 } };
-            var t2 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = $"T-{tag}-2", Geom = new Point(105.851, 21.031) { SRID = 4326 } };
+            // BE-REQ-226: cột seed nằm liền nhau trên 1 tuyến của dự án.
+            var line = new TransmissionLine { Id = Guid.NewGuid(), RegionId = region.Id, LineCode = $"LN-{tag}-1", Name = $"Line {tag} L1" };
+            var t1 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TransmissionLineId = line.Id, SequenceOrder = 1, TowerCode = $"T-{tag}-1", Geom = new Point(105.85, 21.03) { SRID = 4326 } };
+            var t2 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TransmissionLineId = line.Id, SequenceOrder = 2, TowerCode = $"T-{tag}-2", Geom = new Point(105.851, 21.031) { SRID = 4326 } };
             var drone = new Uav
             {
                 Id = Guid.NewGuid(),
@@ -152,11 +154,12 @@ public class BottomUpModularIntegrationTests
                 BatteryLevel = 92
             };
             regionId = region.Id;
+            lineId = line.Id;
             tower1Id = t1.Id;
             tower2Id = t2.Id;
             droneId = drone.Id;
 
-            db.AddRange(parent, region, t1, t2, drone);
+            db.AddRange(parent, region, line, t1, t2, drone);
             await db.SaveChangesAsync();
         }
 
@@ -191,11 +194,7 @@ public class BottomUpModularIntegrationTests
                 Status = InspectionProjectStatus.Active,
                 StartDate = DateTime.UtcNow.AddDays(-1),
                 EndDate = plannedEnd.AddDays(5),
-                Towers = new List<InspectionProjectTower>
-                {
-                    new() { Id = Guid.NewGuid(), TowerId = tower1Id },
-                    new() { Id = Guid.NewGuid(), TowerId = tower2Id }
-                }
+                TransmissionLineId = lineId
             };
             db.InspectionProjects.Add(project);
             await db.SaveChangesAsync();
@@ -252,12 +251,14 @@ public class BottomUpModularIntegrationTests
         await using var scope = new TestDatabaseScope(_pg);
         var tag = Mf01Seed.Tag();
 
-        Guid regionId, towerId, droneId;
+        Guid regionId, lineId, towerId, droneId;
         await using (var db = scope.CreateContext())
         {
             var parent = new Region { Id = Guid.NewGuid(), Code = $"P-{tag}", Name = $"Province {tag}", Type = RegionTypes.Province };
             var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = RegionTypes.Ward, ParentId = parent.Id };
-            var tower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = $"T-{tag}-1", Geom = new Point(105.85, 21.03) { SRID = 4326 } };
+            // BE-REQ-226: cột seed thuộc tuyến của dự án.
+            var line = new TransmissionLine { Id = Guid.NewGuid(), RegionId = region.Id, LineCode = $"LN-{tag}-2", Name = $"Line {tag} L2" };
+            var tower = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TransmissionLineId = line.Id, SequenceOrder = 1, TowerCode = $"T-{tag}-1", Geom = new Point(105.85, 21.03) { SRID = 4326 } };
             var drone = new Uav
             {
                 Id = Guid.NewGuid(),
@@ -273,10 +274,11 @@ public class BottomUpModularIntegrationTests
                 BatteryLevel = 95
             };
             regionId = region.Id;
+            lineId = line.Id;
             towerId = tower.Id;
             droneId = drone.Id;
 
-            db.AddRange(parent, region, tower, drone);
+            db.AddRange(parent, region, line, tower, drone);
             db.DroneTechnicalInspections.Add(new DroneTechnicalInspection
             {
                 Id = Guid.NewGuid(),
@@ -312,10 +314,7 @@ public class BottomUpModularIntegrationTests
                 Status = InspectionProjectStatus.Active,
                 StartDate = DateTime.UtcNow.AddDays(-1),
                 EndDate = plannedEnd.AddDays(5),
-                Towers = new List<InspectionProjectTower>
-                {
-                    new() { Id = Guid.NewGuid(), TowerId = towerId }
-                }
+                TransmissionLineId = lineId
             };
             db.InspectionProjects.Add(project);
             await db.SaveChangesAsync();

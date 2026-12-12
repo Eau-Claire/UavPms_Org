@@ -154,6 +154,7 @@ public sealed class Be205CancelInProgressRegressionTests : IDisposable
                 ProjectCode = $"PRJL9-{tag}",
                 Name = $"Project L9 {tag}",
                 RegionId = regionAId,
+                TransmissionLineId = line.Id,
                 ManagerId = managerAId,
                 Status = InspectionProjectStatus.Active,
                 StartDate = DateTime.UtcNow.AddHours(-2),
@@ -165,12 +166,6 @@ public sealed class Be205CancelInProgressRegressionTests : IDisposable
             towerId = tower.Id;
             uavId = uav.Id;
             projectId = project.Id;
-
-            db.InspectionProjectTowers.Add(new InspectionProjectTower
-            {
-                ProjectId = projectId,
-                TowerId = towerId
-            });
 
             PreMissionAssessment BuildReadyAssessment(DateTime start, DateTime end)
             {
@@ -304,12 +299,7 @@ public sealed class Be205CancelInProgressRegressionTests : IDisposable
             bookings.Should().OnlyContain(b => b.Status == ResourceBookingStatus.Cancelled);
         }
 
-        // Cột T1 đã được nhả khỏi dự án: makeup-towers hiển thị T1 và dispatch M2 thành công
-        var makeupResp = await managerAClient.GetAsync($"/api/v1/projects/{projectId}/makeup-towers?page=1&pageSize=10");
-        makeupResp.StatusCode.Should().Be(HttpStatusCode.OK);
-        var makeupItems = (await makeupResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("items");
-        makeupItems.EnumerateArray().Select(x => x.GetProperty("towerId").GetGuid()).Should().Contain(towerId);
-
+        // Cột T1 đã được nhả khỏi dự án: dispatch M2 cùng cột thành công (BE-REQ-226 bỏ makeup-towers)
         var releasedDispatch = await managerAClient.PostAsync($"/api/v1/missions/{m2DraftId}/dispatch", null);
         releasedDispatch.StatusCode.Should().Be(HttpStatusCode.OK, await releasedDispatch.Content.ReadAsStringAsync());
     }

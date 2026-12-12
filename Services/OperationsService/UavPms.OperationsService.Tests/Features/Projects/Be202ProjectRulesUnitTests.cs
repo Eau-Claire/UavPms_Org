@@ -60,26 +60,6 @@ public class Be202ProjectRulesUnitTests
     }
 
     [Fact]
-    [Trait("Req", "FR-006")]
-    public void FR006_SelectAdjacentActiveSpans_PicksOnlyActiveNonDeletedSpansTouchingTargetTowers()
-    {
-        var t1 = Guid.NewGuid();
-        var t2 = Guid.NewGuid();
-        var t3 = Guid.NewGuid();
-        var t4 = Guid.NewGuid();
-
-        var s12 = new Span { Id = Guid.NewGuid(), FromTowerId = t1, ToTowerId = t2, SpanCode = "L:T1-T2", SequenceOrder = 1, IsActive = true };
-        var s23 = new Span { Id = Guid.NewGuid(), FromTowerId = t2, ToTowerId = t3, SpanCode = "L:T2-T3", SequenceOrder = 2, IsActive = true };
-        var s34 = new Span { Id = Guid.NewGuid(), FromTowerId = t3, ToTowerId = t4, SpanCode = "L:T3-T4", SequenceOrder = 3, IsActive = true };
-        var sInactive = new Span { Id = Guid.NewGuid(), FromTowerId = t1, ToTowerId = t2, SpanCode = "L:T1-T2-OLD", SequenceOrder = 9, IsActive = false };
-        var sDeleted = new Span { Id = Guid.NewGuid(), FromTowerId = t2, ToTowerId = t3, SpanCode = "L:T2-T3-DEL", SequenceOrder = 10, IsActive = true, IsDeleted = true };
-
-        var selected = ProjectRules.SelectAdjacentActiveSpans([s12, s23, s34, sInactive, sDeleted], [t2]);
-
-        selected.Select(s => s.Id).Should().BeEquivalentTo([s12.Id, s23.Id]);
-    }
-
-    [Fact]
     [Trait("Req", "FR-001")]
     [Trait("Req", "FR-005")]
     [Trait("Req", "FR-008")]
@@ -100,7 +80,7 @@ public class Be202ProjectRulesUnitTests
     [Fact]
     [Trait("Req", "FR-006")]
     [Trait("Req", "FR-009")]
-    public void FR006_FR009_Dtos_IncludeReadOnlyProjectMetadata_And_MissionSpans()
+    public void FR006_FR009_Dtos_IncludeReadOnlyProjectMetadata_And_NoMissionSpans()
     {
         foreach (var dtoType in new[] { typeof(PreMissionAssessmentDto), typeof(MissionDto), typeof(DraftMissionDto) })
         {
@@ -110,7 +90,8 @@ public class Be202ProjectRulesUnitTests
         }
 
         typeof(CreateAssessmentRequest).GetProperty("ProjectId").Should().NotBeNull();
-        typeof(MissionDto).GetProperty("Spans").Should().NotBeNull("MissionDto phải có Spans snapshot từ MissionSpans");
+        // BE-REQ-226 FR-006: nhiệm vụ không còn khoảng cột (MissionSpans).
+        typeof(MissionDto).GetProperty("Spans").Should().BeNull("BE-REQ-226 bỏ MissionSpans khỏi nhiệm vụ");
     }
 
     [Fact]
@@ -126,7 +107,7 @@ public class Be202ProjectRulesUnitTests
 
     [Fact]
     [Trait("Req", "HC-03")]
-    public void HC03_DomainEntities_IncludeInspectionProjectAndMissionSpan_And_AiServiceHasNoMigrations()
+    public void HC03_DomainEntities_IncludeInspectionProject_NoProjectTowerOrMissionSpan_And_AiServiceHasNoMigrations()
     {
         var domainAssembly = typeof(Tower).Assembly;
         var projectType = domainAssembly.GetType("UavPms.OperationsService.Domain.Entities.InspectionProject");
@@ -134,8 +115,10 @@ public class Be202ProjectRulesUnitTests
         var missionSpanType = domainAssembly.GetType("UavPms.OperationsService.Domain.Entities.MissionSpan");
 
         projectType.Should().NotBeNull("OperationsService.Domain phải có entity InspectionProject");
-        projectTowerType.Should().NotBeNull("OperationsService.Domain phải có entity InspectionProjectTower");
-        missionSpanType.Should().NotBeNull("OperationsService.Domain phải có entity MissionSpan");
+        // BE-REQ-226 FR-009: phạm vi dự án = tuyến; bảng phạm vi cột và MissionSpans đã bỏ.
+        projectTowerType.Should().BeNull("BE-REQ-226 bỏ InspectionProjectTower");
+        missionSpanType.Should().BeNull("BE-REQ-226 bỏ MissionSpan");
+        projectType!.GetProperty("TransmissionLineId").Should().NotBeNull("BE-REQ-226: dự án gắn 1 tuyến");
 
         typeof(PreMissionAssessment).GetProperty("ProjectId").Should().NotBeNull();
         typeof(Mission).GetProperty("ProjectId").Should().NotBeNull();
@@ -158,7 +141,8 @@ public class Be202ProjectRulesUnitTests
             .Where(m => !m.IsSpecialName)
             .ToList();
 
-        actions.Should().HaveCountGreaterOrEqualTo(9);
+        // BE-REQ-226 FR-008 gỡ PUT /projects/{id}/towers và GET /projects/{id}/makeup-towers (9 → 7 action).
+        actions.Should().HaveCountGreaterOrEqualTo(7);
         foreach (var action in actions)
         {
             var statusCodes = action.GetCustomAttributes<ProducesResponseTypeAttribute>()

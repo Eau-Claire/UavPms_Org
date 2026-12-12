@@ -555,7 +555,7 @@ public sealed class Be209TwoLevelRegionGate5Tests : IDisposable
             HttpStatusCode.BadRequest, "REGION_LEVEL_NOT_OPERATIONAL");
 
         await AssertErrorAsync(
-            await PostJsonAsync(adminClient, "/api/v1/projects", new { projectCode = $"P-C1-{tag}", name = "Prj L1", regionId = seed.ProvinceId, startDate = DateTime.UtcNow.AddDays(1), endDate = DateTime.UtcNow.AddDays(5), transmissionLineIds = new[] { seed.LegacyLineId } }),
+            await PostJsonAsync(adminClient, "/api/v1/projects", new { projectCode = $"P-C1-{tag}", name = "Prj L1", regionId = seed.ProvinceId, startDate = DateTime.UtcNow.AddDays(1), endDate = DateTime.UtcNow.AddDays(5), transmissionLineId = seed.LegacyLineId }),
             HttpStatusCode.BadRequest, "REGION_LEVEL_NOT_OPERATIONAL");
         await AssertErrorAsync(
             await PutJsonAsync(adminClient, $"/api/v1/projects/{seed.LegacyProjectId}", new { projectCode = $"PRJ-L1-{tag}", name = "Prj L1 Upd", regionId = seed.ProvinceId, startDate = DateTime.UtcNow.AddDays(-1), endDate = DateTime.UtcNow.AddDays(12) }),
@@ -591,7 +591,7 @@ public sealed class Be209TwoLevelRegionGate5Tests : IDisposable
             await UploadCsvAsync(adminClient, "/api/v1/towers/import", importInactiveCsv),
             HttpStatusCode.BadRequest, "REGION_INACTIVE");
         await AssertErrorAsync(
-            await PostJsonAsync(adminClient, "/api/v1/projects", new { projectCode = $"P-I2-{tag}", name = "Prj Inactive", regionId = seed.InactiveWardId, startDate = DateTime.UtcNow.AddDays(1), endDate = DateTime.UtcNow.AddDays(5), transmissionLineIds = new[] { seed.InactiveLineId } }),
+            await PostJsonAsync(adminClient, "/api/v1/projects", new { projectCode = $"P-I2-{tag}", name = "Prj Inactive", regionId = seed.InactiveWardId, startDate = DateTime.UtcNow.AddDays(1), endDate = DateTime.UtcNow.AddDays(5), transmissionLineId = seed.InactiveLineId }),
             HttpStatusCode.BadRequest, "REGION_INACTIVE");
         await AssertErrorAsync(
             await PostJsonAsync(adminClient, "/api/v1/drones", new { code = $"UAV-I2-{tag}", name = "Uav Inactive", model = "M300", assignedRegionId = seed.InactiveWardId }),
