@@ -282,3 +282,6 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be228Legacy
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Reports/Be228ReportPdfTests.cs
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/Be228EmergencyAlertRemovalTests.cs
 Services/NotificationService/UavPms.NotificationService.Tests/Features/Notifications/Be228NotificationTypeTests.cs
+# BE-REQ-228 bổ sung (OWNER-APPROVAL-228-1212, cùng nhóm "test BE-REQ-210 kiểm EmergencyAlert/cảnh báo khẩn"): Be210EmergencyByCategoryGate5Tests FR004 và
+# Be207GisAssetAnchorGate5Tests FR001/FR003 thay khối kiểm GIS alerts[] bằng "không còn alerts" (FR-008); giữ nguyên assertion anomalies[]/isEmergency/neo tài sản/scope.
+# Phát hiện qua chạy Postgres trên server: 3 test fail đúng lý do (thiếu thuộc tính alerts sau khi gỡ lớp).

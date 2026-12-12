@@ -305,18 +305,8 @@ public sealed class Be207GisAssetAnchorGate5Tests : IDisposable
         sItem.GetProperty("latitude").GetDouble().Should().BeApproximately(10.8200, 1e-5);
         sItem.GetProperty("longitude").GetDouble().Should().BeApproximately(106.7100, 1e-5);
 
-        var alerts = data.GetProperty("alerts").EnumerateArray().ToList();
-        var sAlert = alerts.Single(a => a.GetProperty("anomalyId").GetGuid() == spanAnomalyId);
-        sAlert.GetProperty("targetAssetType").GetString().Should().Be("Span");
-        sAlert.GetProperty("towerId").ValueKind.Should().Be(JsonValueKind.Null);
-        sAlert.GetProperty("towerCode").ValueKind.Should().Be(JsonValueKind.Null);
-        sAlert.GetProperty("spanId").GetGuid().Should().Be(w.Span1Id);
-        sAlert.GetProperty("spanCode").GetString().Should().Be(w.Span1Code);
-        sAlert.GetProperty("transmissionLineId").GetGuid().Should().Be(w.LineAId);
-        sAlert.GetProperty("anchorLatitude").GetDouble().Should().BeApproximately(10.8200, 1e-5);
-        sAlert.GetProperty("anchorLongitude").GetDouble().Should().BeApproximately(106.7100, 1e-5);
-        sAlert.GetProperty("latitude").GetDouble().Should().BeApproximately(10.8200, 1e-5);
-        sAlert.GetProperty("longitude").GetDouble().Should().BeApproximately(106.7100, 1e-5);
+        // BE-REQ-228 FR-008: bỏ lớp alerts[]; mức khẩn đọc từ anomalies[].isEmergency (neo tài sản đã kiểm ở trên).
+        data.TryGetProperty("alerts", out _).Should().BeFalse();
     }
 
     [Fact]
@@ -464,9 +454,7 @@ public sealed class Be207GisAssetAnchorGate5Tests : IDisposable
         anomalyIds.Should().NotContain(outTowerAnomalyId);
         anomalyIds.Should().NotContain(outSpanAnomalyId);
 
-        var alertIds = data.GetProperty("alerts").EnumerateArray().Select(a => a.GetProperty("anomalyId").GetGuid()).ToList();
-        alertIds.Should().NotContain(outTowerAnomalyId);
-        alertIds.Should().NotContain(outSpanAnomalyId);
+        data.TryGetProperty("alerts", out _).Should().BeFalse(); // BE-REQ-228 FR-008
 
         var spanIds = data.GetProperty("spans").EnumerateArray().Select(s => s.GetProperty("id").GetGuid()).ToList();
         spanIds.Should().NotContain(w.SpanB1Id);

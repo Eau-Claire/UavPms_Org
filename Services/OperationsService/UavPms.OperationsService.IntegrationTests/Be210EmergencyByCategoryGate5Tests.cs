@@ -299,22 +299,8 @@ public sealed class Be210EmergencyByCategoryGate5Tests : IDisposable
         var item4 = anomalies.Single(a => a.GetProperty("anomalyId").GetGuid() == normalWithEmergTicketId);
         item4.GetProperty("isEmergency").GetBoolean().Should().BeFalse();
 
-        // Q1 Option A: alerts[] chỉ gồm lỗi mở có isEmergency == true (không chứa a1 SeverityWeight=5, a4 HasEmergencyTicket, hay a5 Resolved)
-        var alerts = data.GetProperty("alerts").EnumerateArray().ToList();
-        var alertIds = alerts.Select(a => a.GetProperty("anomalyId").GetGuid()).ToList();
-        alertIds.Should().BeEquivalentTo(new[] { aiTrueLowWeightId, otherEmergId });
-        alertIds.Should().NotContain(aiFalseHighWeightId);
-        alertIds.Should().NotContain(normalWithEmergTicketId);
-        alertIds.Should().NotContain(resolvedEmergId);
-
-        foreach (var alert in alerts)
-        {
-            alert.GetProperty("isEmergency").GetBoolean().Should().BeTrue();
-            alert.GetProperty("priority").GetString().Should().Be("Emergency");
-            alert.TryGetProperty("anchorLatitude", out _).Should().BeTrue();
-            alert.TryGetProperty("anchorLongitude", out _).Should().BeTrue();
-            alert.TryGetProperty("title", out _).Should().BeTrue();
-        }
+        // BE-REQ-228 FR-008: bỏ lớp alerts[]; luật Q1 Option A giữ ở anomalies[].isEmergency (item1..item4 ở trên).
+        data.TryGetProperty("alerts", out _).Should().BeFalse();
     }
 
     [Fact]
