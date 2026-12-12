@@ -67,10 +67,8 @@ internal static class ReportV3Pdf
         container.Column(column =>
         {
             column.Spacing(6);
-            // Biên bản nội bộ: bỏ tên hệ thống + quốc hiệu/tiêu ngữ, chỉ giữ ngày lập, tiêu đề và số hiệu.
-            var date = VietnamTime.Format(snapshot.SealedAt, "'ngày' dd 'tháng' MM 'năm' yyyy");
-            column.Item().AlignRight().Text(date).Italic();
-            column.Item().PaddingTop(4).AlignCenter().Text(ticket ? TicketTitle : MissionTitle).FontSize(14).Bold();
+            // Biên bản nội bộ: bỏ tên hệ thống, quốc hiệu/tiêu ngữ và dòng ngày; chỉ giữ tiêu đề và số hiệu.
+            column.Item().AlignCenter().Text(ticket ? TicketTitle : MissionTitle).FontSize(14).Bold();
             column.Item().AlignCenter().Text($"Số: {Value(snapshot.Code)} · Bản {snapshot.Version}");
         });
     }
