@@ -1,95 +1,95 @@
-# UAV-PMS — Hệ thống quản lý kiểm tra lưới điện bằng UAV (Backend)
+# UAV-PMS — UAV-based Power Line Inspection Management System (Backend)
 
-Đồ án tốt nghiệp (SEP490). Hệ thống quản lý toàn bộ vòng đời kiểm tra đường dây truyền tải điện bằng drone:
-lập dự án và đánh giá sẵn sàng, giao nhiệm vụ bay, check-in hiện trường, tải ảnh/video, AI phát hiện khiếm khuyết,
-duyệt kết quả, lập phiếu bảo trì và xuất biên bản PDF.
+Capstone project (SEP490). The system manages the full lifecycle of drone inspections on power transmission lines:
+project setup and readiness assessment, mission dispatch, on-site check-in, image/video upload, AI defect detection,
+result review, maintenance tickets, and PDF inspection reports.
 
-Repo này là **Backend** (.NET 9 microservices + Ocelot API Gateway). Các repo đi kèm:
+This repository is the **Backend** (.NET 9 microservices behind an Ocelot API Gateway). Related repositories:
 
-| Thành phần | Repo | Vai trò |
+| Component | Repository | Role |
 |---|---|---|
-| Backend (repo này) | `Eau-Claire/UavPms_Org` | REST API, nghiệp vụ, DB, realtime, gọi AI |
-| Frontend | [`Eau-Claire/UavPms_FE`](https://github.com/Eau-Claire/UavPms_FE) | Angular web app cho 5 vai trò |
-| Mô hình AI | [`Eau-Claire/Uav-Powerline-Defect-Detection`](https://github.com/Eau-Claire/Uav-Powerline-Defect-Detection) | Huấn luyện YOLO phát hiện khiếm khuyết, deploy trên Modal GPU |
-| Telemetry | [`Eau-Claire/uavpms-telemetry-streaming`](https://github.com/Eau-Claire/uavpms-telemetry-streaming) | Phát vị trí drone thời gian thực qua MQTT (EMQX) cho FE |
+| Backend (this repo) | `Eau-Claire/UavPms_Org` | REST API, business logic, database, realtime, AI integration |
+| Frontend | [`Eau-Claire/UavPms_FE`](https://github.com/Eau-Claire/UavPms_FE) | Angular web app for the 5 roles |
+| AI model | [`Eau-Claire/Uav-Powerline-Defect-Detection`](https://github.com/Eau-Claire/Uav-Powerline-Defect-Detection) | YOLO defect detection training, deployed on Modal GPU |
+| Telemetry | [`Eau-Claire/uavpms-telemetry-streaming`](https://github.com/Eau-Claire/uavpms-telemetry-streaming) | Streams live drone position over MQTT (EMQX) to the frontend |
 
-Bản chạy thật: <https://uavpms.ddns.net> (Swagger: <https://uavpms.ddns.net/swagger/index.html>).
+Live deployment: <https://uavpms.ddns.net> (Swagger: <https://uavpms.ddns.net/swagger/index.html>).
 
 ---
 
-## 1. Nghiệp vụ chính
+## 1. Business Flows
 
-**Mô hình lưới điện:** Vùng (Thành phố → Phường) → Tuyến đường dây → Cột điện (có thứ tự) → Khoảng cột.
-Một **dự án** gắn với **1 vùng và 1 tuyến**. Một **nhiệm vụ** bay một đoạn **cột liền nhau** trên tuyến đó.
-Tiến độ dự án tính theo số nhiệm vụ hoàn thành (không kiểm tra từng cột, không có bay bù).
+**Grid model:** Region (City → Ward) → Transmission line → Tower (ordered) → Span.
+A **project** covers **one region and one line**. A **mission** flies a **contiguous range of towers** on that line.
+Project progress is counted by completed missions (no per-tower inspection status, no make-up flights).
 
-| Luồng | Nội dung | Vai trò chính |
+| Flow | What it does | Main roles |
 |---|---|---|
-| Đăng nhập | Mật khẩu + OTP qua email, thiết bị tin cậy, làm mới token ngầm | Mọi vai trò |
-| Dự án | Tạo dự án theo 1 tuyến, kích hoạt, đóng | SystemAdmin, Manager |
-| **MF01** — Đánh giá sẵn sàng | Chọn đoạn cột liền nhau, drone đạt chuẩn, thời tiết, số lượng nhân sự theo vai trò | Manager |
-| **MF02** — Lập & giao nhiệm vụ | Tạo nhiệm vụ từ MF01, chọn đích danh Inspector / Analyst / Technician, 3 bên xác nhận | Manager |
-| **MF03** — Thực hiện bay | Check-in GPS trong bán kính quanh cột đầu, nhật ký bay, sự cố, telemetry realtime | Inspector |
-| **MF04** — Phân tích AI | Tải ảnh (GPS từ EXIF) / video, AI phát hiện khiếm khuyết trên Modal GPU, Analyst duyệt | Inspector, Analyst |
-| Bảo trì | Phiếu bảo trì từ khiếm khuyết đã duyệt, Technician sửa và tải ảnh sau sửa chữa, Manager nghiệm thu | Manager, Technician |
-| Báo cáo | Biên bản nhiệm vụ / dự án dạng PDF (giờ Việt Nam UTC+7), thống kê | Manager, SystemAdmin |
-| Thông báo | Chuông in-app realtime (SignalR), email, nhắc hạn tự động (Hangfire) | Mọi vai trò |
+| Sign-in | Password + email OTP, trusted devices, silent token refresh | All roles |
+| Projects | Create a project on one line, activate, close | SystemAdmin, Manager |
+| **MF01** — Readiness assessment | Pick a contiguous tower range, eligible drones, weather, headcount per role | Manager |
+| **MF02** — Mission planning & dispatch | Create a mission from MF01, name the Inspector / Analyst / Technician, all three accept | Manager |
+| **MF03** — Field execution | GPS check-in within a radius of the first tower, flight logs, incidents, live telemetry | Inspector |
+| **MF04** — AI analysis | Upload images (GPS from EXIF) / videos, AI detects defects on Modal GPU, Analyst reviews | Inspector, Analyst |
+| Maintenance | Tickets from confirmed defects, Technician repairs and uploads after-repair photos, Manager verifies | Manager, Technician |
+| Reports | Mission / project reports as PDF (Vietnam time, UTC+7), statistics | Manager, SystemAdmin |
+| Notifications | Realtime in-app bell (SignalR), email, automatic deadline reminders (Hangfire) | All roles |
 
-**5 vai trò:** `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician`. Một người có thể có nhiều vai trò.
-Trừ SystemAdmin, mọi vai trò chỉ thấy dữ liệu **trong vùng được gán** (`UserGeographicScopes`); vai trò thực thi chỉ thấy
-nhiệm vụ mình được giao. Chi tiết: [`docs/contracts/rbac-matrix.md`](docs/contracts/rbac-matrix.md).
+**Five roles:** `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician`. A user may hold several roles.
+Except SystemAdmin, every role only sees data **inside its assigned regions** (`UserGeographicScopes`); execution roles
+only see missions they are assigned to. Details: [`docs/contracts/rbac-matrix.md`](docs/contracts/rbac-matrix.md).
 
 ---
 
-## 2. Kiến trúc
+## 2. Architecture
 
 ```text
-Trình duyệt (Angular FE)
+Browser (Angular FE)
    │  HTTPS / WebSocket
    ▼
-UavPms.ApiGateway (Ocelot) ── JWT, CORS, gộp Swagger
-   ├── IdentityService ........ đăng nhập, OTP, JWT/refresh token, user, role, thiết bị tin cậy
-   ├── OperationsService ...... lưới điện, drone, dự án, MF01–MF03, bảo trì, báo cáo PDF, settings
-   │                            (sở hữu EF Core migration)
-   ├── AIInspectionService .... media (MinIO), hàng đợi phân tích AI, gọi Modal GPU qua HTTPS, duyệt khiếm khuyết
-   └── NotificationService .... thông báo, SignalR /hubs/notifications, email Brevo, Hangfire jobs
+UavPms.ApiGateway (Ocelot) ── JWT, CORS, aggregated Swagger
+   ├── IdentityService ........ sign-in, OTP, JWT/refresh tokens, users, roles, trusted devices
+   ├── OperationsService ...... grid assets, drones, projects, MF01–MF03, maintenance, PDF reports, settings
+   │                            (owns the EF Core migrations)
+   ├── AIInspectionService .... media (MinIO), AI analysis queue, Modal GPU over HTTPS, defect review
+   └── NotificationService .... notifications, SignalR /hubs/notifications, Brevo email, Hangfire jobs
 
-Hạ tầng: PostgreSQL + PostGIS · RabbitMQ (sự kiện giữa service) · Redis · MinIO (S3) · Modal (GPU YOLO)
-Telemetry drone: UAV → MQTT (EMQX) → FE nhận trực tiếp qua WSS, không qua Backend, không lưu DB.
+Infrastructure: PostgreSQL + PostGIS · RabbitMQ (inter-service events) · Redis · MinIO (S3) · Modal (GPU YOLO)
+Drone telemetry: UAV → MQTT (EMQX) → frontend over WSS directly; it does not pass through the backend and is not stored.
 ```
 
-| Service | Thư mục | Ghi chú |
+| Service | Folder | Notes |
 |---|---|---|
-| API Gateway | `UavPms.ApiGateway` | Cổng duy nhất ra ngoài, mặc định `http://localhost:5194` |
+| API Gateway | `UavPms.ApiGateway` | Single public entry point, `http://localhost:5194` by default |
 | IdentityService | `Services/IdentityService` | |
-| OperationsService | `Services/OperationsService` | Chạy migration DB khi `RUN_MIGRATIONS=true` |
-| AIInspectionService | `Services/AIInspectionService` | Ảnh/video xử lý nền; video dùng ffmpeg trong image |
-| NotificationService | `Services/NotificationService` | Dashboard Hangfire `/hangfire` |
-| Shared | `Shared/UavPms.Shared.Contracts` | DTO, enum, hằng số, sự kiện dùng chung |
+| OperationsService | `Services/OperationsService` | Applies DB migrations when `RUN_MIGRATIONS=true` |
+| AIInspectionService | `Services/AIInspectionService` | Images and videos are processed as background jobs; video uses ffmpeg in the image |
+| NotificationService | `Services/NotificationService` | Hangfire dashboard at `/hangfire` |
+| Shared | `Shared/UavPms.Shared.Contracts` | Shared DTOs, enums, constants, events |
 
-Mỗi service theo Clean Architecture: `API` → `Application` (CQRS/MediatR) → `Domain` → `Infrastructure` (EF Core).
-Mọi response bọc trong `ApiResponse` (`camelCase`), danh sách phân trang `page`/`pageSize`.
+Each service follows Clean Architecture: `API` → `Application` (CQRS / MediatR) → `Domain` → `Infrastructure` (EF Core).
+Every response is wrapped in `ApiResponse` (`camelCase`); lists are paginated with `page` / `pageSize`.
 
-**Công nghệ:** .NET 9, ASP.NET Core, Ocelot, MediatR, FluentValidation, EF Core + Npgsql/NetTopologySuite,
+**Tech stack:** .NET 9, ASP.NET Core, Ocelot, MediatR, FluentValidation, EF Core + Npgsql/NetTopologySuite,
 PostgreSQL 17 + PostGIS, RabbitMQ, Redis, MinIO, Hangfire, SignalR, QuestPDF, Serilog, xUnit + Testcontainers,
 Docker Compose, GitHub Actions.
 
 ---
 
-## 3. Chạy trên máy local
+## 3. Running Locally
 
-### 3.1. Cần cài
+### 3.1. Prerequisites
 
-- Docker Desktop (hoặc Docker Engine + Compose v2)
-- .NET SDK 9 (chỉ cần nếu muốn build/chạy test ngoài Docker)
-- `psql` (PostgreSQL client) để chạy script seed
-- Node.js 20+ nếu chạy Frontend
-- Tài khoản [Brevo](https://www.brevo.com) miễn phí để gửi email OTP (đăng nhập bắt buộc OTP, không có cách bỏ qua)
+- Docker Desktop (or Docker Engine + Compose v2)
+- .NET SDK 9 (only to build or run tests outside Docker)
+- `psql` (PostgreSQL client) to run the seed script
+- Node.js 20+ to run the frontend
+- A free [Brevo](https://www.brevo.com) account to send OTP emails (sign-in always requires an OTP; there is no bypass)
 
-### 3.2. Tạo mạng Docker và database PostGIS
+### 3.2. Create the Docker network and a PostGIS database
 
-Compose của Backend không tự chạy Postgres (trên server Postgres chạy riêng), nên ở local tạo 1 container PostGIS
-trên mạng `uavpms-infra`:
+The backend compose file does not start PostgreSQL (on the server it runs separately), so locally start a PostGIS
+container on the `uavpms-infra` network:
 
 ```bash
 docker network create uavpms-infra
@@ -98,9 +98,9 @@ docker run -d --name uavpms-db --network uavpms-infra \
   -p 127.0.0.1:5432:5432 postgis/postgis:17-3.5
 ```
 
-### 3.3. Tạo file `.env` ở gốc repo
+### 3.3. Create `.env` in the repository root
 
-File này không được commit. Mẫu cho local (đổi các giá trị bí mật):
+This file is never committed. A local template (replace the secrets):
 
 ```env
 ASPNETCORE_ENVIRONMENT=Development
@@ -109,21 +109,21 @@ RUN_MIGRATIONS=true
 DB_CONNECTION=Host=uavpms-db;Port=5432;Database=uavpms;Username=uavpms;Password=uavpms_local
 HANGFIRE_DB_CONNECTION=Host=uavpms-db;Port=5432;Database=uavpms;Username=uavpms;Password=uavpms_local
 
-JWT_SECRET=<chuỗi ngẫu nhiên >= 32 ký tự>
+JWT_SECRET=<random string, at least 32 characters>
 JWT_ISSUER=UavPms
 JWT_AUDIENCE=UavPmsClient
 JWT_EXPIRY_MINUTES=60
 
-REDIS_PASSWORD=<mật khẩu redis>
-INTERNAL_SERVICES_SHARED_KEY=<chuỗi ngẫu nhiên>
-AIService_ServiceKey=<chuỗi ngẫu nhiên>
+REDIS_PASSWORD=<redis password>
+INTERNAL_SERVICES_SHARED_KEY=<random string>
+AIService_ServiceKey=<random string>
 
-# Email OTP (Brevo): API key + email người gửi đã xác minh trong Brevo
+# OTP email (Brevo): API key + a sender address verified in Brevo
 BREVO_API_KEY=<api key>
-BREVO_FROM_EMAIL=<email người gửi>
+BREVO_FROM_EMAIL=<sender email>
 BREVO_FROM_NAME=UavPms System
 
-# Tùy chọn — lưu media trên MinIO; để trống thì lưu đĩa trong container
+# Optional — store media in MinIO; leave empty to store files on the container disk
 MINIO_ENDPOINT=
 MINIO_ACCESS_KEY=
 MINIO_SECRET_KEY=
@@ -131,41 +131,42 @@ MINIO_BUCKET=uav-media
 MINIO_USE_SSL=false
 MINIO_PUBLIC_BASE_URL=
 
-# Tùy chọn — AI trên Modal GPU; để trống thì lượt phân tích AI sẽ báo lỗi, các luồng khác vẫn chạy
+# Optional — AI on Modal GPU; when empty, AI analysis runs fail but every other flow works
 Modal__Url=
 Modal__Key=
 Modal__Secret=
 ```
 
-Giá trị `.env` có ký tự đặc biệt thì đặt trong nháy đơn (`'...'`).
+Wrap values that contain special characters in single quotes (`'...'`).
 
-### 3.4. Build và chạy Backend
+### 3.4. Build and start the backend
 
 ```bash
 docker compose up -d --build
-docker compose logs -f operationsservice   # đợi dòng apply migration xong
+docker compose logs -f operationsservice   # wait until the migrations have been applied
 ```
 
-Lần đầu OperationsService tự tạo toàn bộ schema (migration) và seed sẵn role, loại khiếm khuyết, `SystemSettings`
-mặc định. Sau khi DB đã có schema có thể đặt lại `RUN_MIGRATIONS=false`.
+On first start OperationsService creates the whole schema (migrations) and seeds the roles, defect categories and
+default `SystemSettings`. Once the schema exists you can set `RUN_MIGRATIONS=false` again.
 
-Kiểm tra: <http://localhost:5194/health> trả `200`. Swagger từng service bật khi `ASPNETCORE_ENVIRONMENT=Development`.
+Check: <http://localhost:5194/health> returns `200`. Each service exposes Swagger when `ASPNETCORE_ENVIRONMENT=Development`.
 
-### 3.5. Seed vùng mẫu và tài khoản admin của bạn
+### 3.5. Seed a sample region and your admin account
 
 ```bash
 psql "postgresql://uavpms:uavpms_local@localhost:5432/uavpms" \
-  -v admin_email=ban@gmail.com -v admin_password='MatKhau@123' \
+  -v admin_email=you@gmail.com -v admin_password='Passw0rd@123' \
   -f scripts/seed_local_dev.sql
 ```
 
-Script tạo vùng TP. Hồ Chí Minh + 2 phường, 1 tài khoản `SystemAdmin` bằng email của bạn (để nhận OTP) và gán phạm vi
-vùng HCM cho mọi user đang hoạt động. Chạy lại nhiều lần không lỗi. Mật khẩu cần ≥ 8 ký tự, có chữ hoa, thường, số và ký tự đặc biệt.
+The script creates the Ho Chi Minh City region with 2 wards, a `SystemAdmin` account with your email (so you receive
+the OTP), and assigns the HCMC region scope to every active user. It is safe to run more than once. The password needs
+8+ characters with upper case, lower case, a digit and a special character.
 
-Sau đó đăng nhập bằng email đó, nhập OTP trong email, rồi tạo dữ liệu theo đúng luồng trên giao diện:
-tuyến điện → cột → drone → user các vai trò (gán vùng) → dự án → MF01 → MF02 → ...
+Then sign in with that email, enter the OTP from your inbox, and create data through the UI in the normal order:
+line → towers → drones → users with roles (and regions) → project → MF01 → MF02 → ...
 
-### 3.6. Chạy Frontend
+### 3.6. Run the frontend
 
 ```bash
 git clone https://github.com/Eau-Claire/UavPms_FE.git
@@ -174,21 +175,21 @@ npm ci
 npm start        # http://localhost:5173
 ```
 
-Mặc định bản dev của FE gọi API production. Muốn trỏ về Backend local, sửa `apiBaseUrl` trong
-`src/environments/environment.development.ts` thành `http://localhost:5194/api/v1`. Gateway đã cho phép CORS từ
+The frontend dev build calls the production API by default. To use your local backend, set `apiBaseUrl` in
+`src/environments/environment.development.ts` to `http://localhost:5194/api/v1`. The gateway already allows CORS from
 `http://localhost:5173`.
 
 ---
 
-## 4. Kiểm thử
+## 4. Testing
 
 ```bash
 dotnet restore UavPms.sln
 dotnet build UavPms.sln -c Release --no-restore
-dotnet test UavPms.sln -c Release --no-build          # toàn bộ (integration cần Docker cho Testcontainers)
+dotnet test UavPms.sln -c Release --no-build          # everything (integration tests need Docker for Testcontainers)
 ```
 
-Chạy riêng một project / một lớp khi đang sửa:
+Run one project or one class while iterating:
 
 ```bash
 dotnet test Services/OperationsService/UavPms.OperationsService.Tests/UavPms.OperationsService.Tests.csproj
@@ -196,50 +197,50 @@ dotnet test Services/OperationsService/UavPms.OperationsService.IntegrationTests
   --filter "FullyQualifiedName~Be204MaintenanceV3Gate5Tests"
 ```
 
-- Unit test: xUnit + EF InMemory, mỗi service một project `*.Tests`.
-- Gate 5 / integration: `WebApplicationFactory<Program>` chạy in-process với PostgreSQL + PostGIS thật qua Testcontainers
-  và JWT thật; không cần server chạy sẵn.
-- API qua Gateway (cần stack đang chạy): `tests/playwright-api`, `api-test`.
+- Unit tests: xUnit + EF InMemory, one `*.Tests` project per service.
+- Gate 5 / integration tests: `WebApplicationFactory<Program>` in-process with real PostgreSQL + PostGIS via
+  Testcontainers and real JWTs; no running server needed.
+- API tests through the gateway (need the stack running): `tests/playwright-api`, `api-test`.
 
-Danh mục đầy đủ: [`tests/TEST_CATALOG.md`](tests/TEST_CATALOG.md).
+Full catalog: [`tests/TEST_CATALOG.md`](tests/TEST_CATALOG.md).
 
 ---
 
-## 5. Triển khai (CI/CD)
+## 5. Deployment (CI/CD)
 
-| Workflow | Khi nào | Việc làm |
+| Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` (Backend CI) | Push / PR | Restore, build Release, chạy test với Postgres/Redis/RabbitMQ trong CI, kiểm Docker build |
-| `deploy.yml` | Sau CI xanh trên `main` (duyệt environment `production`) | SSH lên VPS, kiểm migration đã apply, `docker compose up`, health check |
-| `ef-core-migrations.yml` | Chạy tay | Diễn tập migration trên bản sao DB, sinh script có checksum |
-| `ef-core-migrations-apply.yml` | Chạy tay sau diễn tập | Backup DB production, apply migration, xác minh |
+| `ci.yml` (Backend CI) | Push / PR | Restore, Release build, tests with Postgres/Redis/RabbitMQ in CI, Docker build check |
+| `deploy.yml` | After green CI on `main` (approval on the `production` environment) | SSH to the VPS, verify migrations are applied, `docker compose up`, health checks |
+| `ef-core-migrations.yml` | Manual | Rehearses migrations on a copy of the DB and produces a checksummed script |
+| `ef-core-migrations-apply.yml` | Manual, after a rehearsal | Backs up the production DB, applies the migrations, verifies |
 
-Migration chỉ nằm trong OperationsService và chỉ apply lên production qua 2 workflow trên (không chạy SQL tay).
+Migrations live only in OperationsService and reach production only through the two workflows above (no manual SQL).
 
 ---
 
-## 6. Tài liệu
+## 6. Documentation
 
-| Cần gì | File |
+| Topic | File |
 |---|---|
-| Đặc tả nghiệp vụ tổng thể | [`docs/MASTER_SYSTEM_SPEC.md`](docs/MASTER_SYSTEM_SPEC.md) |
-| Danh sách endpoint | [`docs/contracts/api-index.md`](docs/contracts/api-index.md), [`docs/contracts/openapi.json`](docs/contracts/openapi.json) |
-| Phân quyền theo vai trò / vùng | [`docs/contracts/rbac-matrix.md`](docs/contracts/rbac-matrix.md) |
+| Overall business specification | [`docs/MASTER_SYSTEM_SPEC.md`](docs/MASTER_SYSTEM_SPEC.md) |
+| Endpoint list | [`docs/contracts/api-index.md`](docs/contracts/api-index.md), [`docs/contracts/openapi.json`](docs/contracts/openapi.json) |
+| Permissions by role / region | [`docs/contracts/rbac-matrix.md`](docs/contracts/rbac-matrix.md) |
 | SignalR & MQTT | [`docs/contracts/realtime-events.md`](docs/contracts/realtime-events.md) |
-| Thay đổi BE ↔ FE | [`docs/contracts/HANDOFF.md`](docs/contracts/HANDOFF.md) |
-| Thiết kế CSDL | [`docs/database-design/README.md`](docs/database-design/README.md) |
-| Quy ước code, kiến trúc service | [`docs/conventions.md`](docs/conventions.md), [`docs/service-architecture.md`](docs/service-architecture.md) |
-| Yêu cầu từng đợt (spec, acceptance) | [`specs/`](specs/), truy vết [`specs/RTM.md`](specs/RTM.md) |
-| Sơ đồ (use case, sequence, class, activity) | [`docs/diagrams/`](docs/diagrams/) |
+| Backend ↔ frontend changes | [`docs/contracts/HANDOFF.md`](docs/contracts/HANDOFF.md) |
+| Database design | [`docs/database-design/README.md`](docs/database-design/README.md) |
+| Code conventions, service architecture | [`docs/conventions.md`](docs/conventions.md), [`docs/service-architecture.md`](docs/service-architecture.md) |
+| Requirements per batch (spec, acceptance) | [`specs/`](specs/), traceability in [`specs/RTM.md`](specs/RTM.md) |
+| Diagrams (use case, sequence, class, activity) | [`docs/diagrams/`](docs/diagrams/) |
 
 ---
 
-## 7. Xử lý sự cố
+## 7. Troubleshooting
 
-- **`docker compose up` báo thiếu biến:** kiểm tra `.env` đủ các biến ở mục 3.3, nhất là `REDIS_PASSWORD`, `JWT_SECRET`, `DB_CONNECTION`.
-- **Service không kết nối được DB:** container `uavpms-db` phải nằm trong mạng `uavpms-infra` và `DB_CONNECTION` dùng `Host=uavpms-db`.
-- **Không nhận được OTP:** kiểm tra `BREVO_API_KEY`, email người gửi đã xác minh trong Brevo, xem log `identityservice`.
-- **Đăng nhập được nhưng không thấy dữ liệu:** user chưa được gán vùng; SystemAdmin gán vùng trong màn quản lý user.
-- **Lỗi CORS trên trình duyệt:** thêm origin của FE vào `Cors:AllowedOrigins` trong `UavPms.ApiGateway/appsettings.json`.
-- **Phân tích AI thất bại:** chưa cấu hình `Modal__Url`, `Modal__Key`, `Modal__Secret`.
-- **Ảnh lớn bị từ chối:** giới hạn tải lên tối đa 50 MB (`Media:MaxUploadSizeMb`, chỉnh trong cài đặt hệ thống, trần 50 theo Gateway).
+- **`docker compose up` complains about a missing variable:** check `.env` has every variable from section 3.3, especially `REDIS_PASSWORD`, `JWT_SECRET`, `DB_CONNECTION`.
+- **Services cannot reach the database:** the `uavpms-db` container must be on the `uavpms-infra` network and `DB_CONNECTION` must use `Host=uavpms-db`.
+- **No OTP email arrives:** check `BREVO_API_KEY`, that the sender address is verified in Brevo, and the `identityservice` logs.
+- **Signed in but no data is visible:** the user has no region scope yet; a SystemAdmin assigns regions in user management.
+- **CORS error in the browser:** add the frontend origin to `Cors:AllowedOrigins` in `UavPms.ApiGateway/appsettings.json`.
+- **AI analysis fails:** `Modal__Url`, `Modal__Key` and `Modal__Secret` are not configured.
+- **Large images are rejected:** the upload limit is 50 MB at most (`Media:MaxUploadSizeMb` in system settings, capped at 50 by the gateway).

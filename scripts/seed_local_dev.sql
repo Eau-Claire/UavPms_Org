@@ -1,29 +1,29 @@
--- Seed tối thiểu cho môi trường local, chạy SAU khi OperationsService đã apply migration (RUN_MIGRATIONS=true).
--- Migration đã tự seed: 6 role, 6 loại khiếm khuyết (DefectCategories), SystemSettings mặc định và vài user demo.
--- Script này chỉ thêm phần migration không có:
---   1. Vùng TP. Hồ Chí Minh (City) + 2 phường (Ward) có tọa độ để tạo tuyến/cột trên bản đồ.
---   2. Một tài khoản SystemAdmin dùng EMAIL THẬT của bạn (đăng nhập cần OTP gửi qua email Brevo).
---   3. Phạm vi địa lý HCM cho mọi user đang Active (role theo vùng cần scope mới thấy dữ liệu).
--- Idempotent: chạy lại nhiều lần không lỗi.
+-- Minimal local seed. Run it AFTER OperationsService has applied the migrations (RUN_MIGRATIONS=true).
+-- The migrations already seed: 6 roles, 6 defect categories (DefectCategories), default SystemSettings and a few demo users.
+-- This script only adds what the migrations do not:
+--   1. The Ho Chi Minh City region (City) + 2 wards (Ward) with coordinates, so lines/towers can be drawn on the map.
+--   2. A SystemAdmin account with YOUR REAL EMAIL (sign-in requires an OTP sent by email through Brevo).
+--   3. The HCMC region scope for every active user (region-scoped roles only see data inside their scope).
+-- Idempotent: safe to run more than once.
 --
--- Cách chạy:
---   psql "<chuỗi kết nối>" -v admin_email=ban@gmail.com -v admin_password='MatKhau@123' -f scripts/seed_local_dev.sql
+-- Usage:
+--   psql "<connection string>" -v admin_email=you@gmail.com -v admin_password='Passw0rd@123' -f scripts/seed_local_dev.sql
 
 \set ON_ERROR_STOP on
 \if :{?admin_email}
 \else
-  \echo 'Thiếu -v admin_email=<email thật của bạn>'
+  \echo 'Missing -v admin_email=<your real email>'
   \quit
 \endif
 \if :{?admin_password}
 \else
-  \echo 'Thiếu -v admin_password=<mật khẩu: >= 8 ký tự, có hoa, thường, số, ký tự đặc biệt>'
+  \echo 'Missing -v admin_password=<8+ chars with upper, lower, digit and special character>'
   \quit
 \endif
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- 1. Vùng TP. Hồ Chí Minh và 2 phường mẫu
+-- 1. Ho Chi Minh City region and 2 sample wards
 INSERT INTO "Regions" ("Id", "Name", "RegionName", "Code", "Type", "Geom", "IsActive", "CreatedAt", "IsDeleted") VALUES
 ('10000000-0000-0000-0000-000000000001', 'TP. Hồ Chí Minh', 'TP. Hồ Chí Minh', 'HCM', 'City',
  ST_GeomFromText('POLYGON((106.50 10.60,106.90 10.60,106.90 11.00,106.50 11.00,106.50 10.60))', 4326), true, now(), false)
@@ -36,7 +36,7 @@ INSERT INTO "Regions" ("Id", "Name", "RegionName", "Code", "Type", "ParentId", "
  '10000000-0000-0000-0000-000000000001', ST_SetSRID(ST_MakePoint(106.7320, 10.8030), 4326), true, now(), false)
 ON CONFLICT ("Code") DO NOTHING;
 
--- 2. Tài khoản SystemAdmin dùng email của bạn (mật khẩu băm bcrypt giống IdentityService)
+-- 2. SystemAdmin account with your email (bcrypt hash, same as IdentityService)
 INSERT INTO "Users" ("Id", "Email", "PasswordHash", "FullName", "Phone", "Status", "IsEmailVerified", "CreatedAt", "UpdatedAt", "IsDeleted")
 VALUES (gen_random_uuid(), :'admin_email', crypt(:'admin_password', gen_salt('bf', 10)), 'Local Admin', '0900000000', 'Active', true, now(), now(), false)
 ON CONFLICT ("Email") DO UPDATE SET
@@ -51,7 +51,7 @@ FROM "Users" u JOIN "Roles" r ON r."RoleName" = 'SystemAdmin'
 WHERE u."Email" = :'admin_email'
 ON CONFLICT DO NOTHING;
 
--- 3. Phạm vi địa lý HCM cho mọi user Active
+-- 3. HCMC region scope for every active user
 INSERT INTO "UserGeographicScopes" ("Id", "UserId", "RegionId", "CreatedAt", "IsDeleted")
 SELECT md5(u."Id"::text || ':hcm-root')::uuid, u."Id", '10000000-0000-0000-0000-000000000001'::uuid, now(), false
 FROM "Users" u
