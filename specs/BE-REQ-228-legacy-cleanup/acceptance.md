@@ -1,4 +1,4 @@
-# Acceptance — BE-REQ-228 (DRAFT)
+# Acceptance — BE-REQ-228 (FROZEN · OWNER-APPROVAL-228-1212)
 
 | ID | Kịch bản Gate 5 | Kỳ vọng |
 |---|---|---|

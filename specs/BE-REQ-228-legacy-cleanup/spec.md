@@ -1,7 +1,7 @@
 # [BE-REQ-228] Dọn nghiệp vụ thừa: bỏ tiến độ theo cột, cảnh báo khẩn do AI tự sinh và cột/bảng không dùng
 
 - **Req ID**: `BE-REQ-228`
-- **Status**: `DRAFT`
+- **Status**: `FROZEN` (Human Owner duyệt 2026-12-12, chat: "oke giữ cả hai, chốt FROZEN" — approval `OWNER-APPROVAL-228-1212`)
 - **Risk Tier**: `Tier 1 (Migration + contract FE)`
 - **Owner (BA/PO)**: Human Owner (chat 2026-12-12)
 - **Named Approver (Judge / Human Owner)**: Human Owner
@@ -100,8 +100,8 @@ Mục tiêu: BE chỉ còn đúng nghiệp vụ trên, DB sạch, FE nhận hợ
 - `Missions.Boundary`, `Missions.TriggerReason`, `MissionPriorityDefects`: giữ.
 - Sửa nội dung snapshot báo cáo đã phát hành (vd. span dư trong `BC-E7D0EEA5C0CB`): không sửa (HC-02).
 
-## 6. Câu hỏi mở (chốt trước FROZEN)
+## 6. Quyết định đã chốt
 
-- **Q1**: Job nhắc thẩm định lỗi khẩn quá hạn (`EmergencyDefectReviewOverdue`, `Reminder:EmergencyReviewMinutes`) dựa
-  trên `Severity = Emergency` (giữ), không phải cảnh báo tức thì. Đề xuất: **giữ**.
-- **Q2**: Kết quả edge được bản cloud thay thế (`SupersededById`) không phải cảnh báo khẩn. Đề xuất: **giữ**.
+- **Q1 = Giữ**: job nhắc thẩm định lỗi khẩn quá hạn (`EmergencyDefectReviewOverdue`, `Reminder:EmergencyReviewMinutes`)
+  dựa trên `Severity = Emergency`, không phải cảnh báo tức thì.
+- **Q2 = Giữ**: kết quả edge được bản cloud thay thế (`SupersededById`).
