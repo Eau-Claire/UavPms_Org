@@ -1,4 +1,5 @@
 using MediatR;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.OperationsService.Application.Features.Gis.Infrastructure;
 
@@ -93,7 +94,25 @@ public interface IGisRepository
 public class GisInfrastructureQueryHandler : IRequestHandler<GisInfrastructureQuery, GisInfrastructureResponse>
 {
     private readonly IGisRepository _repository;
-    public GisInfrastructureQueryHandler(IGisRepository repository) => _repository = repository;
-    public Task<GisInfrastructureResponse> Handle(GisInfrastructureQuery request, CancellationToken cancellationToken)
-        => _repository.GetInfrastructureAsync(request, cancellationToken);
+    private readonly IMediaUrlSigner _urlSigner;
+
+    public GisInfrastructureQueryHandler(IGisRepository repository, IMediaUrlSigner? urlSigner = null)
+    {
+        _repository = repository;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
+    }
+
+    public async Task<GisInfrastructureResponse> Handle(GisInfrastructureQuery request, CancellationToken cancellationToken)
+    {
+        var result = await _repository.GetInfrastructureAsync(request, cancellationToken);
+        if (result.Anomalies.Count == 0)
+            return result;
+
+        return result with
+        {
+            Anomalies = result.Anomalies
+                .Select(a => a with { ImageUrl = _urlSigner.Sign(a.ImageUrl) })
+                .ToList()
+        };
+    }
 }

@@ -323,7 +323,7 @@ public sealed class Be222AiPrivateMediaGate5Tests(AiPostgresApiFixture fx) : IDi
             categoryCode = "BIRD_NEST",
             severity = "Normal",
             description = "Manual defect on captured frame",
-            boundingBox = new { x = 0.1, y = 0.2, width = 0.2, height = 0.2 }
+            boundingBox = "{\"x\":0.1,\"y\":0.2,\"width\":0.2,\"height\":0.2}"
         }), Encoding.UTF8, "application/json"))
         {
             var manResp = await analyst.PostAsync($"/api/v1/missions/{w.MissionId}/media/{frameId}/manual-anomalies", manReq);
@@ -364,7 +364,7 @@ public sealed class Be222AiPrivateMediaGate5Tests(AiPostgresApiFixture fx) : IDi
         var leakedAnomaly = await verifyDb.Database.SqlQueryRaw<long>(
             """SELECT COUNT(*) AS "Value" FROM "DetectedAnomalies" WHERE "ImageUrl" LIKE '%X-Amz-Signature%' OR "CropUrl" LIKE '%X-Amz-Signature%'""").SingleAsync();
         var leakedOutbox = await verifyDb.Database.SqlQueryRaw<long>(
-            """SELECT COUNT(*) AS "Value" FROM "OutboxMessages" WHERE "Payload" LIKE '%X-Amz-Signature%'""").SingleAsync();
+            """SELECT COUNT(*) AS "Value" FROM "OutboxMessages" WHERE "Payload"::text LIKE '%X-Amz-Signature%'""").SingleAsync();
         leakedMedia.Should().Be(0);
         leakedAnomaly.Should().Be(0);
         leakedOutbox.Should().Be(0);

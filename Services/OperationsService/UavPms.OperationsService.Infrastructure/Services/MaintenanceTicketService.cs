@@ -19,6 +19,7 @@ using UavPms.OperationsService.Infrastructure.Persistence;
 using UavPms.OperationsService.Infrastructure.Authorization;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.OperationsService.Infrastructure.Services;
 
@@ -29,15 +30,18 @@ public class MaintenanceTicketService : IMaintenanceTicketService
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserServices _currentUser;
     private readonly IFileStorageService? _fileStorage;
+    private readonly IMediaUrlSigner _urlSigner;
 
     public MaintenanceTicketService(
         ApplicationDbContext db,
         ICurrentUserServices currentUser,
-        IFileStorageService? fileStorage = null)
+        IFileStorageService? fileStorage = null,
+        IMediaUrlSigner? urlSigner = null)
     {
         _db = db;
         _currentUser = currentUser;
         _fileStorage = fileStorage;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     public async Task<MaintenanceTicketDto> CreateTicketAsync(CreateMaintenanceTicketRequest request, CancellationToken ct = default)
@@ -622,8 +626,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             TicketId = proof.TicketId,
             UploadedBy = proof.UploadedBy,
             ProofType = proof.ProofType,
-            FileUrl = proof.FileUrl,
-            AfterRepairImageUrl = proof.ProofType == MaintenanceProof.ProofTypeAfter ? proof.FileUrl : string.Empty,
+            FileUrl = _urlSigner.Sign(proof.FileUrl) ?? proof.FileUrl,
+            AfterRepairImageUrl = proof.ProofType == MaintenanceProof.ProofTypeAfter ? (_urlSigner.Sign(proof.FileUrl) ?? proof.FileUrl) : string.Empty,
             TechnicianNotes = proof.TechnicianNotes,
             UploadedAt = proof.UploadedAt
         };
@@ -824,8 +828,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 CategoryCode = a.Category?.CategoryCode,
                 CategoryName = a.Category?.CategoryName,
                 a.Category?.IsEmergencyClass,
-                ImageUrl = a.ImageUrl ?? a.Media?.FileUrl,
-                a.CropUrl,
+                ImageUrl = _urlSigner.Sign(a.ImageUrl ?? a.Media?.FileUrl),
+                CropUrl = _urlSigner.Sign(a.CropUrl),
                 a.BoundingBox,
                 a.AnalystNotes,
                 a.ValidatedAt
@@ -895,7 +899,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         return await _db.Missions.Where(m => m.Id == missionId.Value).Select(m => m.RegionId).FirstOrDefaultAsync(ct);
     }
 
-    private static MaintenanceTicketDto MapToDto(MaintenanceTicket t)
+    private MaintenanceTicketDto MapToDto(MaintenanceTicket t)
     {
         return new MaintenanceTicketDto
         {
@@ -932,8 +936,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
                 TicketId = p.TicketId,
                 UploadedBy = p.UploadedBy,
                 ProofType = p.ProofType,
-                FileUrl = p.FileUrl,
-                AfterRepairImageUrl = p.ProofType == MaintenanceProof.ProofTypeAfter ? p.FileUrl : string.Empty,
+                FileUrl = _urlSigner.Sign(p.FileUrl) ?? p.FileUrl,
+                AfterRepairImageUrl = p.ProofType == MaintenanceProof.ProofTypeAfter ? (_urlSigner.Sign(p.FileUrl) ?? p.FileUrl) : string.Empty,
                 TechnicianNotes = p.TechnicianNotes,
                 UploadedAt = p.UploadedAt
             }).ToList() ?? new(),

@@ -15,6 +15,7 @@ using UavPms.OperationsService.Infrastructure.Authorization;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Media;
+using UavPms.Shared.Contracts.Settings;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
 
 namespace UavPms.OperationsService.Infrastructure.Services;
@@ -24,15 +25,18 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserServices _current;
     private readonly IMissionRealtimeNotifier? _notifier;
+    private readonly IMediaUrlSigner _urlSigner;
 
     public MissionLifecycleService(
         ApplicationDbContext db,
         ICurrentUserServices current,
-        IMissionRealtimeNotifier? notifier = null)
+        IMissionRealtimeNotifier? notifier = null,
+        IMediaUrlSigner? urlSigner = null)
     {
         _db = db;
         _current = current;
         _notifier = notifier;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     private async Task<Guid?> ResolveUserIdAsync(Guid? id, CancellationToken ct)
@@ -1438,8 +1442,8 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
                 TimestampSeconds = a.FrameTimeSeconds,
                 TimestampLabel = a.FrameTimeSeconds.HasValue ? TimeSpan.FromSeconds(a.FrameTimeSeconds.Value).ToString(@"mm\:ss") : null,
                 FrameIndex = a.FrameIndex,
-                ImageUrl = !string.IsNullOrWhiteSpace(a.ImageUrl) ? a.ImageUrl : (!string.IsNullOrWhiteSpace(a.CropUrl) ? a.CropUrl : media?.FileUrl),
-                SourceUrl = media?.FileUrl,
+                ImageUrl = _urlSigner.Sign(!string.IsNullOrWhiteSpace(a.ImageUrl) ? a.ImageUrl : (!string.IsNullOrWhiteSpace(a.CropUrl) ? a.CropUrl : media?.FileUrl)),
+                SourceUrl = _urlSigner.Sign(media?.FileUrl),
                 TowerId = a.TowerId?.ToString(),
                 Tower = a.Tower?.TowerCode ?? "Cột chưa xác định",
                 Gps = a.Location == null ? null : $"{a.Location.Y.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {a.Location.X.ToString(System.Globalization.CultureInfo.InvariantCulture)}",

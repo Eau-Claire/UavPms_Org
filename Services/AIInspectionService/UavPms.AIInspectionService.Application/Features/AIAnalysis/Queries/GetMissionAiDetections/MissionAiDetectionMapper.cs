@@ -4,13 +4,18 @@ using System.Text.Json;
 using NetTopologySuite.Geometries;
 using UavPms.AIInspectionService.Application.Common.Utilities;
 using UavPms.AIInspectionService.Domain.Entities;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.AIInspectionService.Application.Features.AIAnalysis.Queries.GetMissionAiDetections;
 
 public static class MissionAiDetectionMapper
 {
     public static MissionAiDetectionDto MapDetection(DetectedAnomaly anomaly)
+        => MapDetection(anomaly, null);
+
+    public static MissionAiDetectionDto MapDetection(DetectedAnomaly anomaly, IMediaUrlSigner? urlSigner)
     {
+        var signer = urlSigner ?? NoOpMediaUrlSigner.Instance;
         return new MissionAiDetectionDto
         {
             Id = anomaly.Id,
@@ -29,10 +34,10 @@ public static class MissionAiDetectionMapper
             Confidence = anomaly.ConfidenceScore,
             FrameIndex = anomaly.FrameIndex,
             Timestamp = anomaly.FrameTimeSeconds,
-            ImageUrl = string.IsNullOrWhiteSpace(anomaly.ImageUrl)
+            ImageUrl = signer.Sign(string.IsNullOrWhiteSpace(anomaly.ImageUrl)
                 ? anomaly.Media?.FileUrl
-                : anomaly.ImageUrl,
-            CropUrl = anomaly.CropUrl,
+                : anomaly.ImageUrl),
+            CropUrl = signer.Sign(anomaly.CropUrl),
             Gps = MapGps(anomaly.Location),
             TargetAssetType = anomaly.TargetAssetType ?? (anomaly.TowerId.HasValue ? DetectedAnomaly.AssetTypeTower : (anomaly.SpanId.HasValue ? DetectedAnomaly.AssetTypeSpan : null)),
             TowerId = anomaly.TowerId,

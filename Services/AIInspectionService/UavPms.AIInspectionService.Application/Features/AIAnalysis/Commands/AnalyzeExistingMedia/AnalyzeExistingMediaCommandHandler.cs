@@ -12,6 +12,7 @@ using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Media;
+using UavPms.Shared.Contracts.Settings;
 
 using UavPms.AIInspectionService.Application.Common.Security;
 
@@ -27,6 +28,7 @@ public class AnalyzeExistingMediaCommandHandler
     private readonly ICurrentUserServices _currentUser;
     private readonly IMissionAccessPolicy _accessPolicy;
     private readonly ILogger<AnalyzeExistingMediaCommandHandler> _logger;
+    private readonly IMediaUrlSigner _urlSigner;
 
     [ActivatorUtilitiesConstructor]
     public AnalyzeExistingMediaCommandHandler(
@@ -38,7 +40,8 @@ public class AnalyzeExistingMediaCommandHandler
         ICurrentUserServices currentUser,
         IMissionAccessPolicy accessPolicy,
         IGenericRepository<OutboxMessage> outboxRepository,
-        ILogger<AnalyzeExistingMediaCommandHandler> logger)
+        ILogger<AnalyzeExistingMediaCommandHandler> logger,
+        IMediaUrlSigner? urlSigner = null)
     {
         _missionRepository = missionRepository;
         _mediaRepository = mediaRepository;
@@ -47,6 +50,7 @@ public class AnalyzeExistingMediaCommandHandler
         _currentUser = currentUser;
         _accessPolicy = accessPolicy;
         _logger = logger;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     public AnalyzeExistingMediaCommandHandler(
@@ -59,7 +63,7 @@ public class AnalyzeExistingMediaCommandHandler
         IMissionAccessPolicy accessPolicy,
         ILogger<AnalyzeExistingMediaCommandHandler> logger)
         : this(missionRepository, mediaRepository, runRepository, unitOfWork, eventPublisher,
-            currentUser, accessPolicy, null!, logger) { }
+            currentUser, accessPolicy, null!, logger, null) { }
 
     public async Task<AIAnalysisReanalysisResult> Handle(
         AnalyzeExistingMediaCommand request,
@@ -140,7 +144,7 @@ public class AnalyzeExistingMediaCommandHandler
             MissionId = media.MissionId ?? request.MissionId,
             TowerId = media.TowerId,
             ExecutionLocation = run.ExecutionLocation,
-            FileUrl = media.FileUrl,
+            FileUrl = _urlSigner.Sign(media.FileUrl) ?? media.FileUrl,
             MediaType = media.MediaType,
             AnalysisType = run.AnalysisType,
             Status = run.Status,

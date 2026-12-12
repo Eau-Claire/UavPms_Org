@@ -16,6 +16,7 @@ using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Interfaces;
 using UavPms.Shared.Contracts.Media;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.AIInspectionService.Application.Features.MediaReview;
 
@@ -48,6 +49,7 @@ public sealed class CreateManualAnomalyCommandHandler : IRequestHandler<CreateMa
     private readonly IMissionAccessPolicy _accessPolicy;
     private readonly ISystemSettingService _settings;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IMediaUrlSigner _urlSigner;
 
     public CreateManualAnomalyCommandHandler(
         IGenericRepository<Mission> missionRepo,
@@ -64,8 +66,10 @@ public sealed class CreateManualAnomalyCommandHandler : IRequestHandler<CreateMa
         ICurrentUserServices currentUser,
         IMissionAccessPolicy accessPolicy,
         ISystemSettingService settings,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IMediaUrlSigner? urlSigner = null)
     {
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
         _missionRepo = missionRepo;
         _mediaRepo = mediaRepo;
         _anomalyRepo = anomalyRepo;
@@ -155,7 +159,7 @@ public sealed class CreateManualAnomalyCommandHandler : IRequestHandler<CreateMa
         anomaly.Tower = tower;
         anomaly.Span = span;
 
-        var dto = MissionAiDetectionMapper.MapDetection(anomaly);
+        var dto = MissionAiDetectionMapper.MapDetection(anomaly, _urlSigner);
         dto.MaintenanceTaskId = createdTicketId;
         return dto;
     }

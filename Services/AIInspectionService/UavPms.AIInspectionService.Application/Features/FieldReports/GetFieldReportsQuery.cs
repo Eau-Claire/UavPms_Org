@@ -7,6 +7,7 @@ using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Constants;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.AIInspectionService.Application.Features.FieldReports;
 
@@ -24,15 +25,18 @@ public sealed class GetFieldReportsQueryHandler : IRequestHandler<GetFieldReport
     private readonly IAnomalyRepository _anomalyRepo;
     private readonly IGenericRepository<UserGeographicScope> _scopeRepo;
     private readonly ICurrentUserServices _currentUser;
+    private readonly IMediaUrlSigner _urlSigner;
 
     public GetFieldReportsQueryHandler(
         IAnomalyRepository anomalyRepo,
         IGenericRepository<UserGeographicScope> scopeRepo,
-        ICurrentUserServices currentUser)
+        ICurrentUserServices currentUser,
+        IMediaUrlSigner? urlSigner = null)
     {
         _anomalyRepo = anomalyRepo;
         _scopeRepo = scopeRepo;
         _currentUser = currentUser;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     public async Task<PagedFieldReportsDto> Handle(GetFieldReportsQuery request, CancellationToken cancellationToken)
@@ -89,7 +93,7 @@ public sealed class GetFieldReportsQueryHandler : IRequestHandler<GetFieldReport
                 .OrderBy(am => am.DisplayOrder)
                 .Select(am => new FieldReportMediaItemDto(
                     am.MediaId,
-                    am.Media!.FileUrl,
+                    _urlSigner.Sign(am.Media!.FileUrl) ?? am.Media!.FileUrl,
                     am.Media.MediaType,
                     am.Media.Source,
                     am.DisplayOrder))

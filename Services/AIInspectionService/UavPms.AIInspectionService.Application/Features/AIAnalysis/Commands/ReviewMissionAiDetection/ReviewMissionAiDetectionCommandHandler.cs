@@ -18,6 +18,7 @@ using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Interfaces;
 using UavPms.Shared.Contracts.Media;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.AIInspectionService.Application.Features.AIAnalysis.Commands.ReviewMissionAiDetection;
 
@@ -38,6 +39,7 @@ public class ReviewMissionAiDetectionCommandHandler
     private readonly IUserRepository? _userRepository;
     private readonly IGenericRepository<Tower>? _towerRepository;
     private readonly IGenericRepository<TransmissionLine>? _lineRepository;
+    private readonly IMediaUrlSigner _urlSigner;
 
     [ActivatorUtilitiesConstructor]
     public ReviewMissionAiDetectionCommandHandler(
@@ -55,8 +57,10 @@ public class ReviewMissionAiDetectionCommandHandler
         IGenericRepository<Span>? spanRepository = null,
         IUserRepository? userRepository = null,
         IGenericRepository<Tower>? towerRepository = null,
-        IGenericRepository<TransmissionLine>? lineRepository = null)
+        IGenericRepository<TransmissionLine>? lineRepository = null,
+        IMediaUrlSigner? urlSigner = null)
     {
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
         _anomalyRepository = anomalyRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
@@ -176,7 +180,7 @@ public class ReviewMissionAiDetectionCommandHandler
         if (publishConfirmed && _outboxRepository == null && _eventPublisher != null)
             await _eventPublisher.PublishAsync(ConfirmedAnomalySideEffects.CreateConfirmedEvent(anomaly));
 
-        var dto = MissionAiDetectionMapper.MapDetection(anomaly);
+        var dto = MissionAiDetectionMapper.MapDetection(anomaly, _urlSigner);
         dto.MaintenanceTaskId = createdTaskId;
         return dto;
     }

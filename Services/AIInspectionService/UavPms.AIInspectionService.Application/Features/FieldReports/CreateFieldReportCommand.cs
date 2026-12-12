@@ -17,6 +17,7 @@ using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Interfaces;
 using UavPms.Shared.Contracts.Media;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.AIInspectionService.Application.Features.FieldReports;
 
@@ -52,6 +53,7 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
     private readonly ISystemSettingService _settings;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IConfiguration? _configuration;
+    private readonly IMediaUrlSigner _urlSigner;
 
     public CreateFieldReportCommandHandler(
         IAnomalyRepository anomalyRepo,
@@ -71,8 +73,10 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
         IMissionAccessPolicy accessPolicy,
         ISystemSettingService settings,
         IUnitOfWork unitOfWork,
-        IConfiguration? configuration = null)
+        IConfiguration? configuration = null,
+        IMediaUrlSigner? urlSigner = null)
     {
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
         _anomalyRepo = anomalyRepo;
         _mediaRepo = mediaRepo;
         _anomalyMediaRepo = anomalyMediaRepo;
@@ -147,7 +151,7 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
                 DisplayOrder = i,
                 CreatedAt = now
             });
-            mediaDtos.Add(new FieldReportMediaItemDto(media.Id, media.FileUrl, media.MediaType, media.Source, i));
+            mediaDtos.Add(new FieldReportMediaItemDto(media.Id, _urlSigner.Sign(media.FileUrl) ?? media.FileUrl, media.MediaType, media.Source, i));
         }
 
         if (AnomalySeverityRules.IsEmergency(category.IsEmergencyClass, severity))

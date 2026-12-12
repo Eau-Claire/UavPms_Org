@@ -140,10 +140,12 @@ public static class DependencyInjection
         if (minio.IsConfigured)
         {
             services.AddSingleton(_ => MinioFileStorageService.CreateClient(minio));
+            services.AddSingleton<IMediaUrlSigner>(new MinioMediaUrlSigner(minio));
             services.AddScoped<IFileStorageService, MinioFileStorageService>();
         }
         else
         {
+            services.AddSingleton<IMediaUrlSigner>(NoOpMediaUrlSigner.Instance);
             services.AddScoped<IFileStorageService, LocalFileStorageService>();
         }
 

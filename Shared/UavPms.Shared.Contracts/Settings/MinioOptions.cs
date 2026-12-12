@@ -23,6 +23,14 @@ public class MinioOptions
     /// </summary>
     public string? PublicBaseUrl { get; set; }
 
+    /// <summary>Presigned GET URL lifetime in seconds; defaults to 600s (10 minutes).</summary>
+    public int PresignedUrlExpirySeconds { get; set; } = 600;
+
+    /// <summary>Opt-in flag to attach anonymous read policy when creating a new bucket; default false keeps buckets private.</summary>
+    public bool PublicReadBucketOnCreate { get; set; }
+
+    public int ResolvedPresignedUrlExpirySeconds => PresignedUrlExpirySeconds > 0 ? Math.Clamp(PresignedUrlExpirySeconds, 1, 604800) : 600;
+
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(Endpoint) && !string.IsNullOrWhiteSpace(AccessKey) && !string.IsNullOrWhiteSpace(SecretKey);
 

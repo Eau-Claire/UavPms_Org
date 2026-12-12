@@ -16,6 +16,7 @@ using UavPms.OperationsService.Application.Common.Utilities;
 using UavPms.OperationsService.Domain.Enums;
 using System.Text.Json;
 using UavPms.Shared.Contracts.Constants;
+using UavPms.Shared.Contracts.Settings;
 using InspectionMediaStates = UavPms.Shared.Contracts.Media.InspectionMediaStates;
 using VideoGpsTrack = UavPms.Shared.Contracts.Media.VideoGpsTrack;
 
@@ -39,6 +40,7 @@ public class UploadInspectionImageCommandHandler
     private readonly IMissionRealtimeNotifier? _notifier;
     private readonly IOriginalMediaWriteGate? _originalMediaWriteGate;
     private readonly ILogger<UploadInspectionImageCommandHandler> _logger;
+    private readonly IMediaUrlSigner _urlSigner;
 
     public UploadInspectionImageCommandHandler(
         IGenericRepository<Mission> missionRepository,
@@ -53,7 +55,8 @@ public class UploadInspectionImageCommandHandler
         IGenericRepository<MissionAssignment> assignmentRepository,
         IGenericRepository<UserGeographicScope> scopeRepository,
         IMissionRealtimeNotifier? notifier = null,
-        IOriginalMediaWriteGate? originalMediaWriteGate = null)
+        IOriginalMediaWriteGate? originalMediaWriteGate = null,
+        IMediaUrlSigner? urlSigner = null)
     {
         _missionRepository = missionRepository;
         _towerRepository = towerRepository;
@@ -68,6 +71,7 @@ public class UploadInspectionImageCommandHandler
         _notifier = notifier;
         _originalMediaWriteGate = originalMediaWriteGate;
         _logger = logger;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     /// <summary>
@@ -161,7 +165,7 @@ public class UploadInspectionImageCommandHandler
             if (duplicate != null)
             {
                 _logger.LogInformation("Duplicate inspection media upload: Checksum={Checksum}, MediaId={MediaId}", checksum, duplicate.Id);
-                return UploadInspectionImageResult.From(duplicate, isDuplicate: true);
+                return SignResult(UploadInspectionImageResult.From(duplicate, isDuplicate: true));
             }
         }
 
@@ -278,7 +282,7 @@ public class UploadInspectionImageCommandHandler
             await TryDeleteOrphanAsync(fileUrl, cancellationToken);
             if (concurrent != null)
             {
-                return UploadInspectionImageResult.From(concurrent, isDuplicate: true);
+                return SignResult(UploadInspectionImageResult.From(concurrent, isDuplicate: true));
             }
             throw new InfrastructureOperationException("DATABASE_FAILURE", "Failed to persist inspection media.", ex);
         }
@@ -306,7 +310,13 @@ public class UploadInspectionImageCommandHandler
             "Inspection image uploaded: MediaId={MediaId}, MissionId={MissionId}",
             media.Id, media.MissionId);
 
-        return UploadInspectionImageResult.From(media);
+        return SignResult(UploadInspectionImageResult.From(media));
+    }
+
+    private UploadInspectionImageResult SignResult(UploadInspectionImageResult result)
+    {
+        result.FileUrl = _urlSigner.Sign(result.FileUrl) ?? result.FileUrl;
+        return result;
     }
 
     private async Task PersistMediaAsync(InspectionMedia media, OutboxMessage outboxMessage, CancellationToken cancellationToken)

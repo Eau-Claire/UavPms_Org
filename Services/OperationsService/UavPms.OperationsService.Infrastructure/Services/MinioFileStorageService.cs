@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -17,7 +18,7 @@ namespace UavPms.OperationsService.Infrastructure.Services;
 public class MinioFileStorageService : IFileStorageService
 {
     private static readonly SemaphoreSlim BucketLock = new(1, 1);
-    private static volatile bool _bucketReady;
+    private static readonly ConcurrentDictionary<string, byte> ReadyBuckets = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly IAmazonS3 _s3;
     private readonly MinioOptions _options;
@@ -73,12 +74,18 @@ public class MinioFileStorageService : IFileStorageService
     public async Task DeleteImageAsync(string imagePath, CancellationToken cancellationToken = default)
     {
         var prefix = $"{_options.ResolvedPublicBaseUrl}/{_options.Bucket}/";
-        if (string.IsNullOrWhiteSpace(imagePath) || !imagePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(imagePath))
         {
             return;
         }
 
-        var objectName = Uri.UnescapeDataString(imagePath[prefix.Length..]);
+        var pathOnly = imagePath.Split('?', '#')[0];
+        if (!pathOnly.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var objectName = Uri.UnescapeDataString(pathOnly[prefix.Length..]);
         try
         {
             await _s3.DeleteObjectAsync(_options.Bucket, objectName, cancellationToken);
@@ -90,29 +97,37 @@ public class MinioFileStorageService : IFileStorageService
     }
 
     /// <summary>
-    /// Creates the bucket on first use with anonymous read on objects (no listing), because clients and the
-    /// AI worker open the returned URLs directly. An existing bucket's policy is left to the operator.
+    /// Creates the bucket on first use (private by default per BE-REQ-222; public read only when opted in).
+    /// Existing bucket policies are left untouched.
     /// </summary>
     private async Task EnsureBucketAsync(CancellationToken cancellationToken)
     {
-        if (_bucketReady) return;
+        var bucketCacheKey = $"{_options.Endpoint.Trim()}|{_options.Bucket}";
+        if (ReadyBuckets.ContainsKey(bucketCacheKey)) return;
         await BucketLock.WaitAsync(cancellationToken);
         try
         {
-            if (_bucketReady) return;
+            if (ReadyBuckets.ContainsKey(bucketCacheKey)) return;
             if (!await AmazonS3Util.DoesS3BucketExistV2Async(_s3, _options.Bucket))
             {
                 await _s3.PutBucketAsync(new PutBucketRequest { BucketName = _options.Bucket }, cancellationToken);
-                await _s3.PutBucketPolicyAsync(new PutBucketPolicyRequest
+                if (_options.PublicReadBucketOnCreate)
                 {
-                    BucketName = _options.Bucket,
-                    Policy = $$"""
-                        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::{{_options.Bucket}}/*"]}]}
-                        """,
-                }, cancellationToken);
-                _logger.LogInformation("Created MinIO bucket {Bucket} with public read on objects", _options.Bucket);
+                    await _s3.PutBucketPolicyAsync(new PutBucketPolicyRequest
+                    {
+                        BucketName = _options.Bucket,
+                        Policy = $$"""
+                            {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::{{_options.Bucket}}/*"]}]}
+                            """,
+                    }, cancellationToken);
+                    _logger.LogInformation("Created MinIO bucket {Bucket} with public read on objects", _options.Bucket);
+                }
+                else
+                {
+                    _logger.LogInformation("Created private MinIO bucket {Bucket}", _options.Bucket);
+                }
             }
-            _bucketReady = true;
+            ReadyBuckets[bucketCacheKey] = 0;
         }
         finally
         {

@@ -7,6 +7,7 @@ using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
 using UavPms.AIInspectionService.Application.Common.Security;
 using UavPms.AIInspectionService.Domain.Entities;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.AIInspectionService.Application.Features.AIAnalysis.Queries.GetMissionAiDetections;
 
@@ -16,15 +17,18 @@ public class GetMissionAiDetectionsQueryHandler
     private readonly IInspectionMediaRepository _inspectionMediaRepository;
     private readonly IGenericRepository<Mission> _missionRepository;
     private readonly IMissionAccessPolicy _accessPolicy;
+    private readonly IMediaUrlSigner _urlSigner;
 
     public GetMissionAiDetectionsQueryHandler(
         IInspectionMediaRepository inspectionMediaRepository,
         IGenericRepository<Mission> missionRepository,
-        IMissionAccessPolicy accessPolicy)
+        IMissionAccessPolicy accessPolicy,
+        IMediaUrlSigner? urlSigner = null)
     {
         _inspectionMediaRepository = inspectionMediaRepository;
         _missionRepository = missionRepository;
         _accessPolicy = accessPolicy;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     public async Task<IReadOnlyList<MissionAiDetectionMediaDto>> Handle(
@@ -61,7 +65,7 @@ public class GetMissionAiDetectionsQueryHandler
                     MissionId = media.MissionId ?? request.MissionId,
                     TowerId = media.TowerId,
                     MediaType = media.MediaType,
-                    FileUrl = media.FileUrl,
+                    FileUrl = _urlSigner.Sign(media.FileUrl) ?? media.FileUrl,
                     AiSource = MissionAiDetectionMapper.ResolveMediaAiSource(media),
                     ValidationStatus = media.ValidationStatus,
                     CapturedAt = media.CapturedAt,
@@ -69,7 +73,7 @@ public class GetMissionAiDetectionsQueryHandler
                     DetectionCount = orderedDetections.Count,
                     VideoMetadata = MissionAiDetectionMapper.MapVideoMetadata(media),
                     Detections = orderedDetections
-                        .Select(MissionAiDetectionMapper.MapDetection)
+                        .Select(detection => MissionAiDetectionMapper.MapDetection(detection, _urlSigner))
                         .ToList()
                 };
             })

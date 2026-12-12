@@ -5,16 +5,19 @@ using System.Threading.Tasks;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
 using UavPms.OperationsService.Application.Features.Monitor.DTOs;
 using UavPms.OperationsService.Application.Common.DTOs;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.OperationsService.Application.Features.Monitor.Queries.GetRecentDefects;
 
 public class GetRecentDefectsQueryHandler : IRequestHandler<GetRecentDefectsQuery, RecentDefectsResponse>
 {
     private readonly IMonitorRepository _monitorRepository;
+    private readonly IMediaUrlSigner _urlSigner;
 
-    public GetRecentDefectsQueryHandler(IMonitorRepository monitorRepository)
+    public GetRecentDefectsQueryHandler(IMonitorRepository monitorRepository, IMediaUrlSigner? urlSigner = null)
     {
         _monitorRepository = monitorRepository;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     public async Task<RecentDefectsResponse> Handle(GetRecentDefectsQuery request, CancellationToken cancellationToken)
@@ -25,7 +28,7 @@ public class GetRecentDefectsQueryHandler : IRequestHandler<GetRecentDefectsQuer
             x.InspectionId,
             x.MissionId,
             x.MissionTitle,
-            x.ImageUrl,
+            _urlSigner.Sign(x.ImageUrl) ?? string.Empty,
             x.DefectType,
             x.DetectedAt,
             x.InspectionId,

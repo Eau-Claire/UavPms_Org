@@ -356,7 +356,7 @@ public sealed class Be222PrivateMediaGate5Tests(PostgresFixture pg) : IDisposabl
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand($"""
             SELECT COUNT(*) FROM "InspectionMedia" WHERE "MissionId" = @mid AND "FileUrl" LIKE '%X-Amz-Signature%';
-            SELECT COUNT(*) FROM "OutboxMessages" WHERE "Payload" LIKE '%X-Amz-Signature%';
+            SELECT COUNT(*) FROM "OutboxMessages" WHERE "Payload"::text LIKE '%X-Amz-Signature%';
             """, conn);
         cmd.Parameters.AddWithValue("mid", w.MissionId);
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -417,11 +417,11 @@ public sealed class Be222PrivateMediaGate5Tests(PostgresFixture pg) : IDisposabl
         var towerJson = JsonDocument.Parse(await towerResp.Content.ReadAsStringAsync()).RootElement.GetProperty("data");
         var tAnom = towerJson.GetProperty("anomalies").EnumerateArray().First(x => x.GetProperty("id").GetGuid() == w.AnomalyId);
         AssertSignedManagedUrl(tAnom.GetProperty("imageUrl").GetString(), BrowserBaseUrl, TestBucket, 120);
-        var tProof = towerJson.GetProperty("maintenanceTickets").EnumerateArray().First(x => x.GetProperty("id").GetGuid() == w.TicketId)
+        var tProof = towerJson.GetProperty("maintenanceHistory").EnumerateArray().First(x => x.GetProperty("id").GetGuid() == w.TicketId)
             .GetProperty("proofs").EnumerateArray().First(x => x.GetProperty("id").GetGuid() == w.ProofId);
         AssertSignedManagedUrl(tProof.GetProperty("fileUrl").GetString(), BrowserBaseUrl, TestBucket, 120);
 
-        var histResp = await manager.GetAsync($"/api/v1/monitor/inspection-history?missionId={w.MissionId}");
+        var histResp = await manager.GetAsync($"/api/v1/monitor/inspections?missionId={w.MissionId}");
         histResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var histItems = JsonDocument.Parse(await histResp.Content.ReadAsStringAsync()).RootElement.GetProperty("data").GetProperty("items").EnumerateArray().ToList();
         var histManaged = histItems.Single(x => x.GetProperty("inspectionId").GetGuid() == w.ManagedMediaId);
@@ -493,7 +493,7 @@ public sealed class Be222PrivateMediaGate5Tests(PostgresFixture pg) : IDisposabl
             var uploadResp = await inspector.PostAsync($"/api/v1/missions/{w.MissionId}/media", form);
             uploadResp.StatusCode.Should().Be(HttpStatusCode.OK);
             var data = JsonDocument.Parse(await uploadResp.Content.ReadAsStringAsync()).RootElement.GetProperty("data");
-            uploadedMediaId = data.GetProperty("id").GetGuid();
+            uploadedMediaId = data.GetProperty("mediaId").GetGuid();
             signedUrl = data.GetProperty("fileUrl").GetString()!;
         }
 

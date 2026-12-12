@@ -10,6 +10,7 @@ using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Media;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.AIInspectionService.Application.Features.MediaReview;
 
@@ -33,6 +34,7 @@ public sealed class CreateCapturedFrameCommandHandler : IRequestHandler<CreateCa
     private readonly ICurrentUserServices _currentUser;
     private readonly IMissionAccessPolicy _accessPolicy;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IMediaUrlSigner _urlSigner;
 
     public CreateCapturedFrameCommandHandler(
         IGenericRepository<Mission> missionRepo,
@@ -40,7 +42,8 @@ public sealed class CreateCapturedFrameCommandHandler : IRequestHandler<CreateCa
         IFileStorageService fileStorage,
         ICurrentUserServices currentUser,
         IMissionAccessPolicy accessPolicy,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IMediaUrlSigner? urlSigner = null)
     {
         _missionRepo = missionRepo;
         _mediaRepo = mediaRepo;
@@ -48,6 +51,7 @@ public sealed class CreateCapturedFrameCommandHandler : IRequestHandler<CreateCa
         _currentUser = currentUser;
         _accessPolicy = accessPolicy;
         _unitOfWork = unitOfWork;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     public async Task<CapturedFrameDto> Handle(CreateCapturedFrameCommand request, CancellationToken cancellationToken)
@@ -95,7 +99,7 @@ public sealed class CreateCapturedFrameCommandHandler : IRequestHandler<CreateCa
             frame.TowerId,
             frame.Source,
             frame.MediaType,
-            frame.FileUrl,
+            _urlSigner.Sign(frame.FileUrl) ?? frame.FileUrl,
             frame.ParentMediaId,
             frame.TimestampSeconds,
             frame.AiProcessingStatus,

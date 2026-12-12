@@ -8,6 +8,7 @@ using UavPms.OperationsService.Application.Features.Towers.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.OperationsService.Application.Features.Towers.Queries;
 
@@ -107,17 +108,20 @@ public class GetTowerHistoryQueryHandler : IRequestHandler<GetTowerHistoryQuery,
     private readonly IAnomalyRepository _anomalyRepository;
     private readonly IMaintenanceTicketRepository _ticketRepository;
     private readonly IInspectionMediaRepository _mediaRepository;
+    private readonly IMediaUrlSigner _urlSigner;
 
     public GetTowerHistoryQueryHandler(
         ITowerRepository towerRepository,
         IAnomalyRepository anomalyRepository,
         IMaintenanceTicketRepository ticketRepository,
-        IInspectionMediaRepository mediaRepository)
+        IInspectionMediaRepository mediaRepository,
+        IMediaUrlSigner? urlSigner = null)
     {
         _towerRepository = towerRepository;
         _anomalyRepository = anomalyRepository;
         _ticketRepository = ticketRepository;
         _mediaRepository = mediaRepository;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     public async Task<TowerHistoryDto> Handle(GetTowerHistoryQuery request, CancellationToken cancellationToken)
@@ -169,8 +173,8 @@ public class GetTowerHistoryQueryHandler : IRequestHandler<GetTowerHistoryQuery,
                 a.ConfidenceScore,
                 a.ValidationStatus,
                 a.AnalysisRun?.ModelName ?? DetectedAnomaly.ManualSource,
-                a.ImageUrl,
-                a.CropUrl,
+                _urlSigner.Sign(a.ImageUrl),
+                _urlSigner.Sign(a.CropUrl),
                 a.CreatedAt,
                 a.ValidatedAt)).ToList(),
             tickets.Select(t => new TowerMaintenanceDto(
@@ -187,7 +191,7 @@ public class GetTowerHistoryQueryHandler : IRequestHandler<GetTowerHistoryQuery,
                 t.StartedAt,
                 t.ResolvedAt,
                 t.MaintenanceProofs.Where(p => !p.IsDeleted)
-                    .Select(p => new TowerMaintenanceProofDto(p.Id, p.ProofType, p.FileUrl, p.TechnicianNotes, p.UploadedAt)).ToList()))
+                    .Select(p => new TowerMaintenanceProofDto(p.Id, p.ProofType, _urlSigner.Sign(p.FileUrl) ?? p.FileUrl, p.TechnicianNotes, p.UploadedAt)).ToList()))
                 .ToList(),
             stats,
             Pagination(request, anomalyTotal),
