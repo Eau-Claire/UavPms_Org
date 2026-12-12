@@ -239,7 +239,10 @@ public class AssessmentEvaluationTests
             site = await SeedSiteAsync(db);
             // Cột không tọa độ nằm ngay trước T0 trên tuyến dự án để vẫn liền nhau (BE-REQ-226).
             var lineId = await db.InspectionProjects.Where(p => p.Id == site.ProjectId).Select(p => p.TransmissionLineId).SingleAsync();
-            var tower = new Tower { Id = Guid.NewGuid(), RegionId = site.RegionId, TransmissionLineId = lineId, SequenceOrder = 0, TowerCode = $"T-{site.Tag}-NOGEOM" };
+            // SequenceOrder có default 1 trên DB nên 0 bị EF bỏ qua: dời cột site lên +1, cột không tọa độ đứng số 1.
+            foreach (var siteTower in await db.Towers.Where(t => site.TowerIds.Contains(t.Id)).ToListAsync())
+                siteTower.SequenceOrder += 1;
+            var tower = new Tower { Id = Guid.NewGuid(), RegionId = site.RegionId, TransmissionLineId = lineId, SequenceOrder = 1, TowerCode = $"T-{site.Tag}-NOGEOM" };
             db.Towers.Add(tower);
             await db.SaveChangesAsync();
             noGeomTower = tower.Id;

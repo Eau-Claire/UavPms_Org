@@ -264,3 +264,5 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be224Projec
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be226ProjectLineScopeGate5Tests.cs
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be226ProjectLineSchemaPostgresTests.cs
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Projects/Be226ContiguousTowerRuleUnitTests.cs
+# BE-REQ-226 (2026-12-12, OWNER-APPROVAL-226-1212b): Human Owner duyệt sửa seed Be226ProjectLineSchemaPostgresTests: thêm PasswordHash cho User
+# (Postgres NOT NULL chặn ngay lúc seed, chưa tới FK tổ hợp). Không đổi assertion.
