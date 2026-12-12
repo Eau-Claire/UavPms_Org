@@ -11,6 +11,7 @@ erDiagram
         text OverallTechnicalHealth
         timestamptz PlannedEnd
         timestamptz PlannedStart
+        uuid ProjectId FK "nullable"
         geometry ProposedBoundary
         uuid RegionId FK "-> Regions"
         text SiteFeasibilityStatus
@@ -52,6 +53,7 @@ erDiagram
         uuid Id PK
         timestamptz AcceptedAt "nullable"
         geometry Boundary
+        timestamptz CheckInOverdueNotifiedAt "nullable"
         timestamptz ConfirmationDeadline "nullable"
         text Description
         timestamptz EndedAt "nullable"
@@ -69,8 +71,8 @@ erDiagram
         timestamptz PostponedAt "nullable"
         uuid PreMissionAssessmentId FK "nullable"
         int Priority
+        uuid ProjectId FK "nullable"
         uuid RegionId FK "-> Regions, nullable"
-        uuid ScheduleId FK "nullable"
         timestamptz StartedAt "nullable"
         text Status
         text Title
@@ -79,9 +81,7 @@ erDiagram
     }
     MissionTargets {
         uuid Id PK
-        text InspectionStatus
         uuid MissionId FK
-        text Notes
         int Sequence
         uuid TowerId FK
     }
@@ -103,13 +103,20 @@ erDiagram
         uuid MissionId PK,FK
         int CategoryId PK,FK
     }
-    InspectionSchedules {
+    InspectionProjects {
         uuid Id PK
-        bool IsActive
+        timestamptz ClosedAt "nullable"
+        uuid ClosedById FK "-> Users, nullable"
+        text Description
+        text EarlyCloseReason
+        timestamptz EndDate
+        uuid ManagerId FK "-> Users"
         text Name
-        timeonly PlannedTime
-        text RecurrenceRule
+        text ProjectCode
         uuid RegionId FK "-> Regions"
+        timestamptz StartDate
+        text Status
+        uuid TransmissionLineId FK "-> TransmissionLines, nullable"
     }
     ResourceBookings {
         uuid Id PK
@@ -139,7 +146,7 @@ erDiagram
     Missions ||--o{ MissionTargets : "MissionId"
     Towers ||--o{ MissionTargets : "TowerId"
     PreMissionAssessments |o--o{ Missions : "PreMissionAssessmentId"
-    InspectionSchedules |o--o{ Missions : "ScheduleId"
+    InspectionProjects |o--o{ Missions : "ProjectId"
     UAVs |o--o{ Missions : "UavId"
     PreMissionAssessments ||--o{ PreMissionAssessmentDrones : "AssessmentId"
     UAVs ||--o{ PreMissionAssessmentDrones : "DroneId"
@@ -147,5 +154,6 @@ erDiagram
     PreMissionAssessments ||--o{ PreMissionAssessmentPersonnel : "AssessmentId"
     PreMissionAssessments ||--o{ PreMissionAssessmentTowers : "AssessmentId"
     Towers ||--o{ PreMissionAssessmentTowers : "TowerId"
+    InspectionProjects |o--o{ PreMissionAssessments : "ProjectId"
     UAVs |o--o{ ResourceBookings : "DroneId"
     Missions ||--o{ ResourceBookings : "MissionId"

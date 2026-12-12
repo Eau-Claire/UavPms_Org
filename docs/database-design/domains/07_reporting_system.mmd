@@ -11,9 +11,11 @@ erDiagram
         timestamptz DateFrom "nullable"
         timestamptz DateTo "nullable"
         text Description
+        byte[] PdfBytes
         uuid RegionId FK "-> Regions, nullable"
         text RejectionReason
         text Snapshot
+        uuid SourceId "nullable"
         text Status
         text Title
         text Type
@@ -57,11 +59,18 @@ erDiagram
     OutboxMessages {
         uuid Id PK
         int Attempts
+        timestamptz DeadLetteredAt "nullable"
         text LastError
         text MessageType
+        timestamptz NextAttemptAt "nullable"
         timestamptz OccurredAt
         text Payload
         timestamptz PublishedAt "nullable"
+    }
+    ProcessedInboxEvents {
+        uuid EventId PK
+        text ConsumerName PK
+        timestamptz ProcessedAt
     }
     Missions {
         uuid Id PK

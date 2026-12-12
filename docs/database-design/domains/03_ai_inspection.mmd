@@ -4,6 +4,7 @@ title: AI inspection and defects
 erDiagram
     InspectionMedia {
         uuid Id PK
+        text AiProcessingStatus
         geometry CaptureLocation
         timestamptz CapturedAt
         text Checksum
@@ -11,9 +12,16 @@ erDiagram
         bigint FileSizeBytes "nullable"
         text FileUrl
         float Fps "nullable"
+        text GpsTrackJson
         int HeightPx "nullable"
         text MediaType
-        uuid MissionId FK
+        uuid MissionId FK "nullable"
+        uuid ParentMediaId FK "nullable"
+        text ReviewStatus
+        timestamptz ReviewedAt "nullable"
+        uuid ReviewedById FK "-> Users, nullable"
+        text Source
+        float TimestampSeconds "nullable"
         uuid TowerId FK "nullable"
         uuid UploadedBy FK "-> Users, nullable"
         text ValidationStatus
@@ -46,12 +54,19 @@ erDiagram
         int CategoryId FK
         float ConfidenceScore
         text CropUrl
+        text Description
+        timestamptz EmergencyReviewNotifiedAt "nullable"
         int FrameIndex "nullable"
         float FrameTimeSeconds "nullable"
         text ImageUrl
         point Location
-        uuid MediaId FK
+        uuid MediaId FK "nullable"
+        uuid ReportedById FK "-> Users, nullable"
+        text Severity
+        uuid SourceTicketId FK "-> MaintenanceTickets, nullable"
+        uuid SpanId FK "-> Spans, nullable"
         uuid SupersededById FK "nullable"
+        text TargetAssetType
         uuid TowerId FK "nullable"
         timestamptz ValidatedAt "nullable"
         text ValidationStatus
@@ -65,24 +80,11 @@ erDiagram
         bool IsEmergencyClass
         float SeverityWeight
     }
-    EmergencyAlerts {
+    AnomalyMedia {
         uuid Id PK
         uuid AnomalyId FK
-        text Notes
-        text Priority
-        timestamptz ReceivedAt "nullable"
-        timestamptz ResolvedAt "nullable"
-        uuid ReviewedById FK "-> Users, nullable"
-        text Status
-        timestamptz TriggeredAt
-    }
-    AlertEscalations {
-        uuid Id PK
-        uuid AlertId FK
-        timestamptz EscalatedAt
-        uuid EscalatedBy FK "-> Users"
-        uuid EscalatedTo FK "-> Users"
-        text Reason
+        int DisplayOrder
+        uuid MediaId FK
     }
     Missions {
         uuid Id PK
@@ -95,12 +97,13 @@ erDiagram
     }
     InspectionMedia ||--o{ AIAnalysisRuns : "MediaId"
     UAVs |o--o{ AIAnalysisRuns : "UavId"
-    EmergencyAlerts ||--o{ AlertEscalations : "AlertId"
+    DetectedAnomalies ||--o{ AnomalyMedia : "AnomalyId"
+    InspectionMedia ||--o{ AnomalyMedia : "MediaId"
     AIAnalysisRuns |o--o{ DetectedAnomalies : "AnalysisRunId+MediaId"
     DefectCategories ||--o{ DetectedAnomalies : "CategoryId"
-    InspectionMedia ||--o{ DetectedAnomalies : "MediaId"
+    InspectionMedia |o--o{ DetectedAnomalies : "MediaId"
     DetectedAnomalies |o--o{ DetectedAnomalies : "SupersededById"
     Towers |o--o{ DetectedAnomalies : "TowerId"
-    DetectedAnomalies ||--o{ EmergencyAlerts : "AnomalyId"
-    Missions ||--o{ InspectionMedia : "MissionId"
+    Missions |o--o{ InspectionMedia : "MissionId"
+    InspectionMedia |o--o{ InspectionMedia : "ParentMediaId"
     Towers |o--o{ InspectionMedia : "TowerId"

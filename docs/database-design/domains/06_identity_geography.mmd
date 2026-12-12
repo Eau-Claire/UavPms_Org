@@ -45,22 +45,52 @@ erDiagram
     Regions {
         uuid Id PK
         text Code
+        text Description
         geometry Geom
+        bool IsActive
         text Name
         uuid ParentId FK "nullable"
         text Type
+    }
+    TransmissionLines {
+        uuid Id PK
+        text Description
+        bool IsActive
+        text LineCode
+        text Name
+        uuid RegionId FK
+        int VoltageKv
     }
     Towers {
         uuid Id PK
         text Address
         geometry Geom
-        text PoleType
+        bool IsActive
         uuid RegionId FK
+        int SequenceOrder
         text TowerCode
+        text TowerType
+        uuid TransmissionLineId FK "nullable"
+    }
+    Spans {
+        uuid Id PK
+        uuid FromTowerId FK
+        linestring Geom
+        bool IsActive
+        float LengthMeters
+        int SequenceOrder
+        text SpanCode
+        uuid ToTowerId FK
+        uuid TransmissionLineId FK
     }
     Users ||--o{ RefreshTokens : "UserId"
     Regions |o--o{ Regions : "ParentId"
+    Towers ||--o{ Spans : "FromTowerId"
+    Towers ||--o{ Spans : "ToTowerId"
+    TransmissionLines ||--o{ Spans : "TransmissionLineId"
     Regions ||--o{ Towers : "RegionId"
+    TransmissionLines |o--o{ Towers : "TransmissionLineId"
+    Regions ||--o{ TransmissionLines : "RegionId"
     Users ||--o{ TrustedDevices : "UserId"
     Regions ||--o{ UserGeographicScopes : "RegionId"
     Users ||--o{ UserGeographicScopes : "UserId"

@@ -24,23 +24,23 @@ DOMAINS = {
     "01_mission_planning": ("Mission planning (MF01 assessment -> mission)", [
         "PreMissionAssessments", "PreMissionAssessmentTowers", "PreMissionAssessmentDrones",
         "PreMissionAssessmentPersonnel", "Missions", "MissionTargets", "MissionAssignments",
-        "MissionPriorityDefects", "InspectionSchedules", "ResourceBookings"],
+        "MissionPriorityDefects", "InspectionProjects", "ResourceBookings"],
         ["Towers", "UAVs", "DroneTechnicalInspections", "DefectCategories"]),
     "02_mission_execution": ("Mission execution", [
         "MissionCheckIns", "MissionFlightLogs", "MissionCommunicationLogs",
-        "DroneHandovers", "IncidentReports"], ["Missions", "UAVs", "Towers"]),
+        "IncidentReports"], ["Missions", "UAVs", "Towers"]),
     "03_ai_inspection": ("AI inspection and defects", [
         "InspectionMedia", "AIAnalysisRuns", "DetectedAnomalies", "DefectCategories",
-        "EmergencyAlerts", "AlertEscalations"], ["Missions", "Towers", "UAVs"]),
+        "AnomalyMedia"], ["Missions", "Towers", "UAVs"]),
     "04_maintenance": ("Maintenance", [
-        "MaintenanceTickets", "MaintenanceProofs", "MaterialLogs"], ["DetectedAnomalies"]),
+        "MaintenanceTickets", "MaintenanceProofs", "MaintenanceTicketReworks"], ["DetectedAnomalies"]),
     "05_drone_fleet": ("Drone fleet and technical readiness", [
         "UAVs", "DroneTechnicalInspections", "DroneTechnicalMetrics", "DroneFlightControllers"], []),
     "06_identity_geography": ("Identity, access and geography", [
         "Users", "Roles", "UserRoles", "RefreshTokens", "TrustedDevices", "UserGeographicScopes",
-        "Regions", "Towers"], []),
+        "Regions", "TransmissionLines", "Towers", "Spans"], []),
     "07_reporting_system": ("Reporting, notifications and system", [
-        "Reports", "ReportMissions", "Notifications", "AuditLogs", "SystemSettings", "OutboxMessages"],
+        "Reports", "ReportMissions", "Notifications", "AuditLogs", "SystemSettings", "OutboxMessages", "ProcessedInboxEvents"],
         ["Missions"]),
 }
 

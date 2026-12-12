@@ -27,19 +27,6 @@ erDiagram
         uuid SenderId FK "-> Users, nullable"
         text Type
     }
-    DroneHandovers {
-        uuid Id PK
-        text Condition
-        uuid DroneId FK
-        uuid HandedOverBy FK "-> Users"
-        text InitialChecklist
-        uuid MissionId FK
-        timestamptz ReceivedAt
-        uuid ReceivedBy FK "-> Users"
-        text ReturnChecklist
-        timestamptz ReturnedAt "nullable"
-        text Status
-    }
     IncidentReports {
         uuid Id PK
         text Description
@@ -60,8 +47,6 @@ erDiagram
     Towers {
         uuid Id PK
     }
-    UAVs ||--o{ DroneHandovers : "DroneId"
-    Missions ||--o{ DroneHandovers : "MissionId"
     Missions ||--o{ IncidentReports : "MissionId"
     Towers |o--o{ IncidentReports : "TowerId"
     Missions ||--o{ MissionCheckIns : "MissionId"

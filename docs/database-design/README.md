@@ -13,7 +13,6 @@ This section describes the PostgreSQL/PostGIS schema represented by the reposito
 | 05 | [Services/OperationsService/UavPms.OperationsService.Infrastructure/Migrations/](../../Services/OperationsService/UavPms.OperationsService.Infrastructure/Migrations/) | Contains versioned schema changes, including flight controller tables, UAV extensions, and booking exclusion constraints. |
 | 06 | [Services/OperationsService/UavPms.OperationsService.Domain/Entities/](../../Services/OperationsService/UavPms.OperationsService.Domain/Entities/) | Defines entity classes mapped to database tables. |
 | 07 | [scripts/seed_local_dev.sql](../../scripts/seed_local_dev.sql) | Local development seed script; not the authoritative schema specification. |
-| 08 | [scripts/production_dump.sql](../../scripts/production_dump.sql) | Existing SQL dump artifact; not used as the current schema authority in this document. |
 
 ## 2.2. Database Table Relationships
 

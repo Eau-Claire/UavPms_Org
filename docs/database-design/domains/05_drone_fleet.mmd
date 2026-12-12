@@ -5,7 +5,7 @@ erDiagram
     UAVs {
         uuid Id PK
         uuid AssignedRegionId FK "-> Regions, nullable"
-        float BatteryLevel
+        float BatteryLevel "nullable"
         text CameraPayloadInfo
         text Category
         point CurrentLocation
@@ -13,6 +13,7 @@ erDiagram
         text FlightStatus
         timestamptz LastMaintenanceAt "nullable"
         uuid LastTechnicalInspectionId FK "nullable"
+        timestamptz LastTelemetryAt "nullable"
         text Model
         text Name
         float OperationalRangeKm
