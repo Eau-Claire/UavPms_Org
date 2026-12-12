@@ -23,7 +23,7 @@ Physical names are PascalCase (EF default). "Audit" = `CreatedAt, CreatedBy, Upd
 | `Users` | unchanged (`PasswordHash` only mapped by IdentityService). Unique `IX_Users_Email (Email)` and `IX_Users_Phone (Phone) WHERE Phone <> ''` (migration `AddUsersEmailPhoneUniqueIndexes`, run `scripts/db/cleanup_duplicate_users.sql` first) |
 | `UserGeographicScopes` | Drop `SubstationId`, `TransmissionLineId`, `ManagementUnitId`. `RegionId` is **NOT NULL**, FK → `Regions`. Unique `(UserId, RegionId)` where `NOT IsDeleted` |
 | `Regions` | Rename `RegionName` → `Name`. **V3 (`BE-REQ-208`)**: Add `IsActive bool NOT NULL DEFAULT true` (`AddRegionIsActive`). **V3 (`BE-REQ-209`)**: Add `Description varchar(500) NULL` (`AddRegionDescription`) |
-| `TransmissionLines` (V3 `BE-REQ-201`) | Khôi phục bảng tuyến 110kV: `Id, RegionId (NOT NULL FK Regions RESTRICT), LineCode varchar(50), Name varchar(150), VoltageKv int DEFAULT 110 (CHECK = 110), Description varchar(500), IsActive bool DEFAULT true` + audit. Partial unique `UX_TransmissionLines_LineCode (LineCode) WHERE NOT IsDeleted` |
+| `TransmissionLines` (V3 `BE-REQ-201`) | Khôi phục bảng tuyến 110kV: `Id, RegionId (NOT NULL FK Regions RESTRICT), LineCode varchar(50), Name varchar(150), VoltageKv int DEFAULT 110 (CHECK = 110), Description varchar(500), IsActive bool DEFAULT true` + audit. Partial unique `UX_TransmissionLines_LineCode (LineCode) WHERE NOT IsDeleted`. **V3 (`BE-REQ-226`)**: unique `UX_TransmissionLines_Id_RegionId (Id, RegionId)` làm đích FK tổ hợp từ `InspectionProjects` |
 | `Towers` | Drop `LineAssetId`, `LineCode`, `Voltage`, `RiskLevel`, `ActiveDefectsCount`, `LastInspectedAt`. `RegionId` **NOT NULL**. **V3 (`BE-REQ-201`)**: Rename `PoleType` → `TowerType` (`varchar(100) NULL`); thêm `TransmissionLineId uuid NULL` (`Q1=C`, FK `TransmissionLines` RESTRICT), `SequenceOrder int DEFAULT 1`, `IsActive bool DEFAULT true`; thay unique toàn cục `IX_Towers_TowerCode` bằng partial unique `UX_Towers_TransmissionLineId_TowerCode (TransmissionLineId, TowerCode) WHERE TransmissionLineId IS NOT NULL AND NOT IsDeleted` |
 | `Spans` (V3 `BE-REQ-201`) | Bảng khoảng cột 110kV: `Id, TransmissionLineId (FK RESTRICT), FromTowerId (FK RESTRICT), ToTowerId (FK RESTRICT), SpanCode varchar(100), SequenceOrder int, Geom geometry(LineString,4326), LengthMeters double precision, IsActive bool DEFAULT true` + audit. Partial unique `UX_Spans_ActivePair (TransmissionLineId, FromTowerId, ToTowerId) WHERE IsActive AND NOT IsDeleted`, GIST `IX_Spans_Geom`, CHECK `FromTowerId <> ToTowerId` & `LengthMeters >= 0` |
 | `UAVs` | Rename `Status` → `FlightStatus` (string enum `DroneStatus`). Drop `AssignedRegionName`, `TechnicalHealthUpdatedAt`. FK `AssignedRegionId` → `Regions`, FK `LastTechnicalInspectionId` → `DroneTechnicalInspections` |
@@ -31,13 +31,11 @@ Physical names are PascalCase (EF default). "Audit" = `CreatedAt, CreatedBy, Upd
 | `DroneTechnicalInspections` | Rename `TechnicianUserId` → `TechnicianId` |
 | `DroneTechnicalMetrics` | Drop `Critical` (use `Severity = 'Critical'`) |
 | `InspectionSchedules` | Drop `CreatedByUserId` (use audit `CreatedBy`). CHECK `CK_InspectionSchedules_RecurrenceRule` (non-blank RRULE) |
-| `InspectionProjects` (V3 `BE-REQ-202`) | Tầng Dự án kiểm tra (1 Region): `Id, ProjectCode varchar(50), Name varchar(200), Description text, RegionId (FK Regions RESTRICT), ManagerId (FK Users RESTRICT), Status varchar(30) ('Draft'/'Active'/'Completed'/'Cancelled'), StartDate timestamptz, EndDate timestamptz, EarlyCloseReason varchar(500) NULL, ClosedAt timestamptz NULL, ClosedById (FK Users RESTRICT) NULL, Version uint` + audit. Partial unique `UX_InspectionProjects_ProjectCode (ProjectCode) WHERE NOT IsDeleted` |
-| `InspectionProjectTowers` (V3 `BE-REQ-202`) | Phạm vi cột của Dự án: `Id, ProjectId (FK InspectionProjects CASCADE), TowerId (FK Towers RESTRICT), IsInspected bool DEFAULT false, LastConfirmedAt timestamptz NULL` + audit. Partial unique `UX_InspectionProjectTowers_ProjectId_TowerId (ProjectId, TowerId) WHERE NOT IsDeleted` |
+| `InspectionProjects` (V3 `BE-REQ-202`) | Tầng Dự án kiểm tra (1 Region): `Id, ProjectCode varchar(50), Name varchar(200), Description text, RegionId (FK Regions RESTRICT), ManagerId (FK Users RESTRICT), Status varchar(30) ('Draft'/'Active'/'Completed'/'Cancelled'), StartDate timestamptz, EndDate timestamptz, EarlyCloseReason varchar(500) NULL, ClosedAt timestamptz NULL, ClosedById (FK Users RESTRICT) NULL, Version uint` + audit. Partial unique `UX_InspectionProjects_ProjectCode (ProjectCode) WHERE NOT IsDeleted`. **V3 (`BE-REQ-226`)**: Add `TransmissionLineId uuid NULL` (FK `TransmissionLines` RESTRICT + FK tổ hợp `FK_InspectionProjects_TransmissionLines_LineRegion (TransmissionLineId, RegionId) → TransmissionLines(Id, RegionId)`); bắt buộc qua API, null chỉ cho dự án cũ nhiều tuyến. Phạm vi dự án = cột đang hoạt động của tuyến (đọc động) |
 | `PreMissionAssessments` | Drop `ConsumedByMissionId` (use `Missions.PreMissionAssessmentId`). **V3 (`BE-REQ-202`)**: Add `ProjectId uuid NULL` (`Q2=A`, FK `InspectionProjects` RESTRICT; nullable cho dữ liệu legacy, bắt buộc qua API V3) |
 | `PreMissionAssessmentTowers` (new) | `Id, AssessmentId, TowerId, Sequence` + audit. Unique `(AssessmentId, TowerId)` |
 | `PreMissionAssessmentPersonnel` / `PreMissionAssessmentDrones` | Drop `IsEligible` |
 | `Missions` | Drop `InspectorId`, `ScheduledStartAt`, `EmergencyReason`, `PriorityDefectsJson`, `IsOverdueNotified`. Add `OverdueNotifiedAt timestamptz NULL`. **V3 (`BE-REQ-202`)**: Add `ProjectId uuid NULL` (`Q2=A`, FK `InspectionProjects` RESTRICT, kế thừa từ MF01) |
-| `MissionSpans` (V3 `BE-REQ-202`) | Snapshot bất biến khoảng cột kề lúc Dispatch: `Id, MissionId (FK Missions CASCADE), SpanId (FK Spans RESTRICT), SpanCodeSnapshot varchar(100), SequenceOrder int, SnapshotGeom geometry(LineString,4326)` + audit. Unique `UX_MissionSpans_MissionId_SpanId (MissionId, SpanId) WHERE NOT IsDeleted`, GIST `IX_MissionSpans_SnapshotGeom` |
 | `MissionPriorityDefects` (new) | PK `(MissionId, CategoryId)`, no audit columns |
 | `MissionTargets` | `AssetId` → `TowerId` (FK `Towers`). Unique `(MissionId, TowerId)` |
 | `MissionAssignments` | Rename `AssignedByUserId` → `AssignedById` (FK `Users`) |
@@ -59,12 +57,12 @@ Physical names are PascalCase (EF default). "Audit" = `CreatedAt, CreatedBy, Upd
 
 Column lengths: the 48 server-controlled columns listed in `Persistence/Configurations/ErdColumnLengths.cs` are `varchar(n)` as in the ERD (migration `AddErdV2_2ConstraintsAndColumnLengths`); free-input columns stay `text` until the API validates their length.
 
-## Target table list — 37 business tables (+ `DroneTelemetry` = 38), per `docs/MASTER_SYSTEM_SPEC.md` §3
+## Target table list — 37 business tables, per `docs/MASTER_SYSTEM_SPEC.md` §3
 
 | Group | # | Tables |
 | :-- | :-: | :-- |
 | Identity, RBAC & Audit | 7 | Users, Roles, UserRoles, RefreshTokens, TrustedDevices, UserGeographicScopes, AuditLogs |
-| Assets & Pre-Mission | 10 (+1) | Regions, Towers, UAVs, DroneFlightControllers, DroneTechnicalInspections, DroneTechnicalMetrics, PreMissionAssessments, PreMissionAssessmentTowers, PreMissionAssessmentPersonnel, PreMissionAssessmentDrones, (+ `DroneTelemetry` **RAM-only: never written**) |
+| Assets & Pre-Mission | 10 | Regions, Towers, UAVs, DroneFlightControllers, DroneTechnicalInspections, DroneTechnicalMetrics, PreMissionAssessments, PreMissionAssessmentTowers, PreMissionAssessmentPersonnel, PreMissionAssessmentDrones |
 | Missions | 8 | Missions, MissionAssignments, MissionTargets, MissionPriorityDefects, MissionCheckIns, MissionFlightLogs, MissionCommunicationLogs, ResourceBookings |
 | AI Inspection & Review | 5 | InspectionMedia, AIAnalysisRuns, DefectCategories, DetectedAnomalies, AnomalyMedia |
 | Maintenance, Reports & System | 9 | MaintenanceTickets, MaintenanceTicketReworks, MaintenanceProofs, MaterialLogs, Reports, ReportMissions, Notifications, SystemSettings, OutboxMessages |
@@ -76,7 +74,8 @@ System tables (not counted): `__EFMigrationsHistory`, `spatial_ref_sys`, Hangfir
 | Table | State | Rule |
 | :-- | :-- | :-- |
 | `DroneHandovers` | **Dropped** (`20261123051921_DropDroneHandoversAndNormalizeAssignmentRoles`) | Never re-add (`C-03`) |
-| `DroneTelemetry` | Exists (`20261123070308_AddDroneTelemetryTable`), **no writes** | Telemetry is MQTT RAM-only (`C-04`); may be dropped later via OperationsService migration |
+| `DroneTelemetry` | **Dropped** (`20261212091302_ProjectLineScopeAndCleanup`, BE-REQ-226) | Telemetry is MQTT RAM-only (`C-04`); never re-add |
+| `InspectionProjectTowers`, `MissionSpans` | **Dropped** (`20261212091302_ProjectLineScopeAndCleanup`, BE-REQ-226; backfill tuyến dự án trước khi drop) | Phạm vi dự án đọc từ tuyến; span của nhiệm vụ = span có 2 đầu là cột mục tiêu |
 | `EmergencyAlerts`, `AlertEscalations`, `InspectionSchedules` | Removed from the model by BE-REQ-206; physical removal only after its migration runs | Archive/backup before deployment; DB rollout not implied |
 | `IncidentReports` | Retained by BE-REQ-206 | GET/POST mission incidents still use it. |
 

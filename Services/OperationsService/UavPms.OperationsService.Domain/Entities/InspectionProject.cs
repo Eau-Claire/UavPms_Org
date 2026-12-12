@@ -4,7 +4,8 @@ using UavPms.OperationsService.Domain.Enums;
 namespace UavPms.OperationsService.Domain.Entities;
 
 /// <summary>
-/// Tầng Dự án kiểm tra (cha của MF01 PreMissionAssessment → Mission) trong phạm vi 1 Region.
+/// Tầng Dự án kiểm tra (cha của MF01 PreMissionAssessment → Mission) trên đúng 1 tuyến của 1 Region (BE-REQ-226).
+/// Phạm vi cột = các cột đang hoạt động của tuyến, đọc động, không lưu bảng phạm vi riêng.
 /// </summary>
 public class InspectionProject : BaseEntity
 {
@@ -16,6 +17,8 @@ public class InspectionProject : BaseEntity
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public Guid RegionId { get; set; }
+    /// <summary>Bắt buộc với dự án mới; null chỉ còn ở dự án legacy trải nhiều tuyến trước BE-REQ-226.</summary>
+    public Guid? TransmissionLineId { get; set; }
     public Guid ManagerId { get; set; }
     public InspectionProjectStatus Status { get; set; } = InspectionProjectStatus.Draft;
     public DateTime StartDate { get; set; }
@@ -26,23 +29,10 @@ public class InspectionProject : BaseEntity
     public uint Version { get; set; } = 1;
 
     public virtual Region? Region { get; set; }
+    public virtual TransmissionLine? TransmissionLine { get; set; }
     public virtual User? Manager { get; set; }
     public virtual User? ClosedBy { get; set; }
-    public virtual ICollection<InspectionProjectTower> Towers { get; set; } = new List<InspectionProjectTower>();
     public virtual ICollection<PreMissionAssessment> Assessments { get; set; } = new List<PreMissionAssessment>();
     public virtual ICollection<Mission> Missions { get; set; } = new List<Mission>();
 }
 
-/// <summary>
-/// Cột thuộc phạm vi của Dự án; theo dõi trạng thái đã xác nhận kiểm tra (Q1 = A).
-/// </summary>
-public class InspectionProjectTower : BaseEntity
-{
-    public Guid ProjectId { get; set; }
-    public Guid TowerId { get; set; }
-    public bool IsInspected { get; set; }
-    public DateTime? LastConfirmedAt { get; set; }
-
-    public virtual InspectionProject? Project { get; set; }
-    public virtual Tower? Tower { get; set; }
-}

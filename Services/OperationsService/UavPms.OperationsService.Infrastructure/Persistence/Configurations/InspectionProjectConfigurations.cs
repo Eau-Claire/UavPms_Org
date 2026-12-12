@@ -44,6 +44,16 @@ public class InspectionProjectConfiguration : IEntityTypeConfiguration<Inspectio
             .HasForeignKey(x => x.RegionId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // BE-REQ-226: dự án gắn 1 tuyến. FK tổ hợp (TransmissionLineId, RegionId) bảo đảm cùng vùng được tạo bằng SQL
+        // trong migration, không khai báo alternate key ở model để vẫn đổi được vùng của tuyến chưa có dữ liệu.
+        builder.HasIndex(x => x.TransmissionLineId)
+            .HasDatabaseName("IX_InspectionProjects_TransmissionLineId");
+        builder.HasOne(x => x.TransmissionLine)
+            .WithMany()
+            .HasForeignKey(x => x.TransmissionLineId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(x => x.Manager)
             .WithMany()
             .HasForeignKey(x => x.ManagerId)
@@ -53,69 +63,6 @@ public class InspectionProjectConfiguration : IEntityTypeConfiguration<Inspectio
             .WithMany()
             .HasForeignKey(x => x.ClosedById)
             .IsRequired(false)
-            .OnDelete(DeleteBehavior.Restrict);
-    }
-}
-
-public class InspectionProjectTowerConfiguration : IEntityTypeConfiguration<InspectionProjectTower>
-{
-    public void Configure(EntityTypeBuilder<InspectionProjectTower> builder)
-    {
-        builder.ToTable("InspectionProjectTowers");
-        builder.HasKey(x => x.Id);
-
-        builder.Property(x => x.IsInspected)
-            .HasDefaultValue(false);
-
-        builder.HasIndex(x => new { x.ProjectId, x.TowerId })
-            .HasDatabaseName("UX_InspectionProjectTowers_ProjectId_TowerId")
-            .IsUnique()
-            .HasFilter("NOT \"IsDeleted\"");
-        builder.HasIndex(x => x.TowerId)
-            .HasDatabaseName("IX_InspectionProjectTowers_TowerId");
-
-        builder.HasOne(x => x.Project)
-            .WithMany(p => p.Towers)
-            .HasForeignKey(x => x.ProjectId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasOne(x => x.Tower)
-            .WithMany()
-            .HasForeignKey(x => x.TowerId)
-            .OnDelete(DeleteBehavior.Restrict);
-    }
-}
-
-public class MissionSpanConfiguration : IEntityTypeConfiguration<MissionSpan>
-{
-    public void Configure(EntityTypeBuilder<MissionSpan> builder)
-    {
-        builder.ToTable("MissionSpans");
-        builder.HasKey(x => x.Id);
-
-        builder.Property(x => x.SnapshotGeom)
-            .HasColumnType("geometry(LineString,4326)")
-            .IsRequired();
-        builder.Property(x => x.SpanCodeSnapshot)
-            .HasMaxLength(MissionSpan.SpanCodeSnapshotMaxLength)
-            .IsRequired();
-
-        builder.HasIndex(x => x.SnapshotGeom)
-            .HasDatabaseName("IX_MissionSpans_SnapshotGeom")
-            .HasMethod("gist");
-        builder.HasIndex(x => new { x.MissionId, x.SpanId })
-            .HasDatabaseName("UX_MissionSpans_MissionId_SpanId")
-            .IsUnique()
-            .HasFilter("NOT \"IsDeleted\"");
-
-        builder.HasOne(x => x.Mission)
-            .WithMany(m => m.MissionSpans)
-            .HasForeignKey(x => x.MissionId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasOne(x => x.Span)
-            .WithMany()
-            .HasForeignKey(x => x.SpanId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

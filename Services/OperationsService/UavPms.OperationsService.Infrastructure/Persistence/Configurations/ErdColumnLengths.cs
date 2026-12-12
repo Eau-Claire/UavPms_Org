@@ -42,7 +42,6 @@ public static class ErdColumnLengths
         ("Missions", "MissionType", 20),
         ("Missions", "Status", 30),
         ("MissionTargets", "InspectionStatus", 20),
-        ("MissionSpans", "SpanCodeSnapshot", 100),
         ("InspectionProjects", "ProjectCode", 50),
         ("InspectionProjects", "Status", 24),
         ("MissionAssignments", "Status", 20),

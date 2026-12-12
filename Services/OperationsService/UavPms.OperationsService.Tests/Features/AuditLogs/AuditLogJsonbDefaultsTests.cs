@@ -86,6 +86,9 @@ public sealed class AuditLogJsonbDefaultsTests
                 IsActive = true,
                 Geom = new Point(106.701, 10.781) { SRID = 4326 }
             });
+        // BE-REQ-226: tạo dự án bắt buộc có tuyến cùng vùng.
+        var lineId = Guid.NewGuid();
+        db.TransmissionLines.Add(new TransmissionLine { Id = lineId, RegionId = wardId, LineCode = "LN-JSONB-01", Name = "Tuyến jsonb" });
         await db.SaveChangesAsync();
         db.AuditLogs.RemoveRange(db.AuditLogs);
         await db.SaveChangesAsync();
@@ -103,8 +106,7 @@ public sealed class AuditLogJsonbDefaultsTests
             wardId,
             DateTime.UtcNow.AddDays(1),
             DateTime.UtcNow.AddDays(3),
-            null,
-            null), CancellationToken.None);
+            lineId), CancellationToken.None);
 
         var projectCreatedLogs = await db.AuditLogs
             .Where(l => l.TableName == "InspectionProjects" && l.ActionType == "PROJECT_CREATED")

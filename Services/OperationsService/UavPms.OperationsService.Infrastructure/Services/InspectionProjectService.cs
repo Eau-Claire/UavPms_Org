@@ -17,7 +17,8 @@ using UavPms.Shared.Contracts.Constants;
 namespace UavPms.OperationsService.Infrastructure.Services;
 
 /// <summary>
-/// Quản lý vòng đời Dự án kiểm tra (InspectionProject), phạm vi cột và danh sách bay bù (BE-REQ-202).
+/// Quản lý vòng đời Dự án kiểm tra (InspectionProject) gắn 1 tuyến (BE-REQ-202, BE-REQ-226).
+/// Phạm vi cột = các cột đang hoạt động của tuyến, đọc động mỗi lần (không lưu bảng phạm vi).
 /// </summary>
 public sealed class InspectionProjectService : IInspectionProjectService
 {
@@ -53,6 +54,7 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
         var query = _accessFilter.ApplyToProjects(_db.InspectionProjects.AsNoTracking())
             .Include(p => p.Region)
+            .Include(p => p.TransmissionLine)
             .Include(p => p.Manager)
             .AsQueryable();
 
@@ -96,6 +98,7 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
         var project = await _accessFilter.ApplyToProjects(_db.InspectionProjects.AsNoTracking())
             .Include(p => p.Region)
+            .Include(p => p.TransmissionLine)
             .Include(p => p.Manager)
             .FirstOrDefaultAsync(p => p.Id == projectId, ct)
             ?? throw new NotFoundException("InspectionProject", projectId);
@@ -127,8 +130,7 @@ public sealed class InspectionProjectService : IInspectionProjectService
         if (duplicateCode)
             throw new BusinessRuleException(ConflictErrorCodes.DuplicateProjectCode, $"ProjectCode '{code}' already exists.");
 
-        var initialTowerIds = await ResolveValidatedScopeTowerIdsAsync(
-            request.RegionId, request.TransmissionLineIds, request.TowerIds, allowEmpty: true, ct);
+        var line = await RequireProjectLineAsync(request.TransmissionLineId!.Value, region.Id, ct);
 
         var project = new InspectionProject
         {
@@ -137,27 +139,19 @@ public sealed class InspectionProjectService : IInspectionProjectService
             Name = name,
             Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
             RegionId = region.Id,
+            TransmissionLineId = line.Id,
             ManagerId = _current.UserId,
             Status = InspectionProjectStatus.Draft,
             StartDate = startDate,
             EndDate = endDate
         };
 
-        foreach (var towerId in initialTowerIds)
-        {
-            project.Towers.Add(new InspectionProjectTower
-            {
-                Id = Guid.NewGuid(),
-                ProjectId = project.Id,
-                TowerId = towerId
-            });
-        }
-
         _db.InspectionProjects.Add(project);
-        Audit(project.Id, "PROJECT_CREATED", new { project.ProjectCode, project.RegionId, TowerCount = initialTowerIds.Count });
+        Audit(project.Id, "PROJECT_CREATED", new { project.ProjectCode, project.RegionId, project.TransmissionLineId });
         await SaveTranslatingConstraintsAsync(ct);
 
         project.Region = region;
+        project.TransmissionLine = line;
         project.Manager = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == _current.UserId, ct);
         return await BuildProjectDtoAsync(project, ct);
     }
@@ -173,13 +167,13 @@ public sealed class InspectionProjectService : IInspectionProjectService
         if (request.RegionId != project.RegionId)
         {
             await _regionScope.EnsureRegionGrantedAsync(request.RegionId, ct);
-            var hasLinkedData = project.Status != InspectionProjectStatus.Draft
-                || await _db.InspectionProjectTowers.AnyAsync(t => t.ProjectId == project.Id, ct)
-                || await _db.PreMissionAssessments.AnyAsync(a => a.ProjectId == project.Id, ct)
-                || await _db.Missions.AnyAsync(m => m.ProjectId == project.Id, ct);
-            if (hasLinkedData)
+            if (await IsScopeLockedAsync(project, ct))
                 throw new BusinessRuleException(ConflictErrorCodes.ProjectRegionLocked, "Không thể đổi vùng khi dự án đã kích hoạt hoặc đã có dữ liệu liên kết.");
         }
+
+        var targetLineId = request.TransmissionLineId ?? project.TransmissionLineId;
+        if (targetLineId != project.TransmissionLineId && await IsLineLockedAsync(project, ct))
+            throw new BusinessRuleException(ConflictErrorCodes.ProjectRegionLocked, "Không thể đổi tuyến khi dự án đã kích hoạt hoặc đã có MF01/nhiệm vụ.");
 
         // Kiểm tra lại vùng ngay cả khi giữ nguyên regionId cũ để chặn sửa dự án gắn vùng Cấp 1 / ngừng hoạt động.
         var targetRegion = await _db.Regions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.RegionId, ct)
@@ -199,58 +193,25 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
         await EnsureNoChildDateConflictAsync(project.Id, startDate, endDate, ct);
 
+        // Tuyến (mới hoặc giữ nguyên) phải cùng vùng đích; dự án legacy chưa có tuyến được giữ null.
+        TransmissionLine? targetLine = null;
+        if (targetLineId.HasValue)
+            targetLine = await RequireProjectLineAsync(targetLineId.Value, request.RegionId, ct, allowInactive: targetLineId == project.TransmissionLineId);
+
         project.ProjectCode = code;
         project.Name = request.Name.Trim();
         project.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         project.RegionId = request.RegionId;
+        project.TransmissionLineId = targetLineId;
         project.StartDate = startDate;
         project.EndDate = endDate;
 
-        Audit(project.Id, "PROJECT_UPDATED", new { project.ProjectCode, project.StartDate, project.EndDate });
+        Audit(project.Id, "PROJECT_UPDATED", new { project.ProjectCode, project.TransmissionLineId, project.StartDate, project.EndDate });
         await SaveTranslatingConstraintsAsync(ct);
 
         project.Region = await _db.Regions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == project.RegionId, ct);
+        project.TransmissionLine = targetLine;
         return await BuildProjectDtoAsync(project, ct);
-    }
-
-    public async Task<InspectionProjectDetailDto> UpdateTowersAsync(Guid projectId, UpdateProjectTowersRequest request, CancellationToken ct)
-    {
-        await RequireManagerOrAdminAsync(ct);
-        var project = await LoadProjectForWriteAsync(projectId, ct);
-
-        if (project.Status is InspectionProjectStatus.Completed or InspectionProjectStatus.Cancelled)
-            throw new BusinessRuleException(ConflictErrorCodes.InvalidProjectState, "Không thể sửa phạm vi cột của dự án đã đóng hoặc đã hủy.");
-
-        var targetTowerIds = await ResolveValidatedScopeTowerIdsAsync(
-            project.RegionId, request.TransmissionLineIds, request.TowerIds, allowEmpty: false, ct);
-
-        var currentRows = await _db.InspectionProjectTowers
-            .Where(t => t.ProjectId == project.Id)
-            .ToListAsync(ct);
-
-        var targetSet = targetTowerIds.ToHashSet();
-        var removedRows = currentRows.Where(r => !targetSet.Contains(r.TowerId)).ToList();
-        if (removedRows.Count > 0)
-            await EnsureTowersCanBeRemovedAsync(project.Id, removedRows, ct);
-
-        if (removedRows.Count > 0)
-            _db.InspectionProjectTowers.RemoveRange(removedRows);
-
-        var existingIds = currentRows.Select(r => r.TowerId).ToHashSet();
-        foreach (var towerId in targetTowerIds.Where(id => !existingIds.Contains(id)))
-        {
-            _db.InspectionProjectTowers.Add(new InspectionProjectTower
-            {
-                Id = Guid.NewGuid(),
-                ProjectId = project.Id,
-                TowerId = towerId
-            });
-        }
-
-        Audit(project.Id, "PROJECT_TOWERS_UPDATED", new { Added = targetTowerIds.Count(id => !existingIds.Contains(id)), Removed = removedRows.Count });
-        await SaveTranslatingConstraintsAsync(ct);
-
-        return await BuildProjectDetailDtoAsync(project, ct);
     }
 
     public async Task<InspectionProjectDto> ActivateAsync(Guid projectId, CancellationToken ct)
@@ -264,9 +225,11 @@ public sealed class InspectionProjectService : IInspectionProjectService
         if (project.EndDate <= project.StartDate)
             throw new BusinessRuleException("INVALID_PROJECT_DATES", "EndDate phải sau StartDate.");
 
-        var hasTowers = await _db.InspectionProjectTowers.AnyAsync(t => t.ProjectId == project.Id, ct);
+        // BE-REQ-226 FR-003: cần tuyến và tuyến có ít nhất 1 cột đang hoạt động.
+        var hasTowers = project.TransmissionLineId.HasValue && await _db.Towers.AsNoTracking()
+            .AnyAsync(t => t.TransmissionLineId == project.TransmissionLineId && t.IsActive, ct);
         if (!hasTowers)
-            throw new BusinessRuleException("PROJECT_SCOPE_REQUIRED", "Dự án cần ít nhất 1 cột điện trong phạm vi trước khi kích hoạt.");
+            throw new BusinessRuleException("PROJECT_SCOPE_REQUIRED", "Dự án cần gắn tuyến có ít nhất 1 cột điện đang hoạt động trước khi kích hoạt.");
 
         project.Status = InspectionProjectStatus.Active;
         project.Version++;
@@ -292,14 +255,12 @@ public sealed class InspectionProjectService : IInspectionProjectService
         if (missionProgress is { Completed: 0 })
             throw new BusinessRuleException(ConflictErrorCodes.InvalidProjectState, "Đợt chưa có nhiệm vụ hoàn thành. Dùng Hủy đợt nếu đủ điều kiện.");
 
-        var scopeTowerIds = await _db.InspectionProjectTowers.AsNoTracking()
-            .Where(t => t.ProjectId == project.Id)
-            .Select(t => t.TowerId)
-            .ToListAsync(ct);
-        var inspectedCount = await CountInspectedTowersAsync(project.Id, scopeTowerIds, ct);
+        var scopeTowers = await LoadScopeTowersAsync(project, ct);
+        var inspected = await LoadInspectedTowersAsync(project.Id, ct);
+        var inspectedCount = scopeTowers.Count(t => inspected.ContainsKey(t.Id));
 
         var requiresReason = missionProgress?.RequiresReason
-            ?? ProjectRules.IsEarlyCloseReasonRequired(inspectedCount, scopeTowerIds.Count);
+            ?? ProjectRules.IsEarlyCloseReasonRequired(inspectedCount, scopeTowers.Count);
         var validateReason = requiresReason || (missionProgress is not null && !string.IsNullOrWhiteSpace(earlyCloseReason));
         if (validateReason && !ProjectRules.IsValidEarlyCloseReason(earlyCloseReason))
         {
@@ -315,7 +276,7 @@ public sealed class InspectionProjectService : IInspectionProjectService
         project.Version++;
 
         if (missionProgress is null)
-            Audit(project.Id, "PROJECT_COMPLETED", new { inspectedCount, Total = scopeTowerIds.Count, project.EarlyCloseReason });
+            Audit(project.Id, "PROJECT_COMPLETED", new { inspectedCount, Total = scopeTowers.Count, project.EarlyCloseReason });
         else
             Audit(project.Id, "PROJECT_COMPLETED", new
             {
@@ -349,76 +310,6 @@ public sealed class InspectionProjectService : IInspectionProjectService
         return await BuildProjectDtoAsync(project, ct);
     }
 
-    public async Task<PaginatedMakeupTowersResponse> GetMakeupTowersAsync(Guid projectId, int page, int pageSize, CancellationToken ct)
-    {
-        await RequireManagerOrAdminAsync(ct);
-
-        var existsAccessible = await _accessFilter.ApplyToProjects(_db.InspectionProjects.AsNoTracking())
-            .AnyAsync(p => p.Id == projectId, ct);
-        if (!existsAccessible)
-            throw new NotFoundException("InspectionProject", projectId);
-
-        var scopeRows = await _db.InspectionProjectTowers.AsNoTracking()
-            .Where(t => t.ProjectId == projectId)
-            .Include(t => t.Tower!).ThenInclude(tw => tw.TransmissionLine)
-            .OrderByDescending(t => t.CreatedAt)
-            .ThenByDescending(t => t.TowerId)
-            .ToListAsync(ct);
-
-        var scopeTowerIds = scopeRows.Select(r => r.TowerId).ToList();
-        var inspectedSet = await GetInspectedTowerSetAsync(projectId, scopeRows, ct);
-        var lockedSet = await GetLockedTowerSetAsync(projectId, ct);
-
-        var eligibleRows = scopeRows
-            .Where(r => !inspectedSet.Contains(r.TowerId) && !lockedSet.Contains(r.TowerId))
-            .ToList();
-
-        var totalCount = eligibleRows.Count;
-        var pageRows = eligibleRows.Skip((page - 1) * pageSize).Take(pageSize).ToList();
-        var pageTowerIds = pageRows.Select(r => r.TowerId).ToHashSet();
-
-        // Lấy lý do Skipped gần nhất trong các nhiệm vụ đã kết thúc của dự án.
-        var skippedHistory = await _db.MissionTargets.AsNoTracking()
-            .Where(mt => pageTowerIds.Contains(mt.TowerId)
-                && mt.InspectionStatus == MissionTargetInspectionStatus.Skipped
-                && mt.Mission != null && !mt.Mission.IsDeleted
-                && mt.Mission.ProjectId == projectId
-                && (mt.Mission.Status == MissionStatus.Completed || mt.Mission.Status == MissionStatus.Cancelled))
-            .Select(mt => new
-            {
-                mt.TowerId,
-                mt.Notes,
-                mt.Mission!.MissionCode,
-                EventAt = mt.Mission.EndedAt ?? mt.UpdatedAt ?? mt.CreatedAt
-            })
-            .ToListAsync(ct);
-
-        var latestSkipByTower = skippedHistory
-            .GroupBy(x => x.TowerId)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.EventAt).First());
-
-        var items = pageRows.Select(row =>
-        {
-            var tower = row.Tower!;
-            var hasSkip = latestSkipByTower.TryGetValue(row.TowerId, out var skip);
-            return new ProjectMakeupTowerDto(
-                row.TowerId,
-                tower.TowerCode,
-                tower.TransmissionLineId,
-                tower.TransmissionLine?.LineCode,
-                tower.SequenceOrder,
-                tower.TowerType,
-                hasSkip ? "Skipped" : "Pending",
-                hasSkip ? skip!.Notes : null,
-                hasSkip ? skip!.MissionCode : null,
-                hasSkip ? DateTime.SpecifyKind(skip!.EventAt, DateTimeKind.Utc) : null,
-                DateTime.SpecifyKind(row.CreatedAt, DateTimeKind.Utc));
-        }).ToList();
-
-        var totalPages = (int)Math.Ceiling((double)totalCount / pageSize);
-        return new PaginatedMakeupTowersResponse(items, new PaginationMetaData(page, pageSize, totalCount, totalPages));
-    }
-
     // ---------------------------------------------------------------- Helpers
 
     private async Task RequireManagerOrAdminAsync(CancellationToken ct)
@@ -441,6 +332,7 @@ public sealed class InspectionProjectService : IInspectionProjectService
     {
         var project = await _db.InspectionProjects
             .Include(p => p.Region)
+            .Include(p => p.TransmissionLine)
             .Include(p => p.Manager)
             .FirstOrDefaultAsync(p => p.Id == projectId, ct)
             ?? throw new NotFoundException("InspectionProject", projectId);
@@ -449,61 +341,42 @@ public sealed class InspectionProjectService : IInspectionProjectService
         return project;
     }
 
-    private async Task<List<Guid>> ResolveValidatedScopeTowerIdsAsync(
-        Guid projectRegionId,
-        IReadOnlyCollection<Guid>? transmissionLineIds,
-        IReadOnlyCollection<Guid>? towerIds,
-        bool allowEmpty,
-        CancellationToken ct)
+    /// <summary>Tuyến của dự án phải tồn tại, cùng vùng với dự án và đang hoạt động (BE-REQ-226 FR-001).</summary>
+    private async Task<TransmissionLine> RequireProjectLineAsync(Guid lineId, Guid projectRegionId, CancellationToken ct, bool allowInactive = false)
     {
-        var resolved = new HashSet<Guid>();
+        var line = await _db.TransmissionLines.AsNoTracking().FirstOrDefaultAsync(l => l.Id == lineId, ct)
+            ?? throw new NotFoundException("TransmissionLine", lineId);
+        if (line.RegionId != projectRegionId)
+            throw new BusinessRuleException(ProjectRules.LineRegionMismatchCode, "Tuyến phải thuộc cùng vùng với dự án.");
+        if (!line.IsActive && !allowInactive)
+            throw new BusinessRuleException(ProjectRules.LineInactiveCode, "Tuyến đang ngừng hoạt động.");
+        return line;
+    }
 
-        if (transmissionLineIds is { Count: > 0 })
-        {
-            var lineIds = transmissionLineIds.Where(id => id != Guid.Empty).Distinct().ToList();
-            var lines = await _db.TransmissionLines.AsNoTracking()
-                .Where(l => lineIds.Contains(l.Id))
-                .Select(l => new { l.Id, l.RegionId })
-                .ToListAsync(ct);
+    /// <summary>Đổi vùng (và tuyến của dự án đã có tuyến) chỉ khi còn Draft và chưa có MF01/nhiệm vụ.</summary>
+    private async Task<bool> IsScopeLockedAsync(InspectionProject project, CancellationToken ct) =>
+        project.Status != InspectionProjectStatus.Draft
+        || await _db.PreMissionAssessments.AnyAsync(a => a.ProjectId == project.Id, ct)
+        || await _db.Missions.AnyAsync(m => m.ProjectId == project.Id, ct);
 
-            if (lines.Count != lineIds.Count)
-                throw new NotFoundException("TransmissionLine", lineIds.First(id => lines.All(l => l.Id != id)));
-            if (lines.Any(l => l.RegionId != projectRegionId))
-                throw new BusinessRuleException("PROJECT_TOWER_REGION_MISMATCH", "Tuyến dây phải thuộc cùng vùng với dự án.");
+    /// <summary>
+    /// Dự án legacy chưa có tuyến được gán tuyến khi không còn MF01/nhiệm vụ đang mở (FR-002);
+    /// dự án đã có tuyến theo luật khóa phạm vi chung.
+    /// </summary>
+    private async Task<bool> IsLineLockedAsync(InspectionProject project, CancellationToken ct)
+    {
+        if (project.TransmissionLineId.HasValue)
+            return await IsScopeLockedAsync(project, ct);
 
-            var lineTowerIds = await _db.Towers.AsNoTracking()
-                .Where(t => t.TransmissionLineId.HasValue && lineIds.Contains(t.TransmissionLineId.Value) && t.IsActive)
-                .Select(t => t.Id)
-                .ToListAsync(ct);
-            foreach (var tid in lineTowerIds)
-                resolved.Add(tid);
-        }
+        var hasOpenAssessment = await _db.PreMissionAssessments.AnyAsync(a => a.ProjectId == project.Id
+            && (a.Status == PreMissionAssessmentStatus.Evaluating
+                || a.Status == PreMissionAssessmentStatus.Ready
+                || a.Status == PreMissionAssessmentStatus.NotReady), ct);
+        if (hasOpenAssessment)
+            return true;
 
-        if (towerIds is { Count: > 0 })
-        {
-            foreach (var tid in towerIds.Where(id => id != Guid.Empty))
-                resolved.Add(tid);
-        }
-
-        if (resolved.Count == 0)
-        {
-            if (allowEmpty)
-                return [];
-            throw new BusinessRuleException("PROJECT_SCOPE_REQUIRED", "Phạm vi dự án cần ít nhất 1 cột điện hợp lệ.");
-        }
-
-        var towers = await _db.Towers.AsNoTracking()
-            .Where(t => resolved.Contains(t.Id))
-            .Select(t => new { t.Id, t.RegionId, t.IsActive })
-            .ToListAsync(ct);
-
-        if (towers.Count != resolved.Count || towers.Any(t => !t.IsActive))
-            throw new BusinessRuleException("PROJECT_TOWER_INACTIVE", "Cột điện không tồn tại hoặc đang ngừng hoạt động.");
-
-        if (towers.Any(t => t.RegionId != projectRegionId))
-            throw new BusinessRuleException("PROJECT_TOWER_REGION_MISMATCH", "Cột điện phải thuộc cùng vùng với dự án.");
-
-        return resolved.ToList();
+        return await _db.Missions.AnyAsync(m => m.ProjectId == project.Id
+            && m.Status != MissionStatus.Completed && m.Status != MissionStatus.Cancelled, ct);
     }
 
     private async Task EnsureNoChildDateConflictAsync(Guid projectId, DateTime startDate, DateTime endDate, CancellationToken ct)
@@ -528,63 +401,6 @@ public sealed class InspectionProjectService : IInspectionProjectService
             throw new BusinessRuleException(ConflictErrorCodes.ProjectDateRangeConflict, "Không thể thu hẹp khung ngày làm nhiệm vụ đang hiệu lực bị vượt khung.");
     }
 
-    private async Task EnsureTowersCanBeRemovedAsync(Guid projectId, IReadOnlyCollection<InspectionProjectTower> removedRows, CancellationToken ct)
-    {
-        var removedIds = removedRows.Select(r => r.TowerId).ToHashSet();
-
-        if (removedRows.Any(r => r.IsInspected))
-            throw new BusinessRuleException(ConflictErrorCodes.TowerHasInspectionResult, "Không thể bỏ cột đã có kết quả kiểm tra trong dự án.");
-
-        var projectMissionIds = await _db.Missions.AsNoTracking()
-            .Where(m => m.ProjectId == projectId)
-            .Select(m => m.Id)
-            .ToListAsync(ct);
-
-        if (projectMissionIds.Count > 0)
-        {
-            var treatCompletedScopeAsCovered = ProjectMissionProgressCutover.IsActive(_missionProgressCutover);
-            var hasCompletedInspected = await _db.MissionTargets.AsNoTracking()
-                .AnyAsync(mt => removedIds.Contains(mt.TowerId)
-                    && (mt.InspectionStatus == MissionTargetInspectionStatus.Inspected || treatCompletedScopeAsCovered)
-                    && mt.Mission != null && !mt.Mission.IsDeleted
-                    && mt.Mission.ProjectId == projectId
-                    && mt.Mission.Status == MissionStatus.Completed, ct);
-            if (hasCompletedInspected)
-                throw new BusinessRuleException(ConflictErrorCodes.TowerHasInspectionResult, "Không thể bỏ cột đã xác nhận kiểm tra trong dự án.");
-
-            var hasMedia = await _db.InspectionMedia.AsNoTracking()
-                .AnyAsync(im => im.TowerId.HasValue && removedIds.Contains(im.TowerId.Value)
-                    && im.MissionId.HasValue && projectMissionIds.Contains(im.MissionId.Value), ct);
-            if (hasMedia)
-                throw new BusinessRuleException(ConflictErrorCodes.TowerHasInspectionResult, "Không thể bỏ cột đã có media kiểm tra trong dự án.");
-
-            var hasAnomaly = await _db.DetectedAnomalies.AsNoTracking()
-                .AnyAsync(da => da.TowerId.HasValue && removedIds.Contains(da.TowerId.Value)
-                    && da.Media != null && da.Media.MissionId.HasValue && projectMissionIds.Contains(da.Media.MissionId.Value), ct);
-            if (hasAnomaly)
-                throw new BusinessRuleException(ConflictErrorCodes.TowerHasInspectionResult, "Không thể bỏ cột đã ghi nhận khuyết tật trong dự án.");
-        }
-
-        var inActiveMf01 = await _db.PreMissionAssessmentTowers.AsNoTracking()
-            .AnyAsync(at => removedIds.Contains(at.TowerId)
-                && at.Assessment != null && !at.Assessment.IsDeleted
-                && at.Assessment.ProjectId == projectId
-                && (at.Assessment.Status == PreMissionAssessmentStatus.Evaluating
-                    || at.Assessment.Status == PreMissionAssessmentStatus.Ready
-                    || at.Assessment.Status == PreMissionAssessmentStatus.NotReady), ct);
-        if (inActiveMf01)
-            throw new BusinessRuleException(ConflictErrorCodes.TowerInActiveAssessmentOrMission, "Không thể bỏ cột đang nằm trong hồ sơ MF01 hiệu lực của dự án.");
-
-        var inActiveMission = await _db.MissionTargets.AsNoTracking()
-            .AnyAsync(mt => removedIds.Contains(mt.TowerId)
-                && mt.Mission != null && !mt.Mission.IsDeleted
-                && mt.Mission.ProjectId == projectId
-                && mt.Mission.Status != MissionStatus.Completed
-                && mt.Mission.Status != MissionStatus.Cancelled, ct);
-        if (inActiveMission)
-            throw new BusinessRuleException(ConflictErrorCodes.TowerInActiveAssessmentOrMission, "Không thể bỏ cột đang nằm trong nhiệm vụ chưa kết thúc của dự án.");
-    }
-
     private async Task EnsureNoActiveDispatchedMissionsAsync(Guid projectId, CancellationToken ct)
     {
         // Kiểm tra toàn DB (không lọc theo scope người gọi), tuyệt đối không tự hủy dây chuyền Mission con.
@@ -598,63 +414,46 @@ public sealed class InspectionProjectService : IInspectionProjectService
             throw new BusinessRuleException(ConflictErrorCodes.ProjectHasActiveMissions, "Dự án còn nhiệm vụ đã điều phối chưa kết thúc.");
     }
 
-    private async Task<HashSet<Guid>> GetInspectedTowerSetAsync(
-        Guid projectId, IReadOnlyCollection<InspectionProjectTower> scopeRows, CancellationToken ct)
-    {
-        var inspectedSet = scopeRows.Where(r => r.IsInspected).Select(r => r.TowerId).ToHashSet();
-        var scopeIds = scopeRows.Select(r => r.TowerId).ToHashSet();
-        if (scopeIds.Count == 0)
-            return inspectedSet;
+    private sealed record ScopeTower(Guid Id, string TowerCode, Guid? LineId, string? LineCode, int SequenceOrder, string? TowerType);
 
-        var fromCompletedMissions = await _db.MissionTargets.AsNoTracking()
-            .Where(mt => scopeIds.Contains(mt.TowerId)
-                && mt.InspectionStatus == MissionTargetInspectionStatus.Inspected
+    /// <summary>Phạm vi dự án: cột đang hoạt động của tuyến, theo thứ tự tuyến. Dự án legacy chưa có tuyến = rỗng.</summary>
+    private async Task<List<ScopeTower>> LoadScopeTowersAsync(InspectionProject project, CancellationToken ct)
+    {
+        if (!project.TransmissionLineId.HasValue)
+            return [];
+
+        return await _db.Towers.AsNoTracking()
+            .Where(t => t.TransmissionLineId == project.TransmissionLineId && t.IsActive)
+            .OrderBy(t => t.SequenceOrder)
+            .ThenBy(t => t.TowerCode)
+            .Select(t => new ScopeTower(t.Id, t.TowerCode, t.TransmissionLineId, t.TransmissionLine!.LineCode, t.SequenceOrder, t.TowerType))
+            .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Cột đã kiểm = mục tiêu của nhiệm vụ Completed thuộc dự án (BE-REQ-224 FR-003, BE-REQ-226 FR-007), kèm EndedAt mới nhất.
+    /// Mục tiêu từng ghi Skipped (lịch sử trước BE-REQ-216) không được tính là đã kiểm để không suy diễn kết quả.
+    /// </summary>
+    private async Task<Dictionary<Guid, DateTime?>> LoadInspectedTowersAsync(Guid projectId, CancellationToken ct)
+    {
+        var rows = await _db.MissionTargets.AsNoTracking()
+            .Where(mt => mt.InspectionStatus != MissionTargetInspectionStatus.Skipped
                 && mt.Mission != null && !mt.Mission.IsDeleted
                 && mt.Mission.ProjectId == projectId
                 && mt.Mission.Status == MissionStatus.Completed)
-            .Select(mt => mt.TowerId)
-            .Distinct()
+            .Select(mt => new { mt.TowerId, mt.Mission!.EndedAt })
             .ToListAsync(ct);
 
-        foreach (var tid in fromCompletedMissions)
-            inspectedSet.Add(tid);
-
-        return inspectedSet;
-    }
-
-    private async Task<int> CountInspectedTowersAsync(Guid projectId, IReadOnlyCollection<Guid> scopeTowerIds, CancellationToken ct)
-    {
-        if (scopeTowerIds.Count == 0)
-            return 0;
-
-        var rows = await _db.InspectionProjectTowers.AsNoTracking()
-            .Where(t => t.ProjectId == projectId)
-            .ToListAsync(ct);
-        var set = await GetInspectedTowerSetAsync(projectId, rows, ct);
-        return set.Count;
-    }
-
-    private async Task<HashSet<Guid>> GetLockedTowerSetAsync(Guid projectId, CancellationToken ct)
-    {
-        var locked = await _db.MissionTargets.AsNoTracking()
-            .Where(mt => mt.Mission != null && !mt.Mission.IsDeleted
-                && mt.Mission.ProjectId == projectId
-                && mt.Mission.Status != MissionStatus.Draft
-                && mt.Mission.Status != MissionStatus.Completed
-                && mt.Mission.Status != MissionStatus.Cancelled)
-            .Select(mt => mt.TowerId)
-            .Distinct()
-            .ToListAsync(ct);
-
-        return locked.ToHashSet();
+        return rows
+            .GroupBy(r => r.TowerId)
+            .ToDictionary(g => g.Key, g => g.Max(r => r.EndedAt));
     }
 
     private async Task<InspectionProjectDto> BuildProjectDtoAsync(InspectionProject project, CancellationToken ct)
     {
-        var scopeRows = await _db.InspectionProjectTowers.AsNoTracking()
-            .Where(t => t.ProjectId == project.Id)
-            .ToListAsync(ct);
-        var inspectedSet = await GetInspectedTowerSetAsync(project.Id, scopeRows, ct);
+        var scopeTowers = await LoadScopeTowersAsync(project, ct);
+        var inspected = await LoadInspectedTowersAsync(project.Id, ct);
+        var inspectedCount = scopeTowers.Count(t => inspected.ContainsKey(t.Id));
         var missionProgress = await ReadMissionProgressAsync(project, ct);
         var activeMissionCount = await _db.Missions.AsNoTracking()
             .CountAsync(m => m.ProjectId == project.Id
@@ -669,6 +468,9 @@ public sealed class InspectionProjectService : IInspectionProjectService
             project.Description,
             project.RegionId,
             project.Region?.Name,
+            project.TransmissionLineId,
+            project.TransmissionLine?.LineCode,
+            project.TransmissionLine?.Name,
             project.ManagerId,
             project.Manager?.FullName ?? project.Manager?.Email,
             project.Status.ToString(),
@@ -677,9 +479,9 @@ public sealed class InspectionProjectService : IInspectionProjectService
             project.EarlyCloseReason,
             project.ClosedAt.HasValue ? DateTime.SpecifyKind(project.ClosedAt.Value, DateTimeKind.Utc) : null,
             project.ClosedById,
-            scopeRows.Count,
-            inspectedSet.Count,
-            ProjectRules.CalculateProgressPercent(inspectedSet.Count, scopeRows.Count),
+            scopeTowers.Count,
+            inspectedCount,
+            ProjectRules.CalculateProgressPercent(inspectedCount, scopeTowers.Count),
             activeMissionCount,
             DateTime.SpecifyKind(project.CreatedAt, DateTimeKind.Utc),
             project.UpdatedAt.HasValue ? DateTime.SpecifyKind(project.UpdatedAt.Value, DateTimeKind.Utc) : null)
@@ -697,14 +499,9 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
     private async Task<InspectionProjectDetailDto> BuildProjectDetailDtoAsync(InspectionProject project, CancellationToken ct)
     {
-        var scopeRows = await _db.InspectionProjectTowers.AsNoTracking()
-            .Where(t => t.ProjectId == project.Id)
-            .Include(t => t.Tower!).ThenInclude(tw => tw.TransmissionLine)
-            .OrderBy(t => t.Tower!.SequenceOrder)
-            .ThenBy(t => t.Tower!.TowerCode)
-            .ToListAsync(ct);
-
-        var inspectedSet = await GetInspectedTowerSetAsync(project.Id, scopeRows, ct);
+        var scopeTowers = await LoadScopeTowersAsync(project, ct);
+        var inspected = await LoadInspectedTowersAsync(project.Id, ct);
+        var inspectedCount = scopeTowers.Count(t => inspected.ContainsKey(t.Id));
         var missionProgress = await ReadMissionProgressAsync(project, ct);
         var missions = await _db.Missions.AsNoTracking()
             .Where(m => m.ProjectId == project.Id)
@@ -725,15 +522,15 @@ public sealed class InspectionProjectService : IInspectionProjectService
                 && m.Status != MissionStatus.Completed
                 && m.Status != MissionStatus.Cancelled, ct);
 
-        var towers = scopeRows.Select(r => new ProjectTowerDto(
-            r.TowerId,
-            r.Tower!.TowerCode,
-            r.Tower.TransmissionLineId,
-            r.Tower.TransmissionLine?.LineCode,
-            r.Tower.SequenceOrder,
-            r.Tower.TowerType,
-            inspectedSet.Contains(r.TowerId),
-            r.LastConfirmedAt.HasValue ? DateTime.SpecifyKind(r.LastConfirmedAt.Value, DateTimeKind.Utc) : null)).ToList();
+        var towers = scopeTowers.Select(t => new ProjectTowerDto(
+            t.Id,
+            t.TowerCode,
+            t.LineId,
+            t.LineCode,
+            t.SequenceOrder,
+            t.TowerType,
+            inspected.ContainsKey(t.Id),
+            ToUtc(inspected.GetValueOrDefault(t.Id)))).ToList();
 
         return new InspectionProjectDetailDto(
             project.Id,
@@ -742,6 +539,9 @@ public sealed class InspectionProjectService : IInspectionProjectService
             project.Description,
             project.RegionId,
             project.Region?.Name,
+            project.TransmissionLineId,
+            project.TransmissionLine?.LineCode,
+            project.TransmissionLine?.Name,
             project.ManagerId,
             project.Manager?.FullName ?? project.Manager?.Email,
             project.Status.ToString(),
@@ -750,9 +550,9 @@ public sealed class InspectionProjectService : IInspectionProjectService
             project.EarlyCloseReason,
             project.ClosedAt.HasValue ? DateTime.SpecifyKind(project.ClosedAt.Value, DateTimeKind.Utc) : null,
             project.ClosedById,
-            scopeRows.Count,
-            inspectedSet.Count,
-            ProjectRules.CalculateProgressPercent(inspectedSet.Count, scopeRows.Count),
+            scopeTowers.Count,
+            inspectedCount,
+            ProjectRules.CalculateProgressPercent(inspectedCount, scopeTowers.Count),
             activeMissionCount,
             DateTime.SpecifyKind(project.CreatedAt, DateTimeKind.Utc),
             project.UpdatedAt.HasValue ? DateTime.SpecifyKind(project.UpdatedAt.Value, DateTimeKind.Utc) : null,
@@ -829,6 +629,9 @@ public sealed class InspectionProjectService : IInspectionProjectService
     {
         public double? Percent => Eligible == 0 ? null : ProjectRules.CalculateProgressPercent(Completed, Eligible);
     }
+
+    private static DateTime? ToUtc(DateTime? value) =>
+        value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
 
     private void Audit(Guid projectId, string actionType, object newValues)
     {

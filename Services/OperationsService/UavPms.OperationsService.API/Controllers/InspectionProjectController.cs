@@ -71,8 +71,7 @@ public class InspectionProjectController : ControllerBase
             request.RegionId,
             request.StartDate,
             request.EndDate,
-            request.TransmissionLineIds,
-            request.TowerIds), ct);
+            request.TransmissionLineId), ct);
 
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse(true, "Tạo dự án thành công.", result));
     }
@@ -93,22 +92,10 @@ public class InspectionProjectController : ControllerBase
             request.Description,
             request.RegionId,
             request.StartDate,
-            request.EndDate), ct);
+            request.EndDate,
+            request.TransmissionLineId), ct);
 
         return Ok(new ApiResponse(true, "Cập nhật dự án thành công.", result));
-    }
-
-    [HttpPut("{id:guid}/towers")]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> UpdateTowers(Guid id, [FromBody] UpdateProjectTowersRequest request, CancellationToken ct = default)
-    {
-        var result = await _mediator.Send(new UpdateProjectTowersCommand(id, request.TransmissionLineIds, request.TowerIds), ct);
-        return Ok(new ApiResponse(true, "Cập nhật phạm vi cột dự án thành công.", result));
     }
 
     [HttpPost("{id:guid}/activate")]
@@ -148,21 +135,5 @@ public class InspectionProjectController : ControllerBase
     {
         var result = await _mediator.Send(new CancelInspectionProjectCommand(id, request?.Reason), ct);
         return Ok(new ApiResponse(true, "Hủy dự án thành công.", result));
-    }
-
-    [HttpGet("{id:guid}/makeup-towers")]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetMakeupTowers(
-        Guid id,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20,
-        CancellationToken ct = default)
-    {
-        var result = await _mediator.Send(new GetProjectMakeupTowersQuery(id, page, pageSize), ct);
-        return Ok(new ApiResponse(true, "Lấy danh sách cột chờ bay bù thành công.", result));
     }
 }

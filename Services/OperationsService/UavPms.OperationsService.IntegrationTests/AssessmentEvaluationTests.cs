@@ -237,9 +237,10 @@ public class AssessmentEvaluationTests
         await using (var db = _pg.CreateContext())
         {
             site = await SeedSiteAsync(db);
-            var tower = new Tower { Id = Guid.NewGuid(), RegionId = site.RegionId, TowerCode = $"T-{site.Tag}-NOGEOM" };
+            // Cột không tọa độ nằm ngay trước T0 trên tuyến dự án để vẫn liền nhau (BE-REQ-226).
+            var lineId = await db.InspectionProjects.Where(p => p.Id == site.ProjectId).Select(p => p.TransmissionLineId).SingleAsync();
+            var tower = new Tower { Id = Guid.NewGuid(), RegionId = site.RegionId, TransmissionLineId = lineId, SequenceOrder = 0, TowerCode = $"T-{site.Tag}-NOGEOM" };
             db.Towers.Add(tower);
-            db.InspectionProjectTowers.Add(new InspectionProjectTower { ProjectId = site.ProjectId, TowerId = tower.Id });
             await db.SaveChangesAsync();
             noGeomTower = tower.Id;
         }

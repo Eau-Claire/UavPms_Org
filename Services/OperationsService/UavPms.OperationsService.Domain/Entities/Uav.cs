@@ -32,7 +32,6 @@ public class Uav : BaseEntity
     public virtual ICollection<Mission> Missions { get; set; } = new List<Mission>();
     public virtual ICollection<DroneTechnicalInspection> TechnicalInspections { get; set; } = new List<DroneTechnicalInspection>();
     public virtual ICollection<DroneFlightController> FlightControllers { get; set; } = new List<DroneFlightController>();
-    public virtual ICollection<DroneTelemetry> TelemetryLogs { get; set; } = new List<DroneTelemetry>();
     
     #region Rich Domain Methods
 

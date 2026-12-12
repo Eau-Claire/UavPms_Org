@@ -29,7 +29,7 @@
 | Danh mục Drone | Drone thuộc vùng được gán | `DroneScope` |
 | Dự án kiểm tra (`/projects*`) | Chỉ `SystemAdmin` và `Manager` có vùng trực tiếp của dự án (`Inspector`/`Analyst`/`Technician` → `403`, chỉ thấy `projectCode`/`projectName` read-only trên MF01/Mission DTO). Ghi/sửa ngoài vùng → `403 REGION_OUTSIDE_MANAGER_SCOPE`; đọc ID ngoài vùng → `404` | `GeographicAccessFilter.ApplyToProjects`, `InspectionProjectService`, `InspectionProjectController` |
 | Pre-Mission (MF01) | Đọc: mọi role có vùng của hồ sơ. Ghi: `SystemAdmin`, `Manager` của vùng. V3 `POST` bắt buộc `projectId` (`Active`, đúng vùng, trong khung ngày & phạm vi cột Dự án). Hạn ≤ 7 ngày | `PreMissionAssessmentService` |
-| Tạo nhiệm vụ / gỡ người | Đủ `INSPECTOR`, `ANALYST`, `TECHNICIAN` bắt buộc; không gỡ người bắt buộc cuối cùng. `create-mission` luôn lưu nháp; Dispatch kiểm cột đang bị mission đã điều phối khác **cùng Dự án** giữ (`409 TOWER_LOCKED_IN_PROJECT`) và snapshot `MissionSpans`; `PUT /missions/{id}/towers` khóa khi `Status != Draft` (`409 MISSION_LOCKED_AFTER_DISPATCH`) | `PreMissionAssessmentService`, `MissionLifecycleService` |
+| Tạo nhiệm vụ / gỡ người | Đủ `INSPECTOR`, `ANALYST`, `TECHNICIAN` bắt buộc; không gỡ người bắt buộc cuối cùng. `create-mission` luôn lưu nháp; Dispatch kiểm cột đang bị mission đã điều phối khác **cùng Dự án** giữ (`409 TOWER_LOCKED_IN_PROJECT`); cột MF01/nhiệm vụ phải thuộc tuyến dự án và liền nhau (`400 TOWER_OUTSIDE_PROJECT_LINE` / `TOWERS_NOT_CONTIGUOUS`, BE-REQ-226); `PUT /missions/{id}/towers` khóa khi `Status != Draft` (`409 MISSION_LOCKED_AFTER_DISPATCH`) | `PreMissionAssessmentService`, `MissionLifecycleService` |
 | Check-in | Chỉ `Inspector` được giao; GPS ≤ `Mission:CheckInGeofenceRadiusMeters` (mặc định 100 m) quanh cột `sequence = 1` | `MissionLifecycleService.CheckInAsync` |
 | Bay (`start`) | Chỉ từ `Ready`; `Inspector` đã check-in hoặc `SystemAdmin` | `MissionLifecycleService` |
 | Tiến độ từng cột | `SystemAdmin`; `Inspector` được giao đã Accept; chỉ khi `InProgress`; bỏ qua cần lý do 5–500 ký tự | `RecordTargetProgressAsync` |
@@ -229,8 +229,6 @@
 | POST | `/projects/{id}/activate` | ✓ | ✓ |  |  |  |
 | POST | `/projects/{id}/cancel` | ✓ | ✓ |  |  |  |
 | POST | `/projects/{id}/complete` | ✓ | ✓ |  |  |  |
-| GET | `/projects/{id}/makeup-towers` | ✓ | ✓ |  |  |  |
-| PUT | `/projects/{id}/towers` | ✓ | ✓ |  |  |  |
 | GET | `/regions` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | POST | `/regions` | ✓ |  |  |  |  |
 | DELETE | `/regions/{id}` | ✓ |  |  |  |  |

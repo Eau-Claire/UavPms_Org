@@ -103,13 +103,16 @@ public sealed class GeographicAccessFilter
         var scopedLineIds = _context.TransmissionLines.AsNoTracking()
             .Where(l => regionIds.Contains(l.RegionId))
             .Select(l => l.Id);
+        // BE-REQ-226 FR-006: nhiệm vụ không còn snapshot span; span thuộc nhiệm vụ khi cả hai đầu là cột mục tiêu.
         var assignedMissionIds = AssignedAssetMissionIds();
-        var missionSpanIds = _context.MissionSpans.AsNoTracking()
-            .Where(s => assignedMissionIds.Contains(s.MissionId)).Select(s => s.SpanId);
+        var missionTargets = _context.MissionTargets.AsNoTracking()
+            .Where(t => assignedMissionIds.Contains(t.MissionId));
         var ticketSpanIds = AssignedRepairTickets()
             .Where(t => t.Anomaly!.SpanId.HasValue).Select(t => t.Anomaly!.SpanId!.Value);
         return spans.Where(span => scopedLineIds.Contains(span.TransmissionLineId) ||
-            missionSpanIds.Contains(span.Id) || ticketSpanIds.Contains(span.Id));
+            missionTargets.Any(from => from.TowerId == span.FromTowerId &&
+                missionTargets.Any(to => to.MissionId == from.MissionId && to.TowerId == span.ToTowerId)) ||
+            ticketSpanIds.Contains(span.Id));
     }
 
     // Danh mục vùng không kế thừa quyền xem tài sản từ phân công ngoài vùng.

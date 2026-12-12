@@ -49,7 +49,7 @@ Dự trữ (chưa phát): `NotificationUpdated`, `NotificationDeleted`, `UnreadC
 | Mục | Quy tắc |
 |---|---|
 | Nguồn | UAV / Mission Planner phát MQTT; Angular nhận trực tiếp từ EMQX Cloud bằng WSS, topic `drone/{droneCode}/telemetry`. Không qua Gateway, OperationsService hay SignalR. |
-| Lưu trữ | FE giữ phiên live trong RAM; không lưu từng gói vào DB. Bảng `DroneTelemetry` giữ nguyên schema, không còn luồng ingest/purge. |
+| Lưu trữ | FE giữ phiên live trong RAM; không lưu từng gói vào DB. Bảng `DroneTelemetry` đã DROP (BE-REQ-226). |
 | Vòng đời | Chỉ kết nối ở màn nhiệm vụ khi `InProgress`, ngắt và xóa cache khi rời màn hoặc rời trạng thái. Mục tiêu độ trễ ≤ 10 giây; mất tín hiệu sau 30 giây không có gói. |
 | Phân quyền | C-04/R5 yêu cầu ACL đúng topic theo nhiệm vụ và thông tin xác thực ngắn hạn, không nhúng secret dùng chung vào FE. Kiểm chứng broker là backlog; slice này không xác nhận ACL hay thu hồi quyền đã được kiểm chứng. |
 | Nhật ký bay | FE gửi bản tóm tắt qua `POST /missions/{id}/flight-log`; đọc qua `GET /missions/{id}/flight-logs`. Hoàn thành nhiệm vụ không tự tạo log hoặc cập nhật snapshot UAV từ MQTT. |

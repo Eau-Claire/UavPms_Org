@@ -31,9 +31,12 @@ internal static class ReportSnapshotCapture
             .ToListAsync(ct);
         // Lần Complete chưa SaveChanges: dùng trạng thái tracked để snapshot được ghi cùng giao dịch.
         var trackedTargetStatuses = mission.MissionTargets.ToDictionary(t => t.Id, t => t.InspectionStatus);
-        var spans = await db.Set<MissionSpan>().AsNoTracking()
-            .Where(s => s.MissionId == mission.Id && !s.IsDeleted).OrderBy(s => s.SequenceOrder)
-            .Select(s => s.SpanCodeSnapshot).ToListAsync(ct);
+        // BE-REQ-226: không còn snapshot span theo nhiệm vụ; lấy span có cả hai đầu là cột mục tiêu tại thời điểm chụp.
+        var targetTowerIds = db.Set<MissionTarget>().Where(t => t.MissionId == mission.Id && !t.IsDeleted).Select(t => t.TowerId);
+        var spans = await db.Spans.AsNoTracking()
+            .Where(s => !s.IsDeleted && targetTowerIds.Contains(s.FromTowerId) && targetTowerIds.Contains(s.ToTowerId))
+            .OrderBy(s => s.SequenceOrder).ThenBy(s => s.SpanCode)
+            .Select(s => s.SpanCode).ToListAsync(ct);
         var media = await db.InspectionMedia.AsNoTracking().Where(m => m.MissionId == mission.Id && !m.IsDeleted)
             .OrderBy(m => m.Id).Select(m => new { m.Id, m.ReviewStatus, m.AiProcessingStatus }).ToListAsync(ct);
         var defects = await db.DetectedAnomalies.AsNoTracking().Where(a => !a.IsDeleted && a.SupersededById == null

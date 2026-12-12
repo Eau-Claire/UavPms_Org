@@ -55,17 +55,22 @@ internal static class Mf01Seed
         var tag = Tag();
         var parent = new Region { Id = Guid.NewGuid(), Code = $"MP-{tag}", Name = $"Province {tag}", Type = "Province" };
         var region = new Region { Id = Guid.NewGuid(), Code = $"R-{tag}", Name = $"Region {tag}", Type = "Ward", ParentId = parent.Id };
+        // BE-REQ-226: cột thuộc 1 tuyến cùng vùng, liền nhau theo SequenceOrder.
+        var line = new TransmissionLine { Id = Guid.NewGuid(), RegionId = region.Id, LineCode = $"LN-{tag}", Name = $"Line {tag}" };
         var towers = Enumerable.Range(0, towerCount)
             .Select(i => new Tower
             {
                 Id = Guid.NewGuid(),
                 RegionId = region.Id,
+                TransmissionLineId = line.Id,
+                SequenceOrder = i + 1,
                 TowerCode = $"T-{tag}-{i}",
                 Geom = new Point(105.85, 21.03 + i * spacingDeg) { SRID = 4326 }
             })
             .ToList();
         db.Add(parent);
         db.Add(region);
+        db.Add(line);
         db.AddRange(towers);
         await db.SaveChangesAsync();
 
@@ -77,7 +82,7 @@ internal static class Mf01Seed
             db.UserGeographicScopes.Add(new UserGeographicScope { UserId = id, RegionId = region.Id });
         await db.SaveChangesAsync();
 
-        // Q2=A (BE-REQ-202): MF01 V3 bắt buộc gắn Dự án Active cùng vùng chứa đủ cột phạm vi.
+        // MF01 bắt buộc gắn Dự án Active cùng vùng; phạm vi dự án = cột đang hoạt động của tuyến (BE-REQ-226).
         var project = new InspectionProject
         {
             Id = Guid.NewGuid(),
@@ -88,8 +93,8 @@ internal static class Mf01Seed
             Status = InspectionProjectStatus.Active,
             StartDate = DateTime.UtcNow.AddDays(-1),
             EndDate = DateTime.UtcNow.AddDays(30),
+            TransmissionLineId = line.Id,
         };
-        project.Towers = towers.Select(t => new InspectionProjectTower { ProjectId = project.Id, TowerId = t.Id }).ToList();
         db.InspectionProjects.Add(project);
         await db.SaveChangesAsync();
 

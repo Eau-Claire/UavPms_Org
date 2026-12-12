@@ -14,20 +14,9 @@ public record GetInspectionProjectsQuery(
 
 public record GetInspectionProjectByIdQuery(Guid Id) : IRequest<InspectionProjectDetailDto>;
 
-public record GetProjectMakeupTowersQuery(Guid ProjectId, int Page = 1, int PageSize = 20) : IRequest<PaginatedMakeupTowersResponse>;
-
 public sealed class GetInspectionProjectsQueryValidator : AbstractValidator<GetInspectionProjectsQuery>
 {
     public GetInspectionProjectsQueryValidator() => PaginationRules.Apply(this, q => q.Page, q => q.PageSize);
-}
-
-public sealed class GetProjectMakeupTowersQueryValidator : AbstractValidator<GetProjectMakeupTowersQuery>
-{
-    public GetProjectMakeupTowersQueryValidator()
-    {
-        RuleFor(x => x.ProjectId).NotEmpty();
-        PaginationRules.Apply(this, q => q.Page, q => q.PageSize);
-    }
 }
 
 public sealed class GetInspectionProjectsQueryHandler : IRequestHandler<GetInspectionProjectsQuery, PaginatedProjectsResponse>
@@ -46,13 +35,4 @@ public sealed class GetInspectionProjectByIdQueryHandler : IRequestHandler<GetIn
 
     public Task<InspectionProjectDetailDto> Handle(GetInspectionProjectByIdQuery request, CancellationToken ct) =>
         _service.GetByIdAsync(request.Id, ct);
-}
-
-public sealed class GetProjectMakeupTowersQueryHandler : IRequestHandler<GetProjectMakeupTowersQuery, PaginatedMakeupTowersResponse>
-{
-    private readonly IInspectionProjectService _service;
-    public GetProjectMakeupTowersQueryHandler(IInspectionProjectService service) => _service = service;
-
-    public Task<PaginatedMakeupTowersResponse> Handle(GetProjectMakeupTowersQuery request, CancellationToken ct) =>
-        _service.GetMakeupTowersAsync(request.ProjectId, request.Page, request.PageSize, ct);
 }

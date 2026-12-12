@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **147 path / 188 operation.** Thiếu response schema 200: **105/188**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **111/188**.
+> **145 path / 186 operation.** Thiếu response schema 200: **105/186**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **111/186**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -18,7 +18,7 @@
 | W-08 | Bí danh method — `/missions/{id}/priority` | `PATCH /missions/{id}/priority`<br>`PUT /missions/{id}/priority` | Giữ 1 method chuẩn (PUT cho cập nhật, POST cho hành động); method còn lại là legacy. |
 | W-09 | Cùng request schema `identity_RefreshTokenRequest` trên nhiều route | `POST /auth/refresh-token`<br>`POST /auth/validate-session` | Kiểm tra có phải 2 tên cho 1 hành động; nếu đúng, giữ 1 route. |
 | W-10 | Cùng request schema `operations_PostponeAssignmentRequest` trên nhiều route | `POST /missions/{id}/assignments/postpone`<br>`POST /missions/{id}/postpone` | Kiểm tra có phải 2 tên cho 1 hành động; nếu đúng, giữ 1 route. |
-| W-11 | Phân trang lệch chuẩn: `pageIndex` (3 route) vs `page` (17 route) | `GET /anomalies`<br>`GET /anomalies/pending`<br>`GET /maintenance/tickets` | Chuẩn `page`/`pageSize` 1-based (`C-05`). Route mới cấm dùng `pageIndex`. |
+| W-11 | Phân trang lệch chuẩn: `pageIndex` (3 route) vs `page` (16 route) | `GET /anomalies`<br>`GET /anomalies/pending`<br>`GET /maintenance/tickets` | Chuẩn `page`/`pageSize` 1-based (`C-05`). Route mới cấm dùng `pageIndex`. |
 
 ## Bảng tra cứu
 
@@ -78,8 +78,6 @@
 | POST | `/projects/{id}/activate` | InspectionProject | — | operations_ApiResponse |  |
 | POST | `/projects/{id}/cancel` | InspectionProject | operations_CancelInspectionProjectRequest | operations_ApiResponse |  |
 | POST | `/projects/{id}/complete` | InspectionProject | operations_CompleteInspectionProjectRequest | operations_InspectionProjectDtoApiResponse |  |
-| GET | `/projects/{id}/makeup-towers` | InspectionProject | — | operations_ApiResponse | q: page,pageSize |
-| PUT | `/projects/{id}/towers` | InspectionProject | operations_UpdateProjectTowersRequest | operations_ApiResponse |  |
 | GET | `/maintenance/tickets` | MaintenanceTicket | — | operations_ApiResponse | W-11; q: page,pageIndex,pageSize,status,priority,search |
 | POST | `/maintenance/tickets` | MaintenanceTicket | operations_CreateMaintenanceTicketRequest | operations_ApiResponse |  |
 | GET | `/maintenance/tickets/{id}` | MaintenanceTicket | — | operations_ApiResponse |  |

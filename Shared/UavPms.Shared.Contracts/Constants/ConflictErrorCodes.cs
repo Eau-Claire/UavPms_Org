@@ -47,6 +47,9 @@ public static class ConflictErrorCodes
     /// <summary>Trạng thái dự án không hợp lệ cho thao tác hiện tại.</summary>
     public const string InvalidProjectState = "INVALID_PROJECT_STATE";
 
+    /// <summary>Dự án legacy chưa gắn tuyến nên chưa thể tạo MF01/nhiệm vụ (BE-REQ-226).</summary>
+    public const string ProjectLineRequired = "PROJECT_LINE_REQUIRED";
+
     /// <summary>Cột đang bị nhiệm vụ đã điều phối khác trong cùng dự án giữ.</summary>
     public const string TowerLockedInProject = "TOWER_LOCKED_IN_PROJECT";
 
@@ -120,6 +123,7 @@ public static class ConflictErrorCodes
         ProjectDateRangeConflict,
         ProjectRegionLocked,
         InvalidProjectState,
+        ProjectLineRequired,
         TowerLockedInProject,
         TowerHasInspectionResult,
         TowerInActiveAssessmentOrMission,

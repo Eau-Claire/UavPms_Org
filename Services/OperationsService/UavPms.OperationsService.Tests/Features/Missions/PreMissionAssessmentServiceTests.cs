@@ -43,6 +43,16 @@ public class PreMissionAssessmentServiceTests
         params Guid[] towerIds)
     {
         var projectId = Guid.NewGuid();
+        // BE-REQ-226: dự án gắn 1 tuyến; các cột seed được xếp liền nhau trên tuyến đó theo thứ tự truyền vào.
+        var line = new TransmissionLine { Id = Guid.NewGuid(), RegionId = regionId, LineCode = $"LN-{projectId.ToString("N")[..6]}", Name = "MF01 Unit Test Line" };
+        db.TransmissionLines.Add(line);
+        var order = 1;
+        foreach (var towerId in towerIds.Distinct())
+        {
+            var tower = await db.Towers.FindAsync(towerId);
+            tower!.TransmissionLineId = line.Id;
+            tower.SequenceOrder = order++;
+        }
         var project = new InspectionProject
         {
             Id = projectId,
@@ -53,12 +63,7 @@ public class PreMissionAssessmentServiceTests
             Status = InspectionProjectStatus.Active,
             StartDate = startDate,
             EndDate = endDate,
-            Towers = towerIds.Distinct().Select(tid => new InspectionProjectTower
-            {
-                Id = Guid.NewGuid(),
-                ProjectId = projectId,
-                TowerId = tid
-            }).ToList()
+            TransmissionLineId = line.Id
         };
         db.InspectionProjects.Add(project);
         await db.SaveChangesAsync();

@@ -8,6 +8,7 @@ using NetTopologySuite.IO;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Common.Interfaces;
 using UavPms.OperationsService.Application.Features.Missions;
+using UavPms.OperationsService.Application.Features.Projects;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Domain.Interfaces.Services;
@@ -76,7 +77,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
     public async Task ConfirmAssetsAsync(Guid missionId, string boundaryWkt, IReadOnlyCollection<Guid> towerIds, CancellationToken ct)
     {
         var mission = await ManagedMission(missionId, ct); RequirePreExecution(mission);
-        // Q3 = A (BE-REQ-005 FR-006): sau Dispatch (rời Draft) khóa cứng targets để giữ nguyên cột khóa & snapshot MissionSpans.
+        // Q3 = A (BE-REQ-005 FR-006): sau Dispatch (rời Draft) khóa cứng targets để giữ nguyên cột khóa.
         if (mission.Status != MissionStatus.Draft)
             throw new BusinessRuleException(ConflictErrorCodes.MissionLockedAfterDispatch,
                 "Không thể sửa danh sách cột mục tiêu sau khi nhiệm vụ đã được điều phối.");
@@ -85,6 +86,8 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         var regionId = mission.RegionId ?? throw new BusinessRuleException("MISSION_REGION_REQUIRED");
         var towers = await AssetsForRegion(regionId).Where(x => distinct.Contains(x.Id)).ToListAsync(ct);
         if (towers.Count != distinct.Length) throw new ForbiddenException("TOWER_OUTSIDE_REGION_OR_SCOPE");
+        // BE-REQ-226 FR-005: kiểm tuyến + liền nhau trước BR-08 để lỗi chọn cột rời rạc không bị che bởi lỗi MF01.
+        var orderedIds = await OrderTargetsOnLineAsync(mission, towers, ct);
 
         // BR-08: Scope Consistency - Significant scope changes require MF01 reassessment
         if (mission.PreMissionAssessmentId.HasValue)
@@ -112,7 +115,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         }
 
         _db.MissionTargets.RemoveRange(await _db.MissionTargets.Where(x => x.MissionId == mission.Id).ToListAsync(ct));
-        _db.MissionTargets.AddRange(distinct.Select((id, i) => new MissionTarget { MissionId = mission.Id, TowerId = id, Sequence = i + 1 }));
+        _db.MissionTargets.AddRange(orderedIds.Select((id, i) => new MissionTarget { MissionId = mission.Id, TowerId = id, Sequence = i + 1 }));
         if (boundary != null)
         {
             mission.Boundary = boundary;
@@ -677,7 +680,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
 
         var captureAssignedRoute = ProjectMissionProgressCutover.IsActive(_missionProgressCutover);
         if (!captureAssignedRoute)
-            await RecordCompletedTargetsAsync(m, ct);
+            RecordCompletedTargets(m);
 
         await ReportSnapshotCapture.CaptureMissionAsync(_db, m, _current.UserId, ct, assignedRoute: captureAssignedRoute);
         Audit(m.Id, "MISSION_COMPLETED");
@@ -701,28 +704,13 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         }
     }
 
-    private async Task RecordCompletedTargetsAsync(Mission mission, CancellationToken ct)
+    private static void RecordCompletedTargets(Mission mission)
     {
-        // Skipped lịch sử vẫn giữ lý do và đủ điều kiện bay bù sau khi nhả chuyến.
+        // Skipped lịch sử vẫn giữ lý do; tiến độ cột của dự án đọc từ mục tiêu nhiệm vụ Completed (BE-REQ-226 FR-007).
         var completed = mission.MissionTargets
-            .Where(t => !t.IsDeleted && t.InspectionStatus != MissionTargetInspectionStatus.Skipped)
-            .ToList();
+            .Where(t => !t.IsDeleted && t.InspectionStatus != MissionTargetInspectionStatus.Skipped);
         foreach (var target in completed)
             target.InspectionStatus = MissionTargetInspectionStatus.Inspected;
-
-        if (mission.ProjectId is not Guid projectId || completed.Count == 0)
-            return;
-
-        var inspectedTowerIds = completed.Select(t => t.TowerId).Distinct().ToList();
-        var projectTowers = await _db.InspectionProjectTowers
-            .Where(t => t.ProjectId == projectId && !t.IsDeleted && inspectedTowerIds.Contains(t.TowerId))
-            .ToListAsync(ct);
-        var confirmedAt = mission.EndedAt ?? DateTime.UtcNow;
-        foreach (var tower in projectTowers)
-        {
-            tower.IsInspected = true;
-            tower.LastConfirmedAt ??= confirmedAt;
-        }
     }
 
     public async Task<Mission> ConfirmMissionAsync(Guid missionId, string? reason, CancellationToken ct)
@@ -2106,6 +2094,35 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// BE-REQ-226 FR-005: cột của nhiệm vụ phải nằm trên đúng 1 tuyến (tuyến dự án nếu có) và liền nhau
+    /// theo SequenceOrder (bỏ qua cột ngừng hoạt động). Trả về id theo thứ tự trên tuyến để lưu Sequence.
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>> OrderTargetsOnLineAsync(Mission mission, IReadOnlyCollection<Tower> towers, CancellationToken ct)
+    {
+        var projectLineId = mission.ProjectId.HasValue
+            ? await _db.InspectionProjects.Where(p => p.Id == mission.ProjectId.Value).Select(p => p.TransmissionLineId).FirstOrDefaultAsync(ct)
+            : null;
+        if (mission.ProjectId.HasValue && projectLineId == null)
+            throw new BusinessRuleException(ConflictErrorCodes.ProjectLineRequired, "Dự án chưa có tuyến, cần gán tuyến trước.");
+
+        // Nhiệm vụ cũ không thuộc dự án: tuyến = tuyến chung của các cột được chọn.
+        var lineId = projectLineId ?? towers.First().TransmissionLineId;
+        if (lineId == null || towers.Any(t => t.TransmissionLineId != lineId))
+            throw new BusinessRuleException(ProjectRules.TowerOutsideProjectLineCode, "Toàn bộ cột của nhiệm vụ phải thuộc cùng một tuyến.");
+
+        var lineTowers = _db.Towers.AsNoTracking().Where(t => t.TransmissionLineId == lineId && t.IsActive);
+        if (mission.RegionId.HasValue)
+            lineTowers = lineTowers.Where(t => t.RegionId == mission.RegionId.Value);
+        var activeOrders = await lineTowers.Select(t => t.SequenceOrder).ToListAsync(ct);
+
+        var selectedOrders = towers.Select(t => t.SequenceOrder).ToList();
+        if (!ProjectRules.IsContiguousOnLine(selectedOrders, activeOrders))
+            throw new BusinessRuleException(ProjectRules.TowersNotContiguousCode, "Các cột được chọn phải liền nhau trên tuyến.");
+
+        return towers.OrderBy(t => t.SequenceOrder).Select(t => t.Id).ToList();
     }
 
     private IQueryable<Tower> AssetsForRegion(Guid regionId) =>

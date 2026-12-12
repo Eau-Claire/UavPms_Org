@@ -12,8 +12,7 @@ public record CreateInspectionProjectCommand(
     Guid RegionId,
     DateTime StartDate,
     DateTime EndDate,
-    IReadOnlyCollection<Guid>? TransmissionLineIds,
-    IReadOnlyCollection<Guid>? TowerIds) : IRequest<InspectionProjectDto>;
+    Guid? TransmissionLineId) : IRequest<InspectionProjectDto>;
 
 public record UpdateInspectionProjectCommand(
     Guid Id,
@@ -22,12 +21,8 @@ public record UpdateInspectionProjectCommand(
     string? Description,
     Guid RegionId,
     DateTime StartDate,
-    DateTime EndDate) : IRequest<InspectionProjectDto>;
-
-public record UpdateProjectTowersCommand(
-    Guid Id,
-    IReadOnlyCollection<Guid>? TransmissionLineIds,
-    IReadOnlyCollection<Guid>? TowerIds) : IRequest<InspectionProjectDetailDto>;
+    DateTime EndDate,
+    Guid? TransmissionLineId) : IRequest<InspectionProjectDto>;
 
 public record ActivateInspectionProjectCommand(Guid Id) : IRequest<InspectionProjectDto>;
 
@@ -42,6 +37,8 @@ public sealed class CreateInspectionProjectCommandValidator : AbstractValidator<
         RuleFor(x => x.ProjectCode).NotEmpty().MaximumLength(InspectionProject.ProjectCodeMaxLength);
         RuleFor(x => x.Name).NotEmpty().MaximumLength(InspectionProject.NameMaxLength);
         RuleFor(x => x.RegionId).NotEmpty();
+        // BE-REQ-226 FR-001: dự án mới bắt buộc gắn đúng 1 tuyến.
+        RuleFor(x => x.TransmissionLineId).NotNull().NotEqual(Guid.Empty);
     }
 }
 
@@ -53,6 +50,7 @@ public sealed class UpdateInspectionProjectCommandValidator : AbstractValidator<
         RuleFor(x => x.ProjectCode).NotEmpty().MaximumLength(InspectionProject.ProjectCodeMaxLength);
         RuleFor(x => x.Name).NotEmpty().MaximumLength(InspectionProject.NameMaxLength);
         RuleFor(x => x.RegionId).NotEmpty();
+        RuleFor(x => x.TransmissionLineId).NotEqual(Guid.Empty).When(x => x.TransmissionLineId.HasValue);
     }
 }
 
@@ -69,8 +67,7 @@ public sealed class CreateInspectionProjectCommandHandler : IRequestHandler<Crea
             request.RegionId,
             request.StartDate,
             request.EndDate,
-            request.TransmissionLineIds,
-            request.TowerIds), ct);
+            request.TransmissionLineId), ct);
 }
 
 public sealed class UpdateInspectionProjectCommandHandler : IRequestHandler<UpdateInspectionProjectCommand, InspectionProjectDto>
@@ -85,16 +82,8 @@ public sealed class UpdateInspectionProjectCommandHandler : IRequestHandler<Upda
             request.Description,
             request.RegionId,
             request.StartDate,
-            request.EndDate), ct);
-}
-
-public sealed class UpdateProjectTowersCommandHandler : IRequestHandler<UpdateProjectTowersCommand, InspectionProjectDetailDto>
-{
-    private readonly IInspectionProjectService _service;
-    public UpdateProjectTowersCommandHandler(IInspectionProjectService service) => _service = service;
-
-    public Task<InspectionProjectDetailDto> Handle(UpdateProjectTowersCommand request, CancellationToken ct) =>
-        _service.UpdateTowersAsync(request.Id, new UpdateProjectTowersRequest(request.TransmissionLineIds, request.TowerIds), ct);
+            request.EndDate,
+            request.TransmissionLineId), ct);
 }
 
 public sealed class ActivateInspectionProjectCommandHandler : IRequestHandler<ActivateInspectionProjectCommand, InspectionProjectDto>

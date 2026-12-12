@@ -86,12 +86,6 @@ public class GetMissionDetailsQueryHandler : IRequestHandler<GetMissionDetailsQu
                     RegionId = target.Tower?.RegionId
                 })
                 .ToList(),
-            Spans = mission.MissionSpans
-                .Where(s => !s.IsDeleted)
-                .OrderBy(s => s.SequenceOrder)
-                .ThenBy(s => s.SpanCodeSnapshot)
-                .Select(MissionSpanDto.From)
-                .ToList(),
             CreatedAt = mission.CreatedAt,
             UpdatedAt = mission.UpdatedAt
         };

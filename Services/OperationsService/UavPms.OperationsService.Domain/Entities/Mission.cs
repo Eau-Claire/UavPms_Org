@@ -56,7 +56,6 @@ public class Mission : BaseEntity
 
     public virtual ICollection<MissionPriorityDefect> PriorityDefects { get; set; } = new List<MissionPriorityDefect>();
     public virtual ICollection<MissionTarget> MissionTargets { get; set; } = new List<MissionTarget>();
-    public virtual ICollection<MissionSpan> MissionSpans { get; set; } = new List<MissionSpan>();
     public virtual ICollection<MissionFlightLog> MissionFlightLogs { get; set; } = new List<MissionFlightLog>();
     public virtual ICollection<InspectionMedia> InspectionMedias { get; set; } = new List<InspectionMedia>();
     public virtual ICollection<IncidentReport> IncidentReports { get; set; } = new List<IncidentReport>();

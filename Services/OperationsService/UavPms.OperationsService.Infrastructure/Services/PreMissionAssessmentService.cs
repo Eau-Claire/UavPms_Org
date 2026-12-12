@@ -105,12 +105,13 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
         EnsureValidPlannedTime(plannedStart, plannedEnd);
 
-        var project = await EnsureAssessmentProjectConstraintsAsync(
+        var projectScope = await EnsureAssessmentProjectConstraintsAsync(
             projectId.Value, regionId, plannedStart, plannedEnd, towerIds, ct);
+        var project = projectScope.Project;
 
+        // C-02: chỉ vùng gán trực tiếp, không nhận cột thuộc vùng con.
         var canonicalAssets = await _db.Towers
-            .Where(x => towerIds.Contains(x.Id) &&
-                        (x.RegionId == regionId || x.Region!.ParentId == regionId))
+            .Where(x => towerIds.Contains(x.Id) && x.RegionId == regionId)
             .ToListAsync(ct);
 
         if (canonicalAssets.Count != towerIds.Count)
@@ -147,7 +148,8 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             IdempotencyKey = idempotencyKey
         };
 
-        assessment.Towers = towerIds
+        // BE-REQ-226 FR-004: thứ tự lưu theo SequenceOrder của tuyến, không theo thứ tự client gửi.
+        assessment.Towers = projectScope.OrderedTowerIds
             .Select((id, i) => new PreMissionAssessmentTower
             {
                 Assessment = assessment,
@@ -564,8 +566,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
                 assessment.ProjectId.Value, assessment.RegionId, assessment.PlannedStart, assessment.PlannedEnd, towerIds, ct);
         }
         var towers = await _db.Towers
-            .Where(x => towerIds.Contains(x.Id) &&
-                        (x.RegionId == assessment.RegionId || x.Region!.ParentId == assessment.RegionId))
+            .Where(x => towerIds.Contains(x.Id) && x.RegionId == assessment.RegionId)
             .ToListAsync(ct);
 
         // Khu vực bị xóa mềm hoặc ngừng hoạt động sau khi tạo hồ sơ không được phép đánh giá tiếp.
@@ -1127,9 +1128,6 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             Notify(p.UserId, mission, "MISSION_DISPATCH", p.Role);
         }
 
-        // Snapshot bất biến các Span active kề cột mục tiêu tại thời điểm Dispatch (BE-REQ-202 FR-006).
-        await SnapshotAdjacentMissionSpansAsync(mission, ct);
-
         await SaveTranslatingConstraintsAsync(ct);
 
         if (_notifier != null)
@@ -1605,7 +1603,9 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         }
     }
 
-    private async Task<InspectionProject> EnsureAssessmentProjectConstraintsAsync(
+    private sealed record ProjectTowerScope(InspectionProject Project, IReadOnlyList<Guid> OrderedTowerIds);
+
+    private async Task<ProjectTowerScope> EnsureAssessmentProjectConstraintsAsync(
         Guid projectId,
         Guid regionId,
         DateTime plannedStart,
@@ -1626,15 +1626,32 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         if (plannedStart < project.StartDate || plannedEnd > project.EndDate)
             throw new BusinessRuleException("ASSESSMENT_OUTSIDE_PROJECT_DATES", "Khung thời gian MF01/nhiệm vụ phải nằm trong khung ngày của dự án.");
 
-        var scopeTowerIds = await _db.InspectionProjectTowers.AsNoTracking()
-            .Where(pt => pt.ProjectId == projectId)
-            .Select(pt => pt.TowerId)
-            .ToListAsync(ct);
-        var scopeSet = scopeTowerIds.ToHashSet();
-        if (towerIds.Any(id => !scopeSet.Contains(id)))
-            throw new BusinessRuleException("TOWER_OUTSIDE_PROJECT_SCOPE", "Toàn bộ cột điện của MF01/nhiệm vụ phải thuộc phạm vi hiện tại của dự án.");
+        if (!project.TransmissionLineId.HasValue)
+            throw new BusinessRuleException(ConflictErrorCodes.ProjectLineRequired, "Dự án chưa gắn tuyến, cần gán tuyến trước khi tạo MF01/nhiệm vụ.");
 
-        return project;
+        var orderedTowerIds = await OrderTowersOnProjectLineAsync(project, towerIds, ct);
+        return new ProjectTowerScope(project, orderedTowerIds);
+    }
+
+    /// <summary>
+    /// BE-REQ-226 FR-004: mọi cột phải là cột đang hoạt động của tuyến dự án, cùng vùng dự án, và liền nhau theo SequenceOrder.
+    /// Trả danh sách cột đã sắp theo thứ tự tuyến.
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>> OrderTowersOnProjectLineAsync(
+        InspectionProject project, IReadOnlyCollection<Guid> towerIds, CancellationToken ct)
+    {
+        var lineOrders = await _db.Towers.AsNoTracking()
+            .Where(t => t.TransmissionLineId == project.TransmissionLineId && t.RegionId == project.RegionId && t.IsActive)
+            .ToDictionaryAsync(t => t.Id, t => t.SequenceOrder, ct);
+
+        if (towerIds.Any(id => !lineOrders.ContainsKey(id)))
+            throw new BusinessRuleException(ProjectRules.TowerOutsideProjectLineCode, "Toàn bộ cột của MF01/nhiệm vụ phải là cột đang hoạt động trên tuyến của dự án.");
+
+        var selectedOrders = towerIds.Select(id => lineOrders[id]).ToList();
+        if (!ProjectRules.IsContiguousOnLine(selectedOrders, lineOrders.Values))
+            throw new BusinessRuleException(ProjectRules.TowersNotContiguousCode, "Các cột được chọn phải liền nhau trên tuyến.");
+
+        return towerIds.OrderBy(id => lineOrders[id]).ToList();
     }
 
     private async Task EnsureProjectTowerLockAvailableAsync(
@@ -1664,59 +1681,6 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
             throw new BusinessRuleException(
                 ConflictErrorCodes.TowerLockedInProject,
                 $"Cột đang bị nhiệm vụ đã điều phối khác trong cùng dự án giữ: {string.Join(", ", lockedTowers)}.");
-        }
-    }
-
-    private async Task SnapshotAdjacentMissionSpansAsync(Mission mission, CancellationToken ct)
-    {
-        var targetTowerIds = mission.MissionTargets
-            .Where(t => !t.IsDeleted)
-            .Select(t => t.TowerId)
-            .Distinct()
-            .ToList();
-        if (targetTowerIds.Count == 0)
-            return;
-
-        var candidateSpans = await _db.Spans.AsNoTracking()
-            .Include(s => s.FromTower)
-            .Include(s => s.ToTower)
-            .Where(s => s.IsActive && (targetTowerIds.Contains(s.FromTowerId) || targetTowerIds.Contains(s.ToTowerId)))
-            .ToListAsync(ct);
-
-        var adjacentSpans = ProjectRules.SelectAdjacentActiveSpans(candidateSpans, targetTowerIds);
-        if (adjacentSpans.Count == 0)
-            return;
-
-        var factory = NtsGeometryServices.Instance.CreateGeometryFactory(4326);
-        foreach (var span in adjacentSpans)
-        {
-            if (mission.MissionSpans.Any(ms => ms.SpanId == span.Id))
-                continue;
-
-            var coords = span.Geom?.Coordinates.Select(c => new Coordinate(c.X, c.Y)).ToArray();
-            if (coords is not { Length: >= 2 } && span.FromTower?.Geom != null && span.ToTower?.Geom != null)
-            {
-                coords =
-                [
-                    new Coordinate(span.FromTower.Geom.Coordinate.X, span.FromTower.Geom.Coordinate.Y),
-                    new Coordinate(span.ToTower.Geom.Coordinate.X, span.ToTower.Geom.Coordinate.Y)
-                ];
-            }
-
-            var snapshotGeom = factory.CreateLineString(coords ?? []);
-            snapshotGeom.SRID = 4326;
-
-            var missionSpan = new MissionSpan
-            {
-                Id = Guid.NewGuid(),
-                MissionId = mission.Id,
-                SpanId = span.Id,
-                SnapshotGeom = snapshotGeom,
-                SpanCodeSnapshot = span.SpanCode,
-                SequenceOrder = span.SequenceOrder
-            };
-            mission.MissionSpans.Add(missionSpan);
-            _db.MissionSpans.Add(missionSpan);
         }
     }
 }

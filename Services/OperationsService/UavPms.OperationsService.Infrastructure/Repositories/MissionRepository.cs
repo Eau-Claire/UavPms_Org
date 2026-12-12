@@ -130,7 +130,6 @@ public class MissionRepository : GenericRepository<Mission>, IMissionRepository
             .Include(m => m.CheckIns)
             .Include(m => m.MissionTargets)
                 .ThenInclude(t => t.Tower)
-            .Include(m => m.MissionSpans.Where(s => !s.IsDeleted))
             .FirstOrDefaultAsync(m => m.Id == id);
     }
 

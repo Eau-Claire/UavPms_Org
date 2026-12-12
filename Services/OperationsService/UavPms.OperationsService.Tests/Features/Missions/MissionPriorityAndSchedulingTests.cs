@@ -344,11 +344,14 @@ public class MissionPriorityAndSchedulingTests
         await using var db = CreateContext(user.Object);
 
         var region = new Region { Id = Guid.NewGuid(), Code = "REG-01" };
-        var asset1 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-01" };
-        var asset2 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-02" };
-        var newUnassessedAsset = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-03" };
+        // BE-REQ-226: cột cùng 1 tuyến; cột chưa đánh giá đứng liền trước T-01 để chỉ vướng luật MF01.
+        var line = new TransmissionLine { Id = Guid.NewGuid(), RegionId = region.Id, LineCode = "LN-01", Name = "Line 01" };
+        var asset1 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TransmissionLineId = line.Id, SequenceOrder = 1, TowerCode = "T-01" };
+        var asset2 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TransmissionLineId = line.Id, SequenceOrder = 2, TowerCode = "T-02" };
+        var newUnassessedAsset = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TransmissionLineId = line.Id, SequenceOrder = 0, TowerCode = "T-03" };
         db.Users.Add(new User { Id = managerId, Status = "Active" });
         db.Regions.Add(region);
+        db.TransmissionLines.Add(line);
         db.UserGeographicScopes.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
         db.Towers.AddRange(asset1, asset2, newUnassessedAsset);
 
@@ -399,10 +402,12 @@ public class MissionPriorityAndSchedulingTests
         await using var db = CreateContext(user.Object);
 
         var region = new Region { Id = Guid.NewGuid(), Code = "REG-01" };
-        var asset1 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-01" };
-        var asset2 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TowerCode = "T-02" };
+        var line = new TransmissionLine { Id = Guid.NewGuid(), RegionId = region.Id, LineCode = "LN-02", Name = "Line 02" };
+        var asset1 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TransmissionLineId = line.Id, SequenceOrder = 1, TowerCode = "T-01" };
+        var asset2 = new Tower { Id = Guid.NewGuid(), RegionId = region.Id, TransmissionLineId = line.Id, SequenceOrder = 2, TowerCode = "T-02" };
         db.Users.Add(new User { Id = managerId, Status = "Active" });
         db.Regions.Add(region);
+        db.TransmissionLines.Add(line);
         db.UserGeographicScopes.Add(new UserGeographicScope { UserId = managerId, RegionId = region.Id });
         db.Towers.AddRange(asset1, asset2);
 

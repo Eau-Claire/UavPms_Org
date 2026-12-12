@@ -9,20 +9,17 @@ public record CreateInspectionProjectRequest(
     Guid RegionId,
     DateTime StartDate,
     DateTime EndDate,
-    IReadOnlyCollection<Guid>? TransmissionLineIds = null,
-    IReadOnlyCollection<Guid>? TowerIds = null);
+    Guid? TransmissionLineId = null);
 
+/// <summary>TransmissionLineId null = giữ tuyến hiện tại (BE-REQ-226 FR-002).</summary>
 public record UpdateInspectionProjectRequest(
     string ProjectCode,
     string Name,
     string? Description,
     Guid RegionId,
     DateTime StartDate,
-    DateTime EndDate);
-
-public record UpdateProjectTowersRequest(
-    IReadOnlyCollection<Guid>? TransmissionLineIds = null,
-    IReadOnlyCollection<Guid>? TowerIds = null);
+    DateTime EndDate,
+    Guid? TransmissionLineId = null);
 
 public record CompleteInspectionProjectRequest(string? EarlyCloseReason = null);
 
@@ -47,6 +44,9 @@ public record InspectionProjectDto(
     string? Description,
     Guid RegionId,
     string? RegionName,
+    Guid? TransmissionLineId,
+    string? TransmissionLineCode,
+    string? TransmissionLineName,
     Guid ManagerId,
     string? ManagerName,
     string Status,
@@ -88,6 +88,9 @@ public record InspectionProjectDetailDto(
     string? Description,
     Guid RegionId,
     string? RegionName,
+    Guid? TransmissionLineId,
+    string? TransmissionLineCode,
+    string? TransmissionLineName,
     Guid ManagerId,
     string? ManagerName,
     string Status,
@@ -105,23 +108,6 @@ public record InspectionProjectDetailDto(
     IReadOnlyList<ProjectTowerDto> Towers,
     IReadOnlyList<ProjectMissionSummaryDto> Missions) : ProjectProgressDto;
 
-public record ProjectMakeupTowerDto(
-    Guid TowerId,
-    string TowerCode,
-    Guid? TransmissionLineId,
-    string? TransmissionLineCode,
-    int SequenceOrder,
-    string? TowerType,
-    string LastStatus,
-    string? LastSkippedReason,
-    string? LastSkippedMissionCode,
-    DateTime? LastSkippedAt,
-    DateTime CreatedAt);
-
 public record PaginatedProjectsResponse(
     List<InspectionProjectDto> Items,
-    PaginationMetaData Pagination);
-
-public record PaginatedMakeupTowersResponse(
-    List<ProjectMakeupTowerDto> Items,
     PaginationMetaData Pagination);

@@ -1,15 +1,23 @@
-using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 
 namespace UavPms.OperationsService.Application.Features.Projects;
 
 /// <summary>
-/// Quy tắc nghiệp vụ thuần cho tầng Dự án (BE-REQ-202).
+/// Quy tắc nghiệp vụ thuần cho tầng Dự án (BE-REQ-202, BE-REQ-226).
 /// </summary>
 public static class ProjectRules
 {
     public const int EarlyCloseReasonMinLength = 10;
     public const int EarlyCloseReasonMaxLength = 500;
+
+    /// <summary>Tuyến của dự án không thuộc vùng của dự án (BE-REQ-226 FR-001).</summary>
+    public const string LineRegionMismatchCode = "PROJECT_LINE_REGION_MISMATCH";
+    /// <summary>Tuyến đã ngừng hoạt động thì không gắn được vào dự án mới.</summary>
+    public const string LineInactiveCode = "PROJECT_LINE_INACTIVE";
+    /// <summary>Cột chọn cho MF01/nhiệm vụ không thuộc tuyến (hoặc vùng) của dự án (BE-REQ-226 FR-004).</summary>
+    public const string TowerOutsideProjectLineCode = "TOWER_OUTSIDE_PROJECT_LINE";
+    /// <summary>Các cột chọn không liền nhau trên tuyến (BE-REQ-226 FR-004).</summary>
+    public const string TowersNotContiguousCode = "TOWERS_NOT_CONTIGUOUS";
 
     public static double CalculateProgressPercent(int inspectedCount, int totalScopeCount)
     {
@@ -37,21 +45,25 @@ public static class ProjectRules
         return trimmedLength is >= EarlyCloseReasonMinLength and <= EarlyCloseReasonMaxLength;
     }
 
-    /// <summary>Chọn toàn bộ Span đang hoạt động kề bất kỳ cột mục tiêu nào để đóng băng snapshot lúc Dispatch.</summary>
-    public static IReadOnlyList<Span> SelectAdjacentActiveSpans(
-        IEnumerable<Span> spans,
-        IReadOnlyCollection<Guid> targetTowerIds)
+    /// <summary>
+    /// Đoạn cột hợp lệ khi không rỗng, không trùng, mọi cột đều là cột đang hoạt động của tuyến
+    /// và không bỏ sót cột hoạt động nào nằm giữa cột đầu và cột cuối (cột ngừng hoạt động không làm đứt đoạn).
+    /// </summary>
+    public static bool IsContiguousOnLine(IReadOnlyCollection<int> selectedOrders, IReadOnlyCollection<int> activeLineOrders)
     {
-        if (targetTowerIds.Count == 0)
-            return Array.Empty<Span>();
+        if (selectedOrders.Count == 0)
+            return false;
 
-        var targetSet = targetTowerIds.ToHashSet();
-        return spans
-            .Where(s => !s.IsDeleted && s.IsActive && (targetSet.Contains(s.FromTowerId) || targetSet.Contains(s.ToTowerId)))
-            .OrderBy(s => s.SequenceOrder)
-            .ThenBy(s => s.SpanCode, StringComparer.Ordinal)
-            .ThenBy(s => s.Id)
-            .ToList();
+        var selected = selectedOrders.ToHashSet();
+        if (selected.Count != selectedOrders.Count)
+            return false;
+        if (!selected.IsSubsetOf(activeLineOrders))
+            return false;
+
+        var first = selected.Min();
+        var last = selected.Max();
+        var activeBetween = activeLineOrders.Distinct().Count(order => order >= first && order <= last);
+        return activeBetween == selected.Count;
     }
 
     public static DateTime ToUtc(DateTime value) => value.Kind switch
