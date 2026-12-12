@@ -14,7 +14,6 @@ DB_NAME="${DB_NAME:-uavpms}"
 AI_CONTAINER="${AI_CONTAINER:-uav-ai-inspection-service}"
 OPS_CONTAINER="${OPS_CONTAINER:-uav-operations-service}"
 RABBIT_CONTAINER="${RABBIT_CONTAINER:-uav-rabbitmq}"
-BRIDGE_CONTAINER="${BRIDGE_CONTAINER:-bridge-ai-bridge-1}"
 STUCK_MINUTES="${STUCK_MINUTES:-30}"
 STATE_DIR="${STATE_DIR:-$HOME/.uavpms-ops}"
 
@@ -28,21 +27,15 @@ sql()  { docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -tAX -v ON
 
 echo "== AI pipeline health ($(date -u +%FT%TZ), strict=$STRICT)"
 
-# 2. Exactly one consumer (the bridge) per server request queue.
-# Right after a deploy the bridge may still be reconnecting, so give it up to a minute.
-queues=""
-for attempt in 1 2 3 4 5 6 7; do
-  queues="$(docker exec "$RABBIT_CONTAINER" rabbitmqctl -q list_queues name messages consumers 2>/dev/null)"
-  [ "$(awk '$1=="ai.analysis.server.image.requested" {print $3}' <<<"$queues")" = "1" ] && break
-  [ "$attempt" -lt 7 ] && sleep 10
-done
+# 1. AI runs call Modal directly over HTTPS (BE-REQ-212); the old RabbitMQ bridge is gone.
+modal_url="$(docker exec "$AI_CONTAINER" printenv Modal__Url 2>/dev/null || echo "")"
+if [ -n "$modal_url" ]; then ok "Modal__Url is configured on $AI_CONTAINER"; else bad "Modal__Url is unset on $AI_CONTAINER"; fi
+
+# 2. Dead-letter queues of the remaining RabbitMQ flows.
+queues="$(docker exec "$RABBIT_CONTAINER" rabbitmqctl -q list_queues name messages consumers 2>/dev/null)"
 if [ -z "$queues" ]; then
   bad "cannot list RabbitMQ queues in $RABBIT_CONTAINER"
 else
-  for q in ai.analysis.server.image.requested ai.analysis.server.video.requested; do
-    c="$(awk -v q="$q" '$1==q {print $3}' <<<"$queues")"
-    if [ "$c" = "1" ]; then ok "$q has 1 consumer"; else bad "$q has ${c:-no} consumers (expected exactly 1: the bridge)"; fi
-  done
   # Dead-letter queues: only growth since the previous check is a problem; old backlog is reported once.
   mkdir -p "$STATE_DIR"
   for q in ai.analysis.result.dead-letter ai.analysis.dead-letter; do
@@ -57,13 +50,6 @@ else
   done
 fi
 
-# 3. Bridge container is running.
-if [ "$(docker inspect -f '{{.State.Running}}' "$BRIDGE_CONTAINER" 2>/dev/null)" = "true" ]; then
-  ok "bridge container running"
-else
-  bad "bridge container $BRIDGE_CONTAINER is not running"
-fi
-
 # 4. Every AiLabel:* mapping points to an existing defect category (or NONE).
 broken="$(sql "SELECT s.\"Key\" || ' -> ' || coalesce(s.\"Value\", '') FROM \"SystemSettings\" s
   WHERE s.\"Key\" LIKE 'AiLabel:%' AND NOT s.\"IsDeleted\" AND upper(coalesce(s.\"Value\", '')) <> 'NONE'
@@ -71,21 +57,6 @@ broken="$(sql "SELECT s.\"Key\" || ' -> ' || coalesce(s.\"Value\", '') FROM \"Sy
 if [ $? -ne 0 ]; then bad "cannot read AiLabel mappings: $broken"
 elif [ -n "$broken" ]; then bad "AiLabel mappings without a DefectCategory: $(tr '\n' ' ' <<<"$broken")"
 else ok "AiLabel mappings resolve to DefectCategories"; fi
-
-# 5. Codes the bridge sends (categories.json) exist as categories or AiLabel keys.
-mapping="$(docker exec "$BRIDGE_CONTAINER" sh -c 'cat "${CATEGORY_MAP:-/config/categories.json}"' 2>/dev/null)"
-if [ -z "$mapping" ]; then
-  warn "cannot read bridge categories.json"
-else
-  codes="$(grep -o ':[[:space:]]*"[^"]*"' <<<"$mapping" | sed 's/^:[[:space:]]*"//; s/"$//' | sort -u)"
-  missing=""
-  for code in $codes; do
-    found="$(sql "SELECT 1 FROM \"DefectCategories\" WHERE \"CategoryCode\" = '${code//\'/}'
-      UNION SELECT 1 FROM \"SystemSettings\" WHERE \"Key\" = 'AiLabel:${code//\'/}' AND NOT \"IsDeleted\" LIMIT 1")"
-    [ -z "$found" ] && missing="$missing $code"
-  done
-  if [ -z "$missing" ]; then ok "bridge category codes are known to the BE"; else bad "bridge sends unknown codes:$missing"; fi
-fi
 
 # 6. No analysis run stuck in Pending/Processing.
 # Only runs stuck within the last day count as a new problem; older ones are reported as info.
@@ -98,14 +69,7 @@ elif [ "$recent" != "0" ]; then warn "$recent run(s) stuck in Pending/Processing
 elif [ "$total" != "0" ]; then info "$total old run(s) stuck for more than a day (close them with the STALE_PENDING update)"
 else ok "no runs stuck over $STUCK_MINUTES min"; fi
 
-# 7. Periodic MQTT Telemetry readiness (TR-03..TR-06) & internal secret hardening.
-mqtt_enabled="$(docker exec "$OPS_CONTAINER" printenv Mqtt__Enabled 2>/dev/null || echo unset)"
-if [ "$mqtt_enabled" = "true" ]; then
-  ok "MQTT telemetry subscriber enabled"
-else
-  warn "Mqtt__Enabled=$mqtt_enabled on $OPS_CONTAINER (set MQTT_ENABLED=true and HiveMQ credentials in .env to ingest live drone telemetry)"
-fi
-
+# 7. Internal secret hardening (telemetry goes UAV -> MQTT -> FE directly, not through the backend).
 shared_key="$(docker exec "$OPS_CONTAINER" printenv InternalServices__SharedKey 2>/dev/null || echo unset)"
 if [ "$shared_key" = "uavpms-internal-shared-key" ] || [ "$shared_key" = "unset" ] || [ -z "$shared_key" ]; then
   bad "InternalServices__SharedKey is unset or using the insecure legacy default"
