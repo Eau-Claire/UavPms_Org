@@ -100,7 +100,7 @@ flowchart LR
 | **2. Assets & Pre-Mission** | 10 *(hoặc 11)* | `Regions`, `Towers`, `UAVs`, `DroneFlightControllers`, `DroneTechnicalInspections`, `DroneTechnicalMetrics`, *(`DroneTelemetry` DROP hoặc không ghi)*, `PreMissionAssessments`, `PreMissionAssessmentTowers`, `PreMissionAssessmentPersonnel` *(lưu số lượng theo role)*, `PreMissionAssessmentDrones` |
 | **3. Missions** | 8 | `Missions`, `MissionAssignments` *(3 role: Inspector, Analyst, Technician)*, `MissionTargets` *(chứa `sequence = 1` cho Check-in GPS)*, `MissionPriorityDefects`, `MissionCheckIns`, `MissionFlightLogs`, `MissionCommunicationLogs`, `ResourceBookings` |
 | **4. AI Inspection & Review** | 4 | `InspectionMedia` *(`MissionId` & `TowerId` nullable)*, `AIAnalysisRuns`, `DefectCategories`, `DetectedAnomalies` *(`TowerId` nullable, `Emergency` \| `Normal`)* |
-| **5. Maintenance, Reports & System** | 8 | `MaintenanceTickets`, `MaintenanceProofs`, `MaterialLogs`, `Reports`, `ReportMissions`, `Notifications`, `SystemSettings`, `OutboxMessages` |
+| **5. Maintenance, Reports & System** | 7 | `MaintenanceTickets`, `MaintenanceProofs`, `Reports`, `ReportMissions`, `Notifications`, `SystemSettings`, `OutboxMessages` |
 
 ---
 
@@ -112,7 +112,7 @@ flowchart LR
   - Có quyền quản trị toàn hệ thống (BIST/FC Drone, Pre-Mission, Mission Accept/Check-in/Bay, Upload/Duyệt AI `Approve`/`Reject`, **Giao/gia hạn/đóng Bảo trì**, `SystemSettings`, User/Multi-Role/Scope, Audit Logs); **không Start, upload Proof/Materials hoặc gửi nghiệm thu thay Technician được giao**.
 - **Multi-Role & Geographic Scope cho 4 role còn lại**:
   - Quyền hiệu lực = hợp (union) của các role user đang giữ.
-  - Mọi truy vấn dữ liệu (`Towers`, `UAVs`, `PreMissionAssessments`, `Missions`, `DetectedAnomalies`, `MaintenanceTickets`, `Reports`, Dashboard `monitor/*`, cảnh báo khẩn) phải lọc theo `UserGeographicScopes` của user (ngoại trừ `SystemAdmin`). **Chỉ tính vùng được gán trực tiếp**: gán vùng cha không kéo theo vùng con (BE-REQ-005 BD-02).
+  - Mọi truy vấn dữ liệu (`Towers`, `UAVs`, `PreMissionAssessments`, `Missions`, `DetectedAnomalies`, `MaintenanceTickets`, `Reports`, Dashboard `monitor/*`) phải lọc theo `UserGeographicScopes` của user (ngoại trừ `SystemAdmin`). **Chỉ tính vùng được gán trực tiếp**: gán vùng cha không kéo theo vùng con (BE-REQ-005 BD-02).
   - **Nhiệm vụ được xem**: `Manager` theo vùng của nhiệm vụ (bất kể ai tạo; người tạo đã mất vùng không còn thấy); `Inspector`/`Analyst`/`Technician` cần **cả** assignment Active có vai trò khớp role tài khoản **và** vùng của nhiệm vụ; nhiệm vụ không có vùng chỉ `SystemAdmin`; nhiệm vụ standalone (`STD-`) chỉ Analyst đã upload. Dữ liệu gắn nhiệm vụ (ảnh, defect, cảnh báo, số liệu dashboard) đi theo luật này.
   - **Danh mục Drone được xem** = Drone thuộc vùng được gán. Thấy Drone trong danh mục **không** cấp quyền xem telemetry.
   - User (kể cả `Manager`) **chưa được gán vùng thì không thấy dữ liệu theo vùng**; `SystemAdmin` phải gán vùng trước. `Manager` chỉ được gán/gỡ vùng nằm trong phạm vi của chính mình.
@@ -221,9 +221,8 @@ flowchart LR
      - **SignalR chỉ dùng cho thông báo.** Flight log chỉ lưu khi FE gửi qua API flight-log; hoàn thành nhiệm vụ không tổng hợp từ telemetry.
 5. **Kết thúc / Hủy Mission**: `POST /missions/{id}/complete` chỉ dành cho `SystemAdmin` hoặc `Inspector` được phân công Active và có vùng trực tiếp của nhiệm vụ. `Manager` chỉ có vai trò quản lý không được Complete; quyền hủy của `Manager`/`SystemAdmin` và luật Start giữ nguyên.
    - Mission phải `InProgress` và có ít nhất một tư liệu còn hiệu lực của chính chuyến đã xong AI (`Completed`) hoặc được thẩm định (`Clean`, `HasAnomalies`), kể cả khi AI thất bại. Nếu thiếu, Complete trả `409 MISSION_COMPLETE_REQUIRES_MEDIA_OR_REVIEW`.
-   - Complete ghi các cột còn hiệu lực đã chọn thành `Inspected`, đồng bộ tiến độ Dự án, tạo snapshot biên bản v1 trong cùng lần lưu và giải phóng booking. UAV về `FlightStatus = Idle` nếu không còn chuyến khác đang bay; không đổi `OperationalStatus`.
-   - **[D-32 — Sau mốc chuyển BE/FE]** Complete bao phủ tuyến được giao, không ghi trạng thái tiến độ từng cột mới và kết thúc luồng bay thiếu/bù. Cột/khoảng cột vẫn dùng cho tuyến, check-in, khiếm khuyết và phiếu bảo trì. Snapshot/PDF mới hiện tuyến và minh chứng. Dữ liệu cột cũ và báo cáo đã phát hành được giữ nguyên.
-   - FE không cần đánh dấu từng cột. Route `PUT /missions/{id}/targets/{towerId}/inspection` chỉ còn ghi `Inspected` cho client cũ; `Skipped` mới trả `409 INVALID_TARGET_STATUS`. Giữ trạng thái/lý do `Skipped` lịch sử và các snapshot đã lưu.
+   - Complete tạo snapshot biên bản v1 trong cùng lần lưu và giải phóng booking. UAV về `FlightStatus = Idle` nếu không còn chuyến khác đang bay; không đổi `OperationalStatus`.
+   - **[BE-REQ-228 — Không bay bù, không kiểm tra từng cột]** Nhiệm vụ phủ dải cột liền nhau được giao; tiến độ dự án chỉ tính theo nhiệm vụ. `MissionTargets` chỉ lưu cột + thứ tự (không trạng thái/ghi chú từng cột); route ghi tiến độ cột đã gỡ (404/405). Snapshot/PDF mới liệt kê tuyến/cột được giao và minh chứng, không có "Kết quả" từng cột; snapshot cũ vẫn mở được. Cột/khoảng cột vẫn dùng cho tuyến, check-in, khiếm khuyết và phiếu bảo trì.
 
 ---
 
@@ -284,7 +283,7 @@ flowchart LR
    - **[V3 — Ràng buộc liên kết & Tạo lại phiếu]:** `MaintenanceTicket` bắt buộc gắn với `DetectedAnomaly` (và tài sản thông qua khuyết tật); `MissionId` và `ProjectId` cho phép nullable. Giữ `POST /maintenance/tickets`: bắt buộc `anomalyId` đã `Confirmed` và khuyết tật đó chưa có phiếu nào ngoài `Closed`/`Cancelled` (dùng để tạo lại phiếu sau khi phiếu trước bị hủy).
 2. **Xử lý Bảo trì hai chiều (`Technician` ↔ `Manager`)** *([V3] supersede `BE-REQ-005` FR-014)*:
    - **Chỉ Technician được giao phiếu** bấm bắt đầu (`InProgress`), tải ảnh minh chứng trước/sau lên S3 (`MaintenanceProofs`), gửi nghiệm thu (`PendingVerification`).
-   - **[V3 — Ẩn vật tư, giữ lịch sử cũ]:** Không xóa bảng hay dữ liệu lịch sử `MaterialLogs` (`GET` vẫn trả lịch sử read-only); `POST /maintenance/tickets/{id}/materials` trả **`410 Gone`**; bỏ kiểm tra vật tư khi gửi nghiệm thu (đã áp `constitution.md` v3.0 `C-02` D-07).
+   - **[V3 — Bỏ vật tư]:** Không còn API vật tư (`/maintenance/tickets/{id}/materials` trả 404); bảng `MaterialLogs` (0 dòng) đã drop ở `BE-REQ-228`; bỏ kiểm tra vật tư khi gửi nghiệm thu (đã áp `constitution.md` v3.0 `C-02` D-07).
    - **[V3 — Thông tin kỹ thuật, Nghiệm thu & Rework]:**
      - `ActualStartedAt` ghi nhận ở lần bắt đầu (`InProgress`) đầu tiên, không ghi đè khi bị trả làm lại.
      - Gửi nghiệm thu (`InProgress → PendingVerification`) bắt buộc ảnh Trước–Sau + `RootCause`, `CorrectiveAction`, `ExecutionMethod` (`PowerCut | Hotline`), `ActualCompletedAt`.
