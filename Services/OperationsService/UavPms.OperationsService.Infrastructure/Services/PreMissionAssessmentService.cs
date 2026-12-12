@@ -815,15 +815,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
 
             await EnsureAssessmentUsableAsync(assessment, ct);
 
-            if (request.SaveAsDraft)
-                return await SaveDraftMissionAsync(assessment, request, ct);
-
-            var plan = await ValidateDispatchAsync(assessment, request, null, ct);
-            var mission = NewMission(assessment, request, MissionStatus.PendingAcceptance);
-            AddAssignments(mission, request.Personnel);
-            await MissionRepository.ApplyPriorityDefectsAsync(_db, mission, request.PriorityDefects, ct);
-            _db.Missions.Add(mission);
-            return await CommitDispatchAsync(mission, assessment, request, plan, "MISSION_CREATED_FROM_ASSESSMENT", ct);
+            return await SaveDraftMissionAsync(assessment, request, ct);
         }
     }
 
@@ -944,11 +936,8 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         }
         else
         {
-            var hours = await MissionResourceGuard.GetIntSettingAsync(
-                _db, SettingKeys.MissionConfirmationDeadlineHours, MissionResourceGuard.DefaultConfirmationDeadlineHours, ct);
-            var byDefault = now.AddHours(hours);
             var cap = assessment.PlannedStart > now ? assessment.PlannedStart : assessment.PlannedEnd;
-            confirmationDeadline = byDefault < cap ? byDefault : cap;
+            confirmationDeadline = await MissionResourceGuard.ConfirmationDeadlineAsync(_db, now, cap, ct);
         }
 
         var managerInstructions = TrimInstructions(request.ManagerInstructions);

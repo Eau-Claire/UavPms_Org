@@ -29,14 +29,12 @@ public class ReportExportService : IReportExportService
     private static string? RegisteredTimesDirectory;
     private static bool LiberationRegistered;
     private readonly string? _fontDirectory;
-    private readonly string? _issuer;
     private readonly string _storagePath;
     private readonly ILogger<ReportExportService> _logger;
 
     public ReportExportService(IConfiguration configuration, ILogger<ReportExportService> logger)
     {
         _logger = logger;
-        _issuer = configuration["Reports:IssuerName"];
         _fontDirectory = configuration["Reports:FontDirectory"];
         QuestPDF.Settings.License = LicenseType.Community;
         QuestPDF.Settings.UseSystemFonts = true;
@@ -79,7 +77,7 @@ public class ReportExportService : IReportExportService
             var sealedReport = json.RootElement.Deserialize<ReportV3Snapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web))
                 ?? throw new InvalidOperationException("Snapshot PDF không hợp lệ.");
             var fontFamily = ResolveReportFont();
-            return Task.FromResult((ReportV3Pdf.Render(sealedReport, _issuer, fontFamily), "application/pdf", $"{sealedReport.Code}.pdf"));
+            return Task.FromResult((ReportV3Pdf.Render(sealedReport, fontFamily), "application/pdf", $"{sealedReport.Code}.pdf"));
         }
 
         var snapshot = JsonSerializer.Deserialize<ReportSnapshot>(snapshotJson, new JsonSerializerOptions

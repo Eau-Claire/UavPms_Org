@@ -44,7 +44,7 @@ public class MissionPriorityAndSchedulingTests
     }
 
     [Fact]
-    public async Task CreateMissionFromAssessment_ShouldEnforceEmergencyReason_WhenEmergency()
+    public async Task DispatchDraft_ShouldEnforceEmergencyReason_WhenEmergency()
     {
         var managerId = Guid.NewGuid();
         var inspectorId = Guid.NewGuid();
@@ -89,13 +89,14 @@ public class MissionPriorityAndSchedulingTests
             EmergencyReason: ""
         );
 
-        var act = async () => await service.CreateMissionFromAssessmentAsync(request, CancellationToken.None);
+        var draft = await service.CreateMissionFromAssessmentAsync(request, CancellationToken.None);
+        var act = () => service.DispatchDraftMissionAsync(draft.Id, null, CancellationToken.None);
         await act.Should().ThrowAsync<BusinessRuleException>()
             .WithMessage("*EMERGENCY_REASON_REQUIRED*");
     }
 
     [Fact]
-    public async Task CreateMissionFromAssessment_ShouldPersistPriorityFields_AndAudit()
+    public async Task DispatchDraft_ShouldPersistPriorityFields_AndAudit()
     {
         var managerId = Guid.NewGuid();
         var inspectorId = Guid.NewGuid();
@@ -143,7 +144,8 @@ public class MissionPriorityAndSchedulingTests
             IsImmediate: true
         );
 
-        var mission = await service.CreateMissionFromAssessmentAsync(request, CancellationToken.None);
+        var draft = await service.CreateMissionFromAssessmentAsync(request, CancellationToken.None);
+        var mission = await service.DispatchDraftMissionAsync(draft.Id, null, CancellationToken.None);
 
         mission.Should().NotBeNull();
         mission.Priority.Should().Be(MissionPriority.Emergency);
@@ -153,7 +155,7 @@ public class MissionPriorityAndSchedulingTests
         mission.PriorityDefectCodes().Should().Contain(PriorityDefectCategories.Conductor);
 
         // Verify Audit Log was recorded
-        var audit = await db.AuditLogs.FirstOrDefaultAsync(a => a.RecordId == mission.Id && a.ActionType == "MISSION_CREATED_FROM_ASSESSMENT");
+        var audit = await db.AuditLogs.FirstOrDefaultAsync(a => a.RecordId == mission.Id && a.ActionType == "MISSION_DISPATCHED_FROM_DRAFT");
         audit.Should().NotBeNull();
         audit!.NewValues.Should().Contain("Emergency");
         audit.NewValues.Should().Contain("Broken conductor");
@@ -227,8 +229,9 @@ public class MissionPriorityAndSchedulingTests
             EmergencyReason: "Flashover occurred on line segment."
         );
 
-        // Creating Emergency mission MUST NOT automatically preempt or cancel existing mission
-        var act = async () => await service.CreateMissionFromAssessmentAsync(request, CancellationToken.None);
+        // Dispatching an emergency mission must not preempt an existing booking.
+        var draft = await service.CreateMissionFromAssessmentAsync(request, CancellationToken.None);
+        var act = () => service.DispatchDraftMissionAsync(draft.Id, null, CancellationToken.None);
         var ex = await act.Should().ThrowAsync<BusinessRuleException>();
         ex.Which.Message.Should().Contain("RESOURCE_BOOKING_CONFLICT");
         ex.Which.Message.Should().Contain("UAV");

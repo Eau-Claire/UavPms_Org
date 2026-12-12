@@ -56,12 +56,12 @@ public class MissionLifecycleTests
     }
 
     [Fact]
-    public void ResumeBeforeStartReturnsToPendingAcceptanceWhenARequiredMemberHasNotAccepted()
+    public void ResumeBeforeStartRejectsLegacySuspendedMissionEvenWithPendingMember()
     {
         var mission = new Mission { Status = MissionStatus.Suspended, UavId = Guid.NewGuid() };
         mission.Assignments.Add(new MissionAssignment { UserId = Guid.NewGuid(), ResponseStatus = MissionAssignmentResponse.Pending });
-        mission.Resume();
-        mission.Status.Should().Be(MissionStatus.PendingAcceptance);
+        mission.Invoking(x => x.Resume()).Should().Throw<InvalidOperationException>().WithMessage("*has started*");
+        mission.Status.Should().Be(MissionStatus.Suspended);
     }
 
     [Fact]

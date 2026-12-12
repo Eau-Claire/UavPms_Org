@@ -23,9 +23,9 @@ using Xunit;
 namespace UavPms.OperationsService.Tests.Features.Inspections;
 
 /// <summary>
-/// Rà 03/12 (Human Owner chốt): chỉ nhận media khi nhiệm vụ đã bay hoặc bay xong (InProgress, Suspended, Completed).
+/// Chỉ nhận media gốc khi nhiệm vụ InProgress hoặc Suspended.
 /// Trước khi bay (Draft, PendingAcceptance, Confirmed, Ready, Postponed) bị chặn MISSION_NOT_EXECUTING_OR_COMPLETED;
-/// Completed vẫn cho vì video DJI thường chỉ chép ra sau khi hạ cánh.
+/// BE-REQ-218 chặn upload gốc sau Complete.
 /// </summary>
 public class UploadMissionStateTests
 {
@@ -44,12 +44,19 @@ public class UploadMissionStateTests
     [Theory]
     [InlineData(MissionStatus.InProgress)]
     [InlineData(MissionStatus.Suspended)]
-    [InlineData(MissionStatus.Completed)]
     public async Task DuringOrAfterFlight_UploadIsSaved(MissionStatus status)
     {
         var saved = await UploadAsync(status);
 
         saved.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task FR001_Completed_RejectsOriginalUpload()
+    {
+        var act = () => UploadAsync(MissionStatus.Completed);
+
+        (await act.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("MISSION_ORIGINAL_MEDIA_CLOSED");
     }
 
     private async Task<InspectionMedia?> UploadAsync(MissionStatus status)

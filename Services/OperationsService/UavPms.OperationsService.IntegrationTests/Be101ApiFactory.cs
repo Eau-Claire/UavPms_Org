@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using NetTopologySuite.Geometries;
-using UavPms.OperationsService.API.Hubs;
+using UavPms.OperationsService.API.Controllers;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Infrastructure.Persistence;
@@ -22,9 +22,9 @@ namespace UavPms.OperationsService.IntegrationTests;
 /// <summary>
 /// BE-REQ-101 Gate 5: chạy pipeline ASP.NET Core thật (Controller, Service, JWT Bearer thật) của OperationsService.
 /// Chỉ thay lớp lưu trữ bằng EF Core InMemory (tên DB riêng cho từng factory) để test chạy được khi máy không có Docker.
-/// Lấy kiểu public TelemetryHub của assembly API làm điểm vào vì <c>Program</c> là internal; factory chỉ dùng assembly của nó.
+/// Lấy kiểu public DronesController của assembly API làm điểm vào vì <c>Program</c> là internal; factory chỉ dùng assembly của nó.
 /// </summary>
-public sealed class Be101ApiFactory : WebApplicationFactory<TelemetryHub>
+public sealed class Be101ApiFactory : WebApplicationFactory<DronesController>
 {
     public const string JwtSecret = "be101-gate5-signing-key-0123456789-abcdef";
     public const string JwtIssuer = "UavPms";
@@ -43,7 +43,6 @@ public sealed class Be101ApiFactory : WebApplicationFactory<TelemetryHub>
                 ["Jwt:SecretKey"] = JwtSecret,
                 ["Jwt:Issuer"] = JwtIssuer,
                 ["Jwt:Audience"] = JwtAudience,
-                ["Mqtt:Enabled"] = "false",
                 ["RunMigrations"] = "false"
             });
         });
@@ -63,7 +62,7 @@ public sealed class Be101ApiFactory : WebApplicationFactory<TelemetryHub>
                 .UseInMemoryDatabase(_databaseName)
                 .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning)));
 
-            // Job nền (MQTT, outbox, hết hạn assessment...) không thuộc phạm vi Gate 5 và làm host dừng khi DB là InMemory.
+            // Job nền (outbox, hết hạn assessment...) không thuộc phạm vi Gate 5 và làm host dừng khi DB là InMemory.
             services.RemoveAll<IHostedService>();
         });
     }

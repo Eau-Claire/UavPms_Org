@@ -19,25 +19,20 @@ using UavPms.OperationsService.Application.Features.Missions.DTOs;
 
 namespace UavPms.OperationsService.Infrastructure.Services;
 
-public sealed class MissionLifecycleService : IMissionLifecycleService
+public sealed partial class MissionLifecycleService : IMissionLifecycleService
 {
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserServices _current;
     private readonly IMissionRealtimeNotifier? _notifier;
 
-    // Telemetry RAM-only: nguồn tóm tắt flight log khi hoàn thành nhiệm vụ (null khi không chạy MQTT, vd. test).
-    private readonly TelemetryRamStore? _telemetryStore;
-
     public MissionLifecycleService(
         ApplicationDbContext db,
         ICurrentUserServices current,
-        IMissionRealtimeNotifier? notifier = null,
-        TelemetryRamStore? telemetryStore = null)
+        IMissionRealtimeNotifier? notifier = null)
     {
         _db = db;
         _current = current;
         _notifier = notifier;
-        _telemetryStore = telemetryStore;
     }
 
     private async Task<Guid?> ResolveUserIdAsync(Guid? id, CancellationToken ct)
@@ -121,7 +116,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
     public async Task<MissionAssignment> AssignAsync(Guid missionId, Mf01Assignment request, CancellationToken ct)
     {
-        var mission = await ManagedMission(missionId, ct, true); RequirePreExecution(mission);
+        var mission = await ManagedMission(missionId, ct, true);
+        RequireRosterEditable(mission);
         if (request.UserId == Guid.Empty) throw new BusinessRuleException("ASSIGNEE_REQUIRED", "UserId is required.");
         var role = string.IsNullOrWhiteSpace(request.AssignmentRole) ? MissionAssignment.InspectorRole : request.AssignmentRole.Trim();
 
@@ -185,7 +181,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
     public async Task RemoveAssignmentAsync(Guid missionId, Guid assignmentId, CancellationToken ct)
     {
-        var mission = await ManagedMission(missionId, ct, true); RequirePreExecution(mission);
+        var mission = await ManagedMission(missionId, ct, true);
+        RequireRosterEditable(mission);
         var assignment = mission.ActiveAssignments().SingleOrDefault(x => x.Id == assignmentId)
             ?? throw new NotFoundException("MissionAssignment", assignmentId);
 
@@ -226,7 +223,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
     public async Task AssignDroneAsync(Guid missionId, Guid droneId, CancellationToken ct)
     {
-        var mission = await ManagedMission(missionId, ct, true); RequirePreExecution(mission);
+        var mission = await ManagedMission(missionId, ct, true);
+        RequireDispatchedResourceEdit(mission);
         if (droneId == Guid.Empty) throw new BusinessRuleException("DRONE_ASSIGNMENT_REQUIRED", "DroneId is required.");
         var (plannedStart, plannedEnd) = PlannedWindow(mission);
 
@@ -283,7 +281,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
     /// <summary>
     /// FR-007: check-in bắt buộc GPS hữu hạn của thiết bị và tọa độ cột mục tiêu thứ tự đầu tiên (sequence 1);
-    /// khoảng cách Haversine phải &lt;= bán kính cấu hình (mặc định 50 m, tính cả biên). Thông báo lỗi chỉ nêu khoảng cách và
+    /// khoảng cách Haversine phải &lt;= bán kính cấu hình (mặc định 100 m, tính cả biên). Thông báo lỗi chỉ nêu khoảng cách và
     /// giới hạn, không trả lại tọa độ của người dùng (HC-01).
     /// </summary>
     private async Task<NetTopologySuite.Geometries.Point> VerifyCheckInPositionAsync(
@@ -304,6 +302,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
         var radiusMeters = await MissionResourceGuard.GetPositiveDoubleSettingAsync(
             _db, SettingKeys.MissionCheckInGeofenceRadiusMeters, MissionResourceGuard.DefaultCheckInGeofenceRadiusMeters, ct);
+        if (!double.IsFinite(radiusMeters))
+            radiusMeters = MissionResourceGuard.DefaultCheckInGeofenceRadiusMeters;
+
         var distanceMeters = CalculateGeodesicDistanceMeters(lat, lon, towerGeom.Coordinate.Y, towerGeom.Coordinate.X);
         if (distanceMeters > radiusMeters)
         {
@@ -438,7 +439,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
 
         var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
         var assignment = RequireOwnAssignment(mission);
-        RequireRespondableState(mission);
+        if (mission.Status != MissionStatus.PendingAcceptance || mission.StartedAt is not null)
+            throw new BusinessRuleException("INVALID_MISSION_STATE", "Only a mission awaiting acceptance can be postponed.");
 
         assignment.ResponseStatus = MissionAssignmentResponse.Postponed;
         assignment.ResponseReason = reason;
@@ -556,14 +558,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
     }
 
-    private const int SkipReasonMinLength = 5;
-    private const int SkipReasonMaxLength = 500;
-
-    /// <summary>
-    /// UC-MF03-04 / BR-048: khi nhiệm vụ đang bay, Inspector được giao (hoặc SystemAdmin) đánh dấu cột Inspected hoặc
-    /// Skipped. Bỏ qua cột cần lý do (lưu ở MissionTarget.Notes), được ghi audit và báo Manager; mọi thay đổi phát
-    /// một sự kiện SignalR để màn nhiệm vụ cập nhật tiến độ.
-    /// </summary>
+    /// <summary>BE-REQ-216: giữ Inspected cho client cũ, không cho ghi hoặc ghi đè Skipped lịch sử.</summary>
     public async Task<MissionTargetProgressDto> RecordTargetProgressAsync(Guid missionId, Guid towerId, string status, string? skipReason, CancellationToken ct)
     {
         var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
@@ -574,28 +569,20 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         var target = mission.MissionTargets.SingleOrDefault(t => t.TowerId == towerId && !t.IsDeleted)
             ?? throw new NotFoundException("MissionTarget", towerId);
 
-        var newStatus = status?.Trim().ToLowerInvariant() switch
-        {
-            "inspected" => MissionTargetInspectionStatus.Inspected,
-            "skipped" => MissionTargetInspectionStatus.Skipped,
-            _ => throw new BusinessRuleException("INVALID_TARGET_STATUS", "Trạng thái cột phải là 'Inspected' hoặc 'Skipped'.")
-        };
-
-        var isSkip = newStatus == MissionTargetInspectionStatus.Skipped;
-        var reason = skipReason?.Trim();
-        if (isSkip && (reason is null || reason.Length < SkipReasonMinLength || reason.Length > SkipReasonMaxLength))
-            throw new BusinessRuleException("SKIP_REASON_REQUIRED", $"Bỏ qua cột cần lý do từ {SkipReasonMinLength} đến {SkipReasonMaxLength} ký tự.");
+        const MissionTargetInspectionStatus newStatus = MissionTargetInspectionStatus.Inspected;
+        if (!string.Equals(status?.Trim(), nameof(MissionTargetInspectionStatus.Inspected), StringComparison.OrdinalIgnoreCase))
+            throw new BusinessRuleException(ConflictErrorCodes.InvalidTargetStatus, "Chỉ hỗ trợ ghi trạng thái 'Inspected'.");
+        if (target.InspectionStatus == MissionTargetInspectionStatus.Skipped)
+            throw new BusinessRuleException(ConflictErrorCodes.InvalidTargetStatus, "Không được sửa bản ghi bỏ qua đã lưu trước đây.");
 
         var oldValues = JsonSerializer.Serialize(new { TowerId = towerId, InspectionStatus = target.InspectionStatus.ToString(), SkipReason = target.Notes }, AuditJson);
         target.InspectionStatus = newStatus;
-        target.Notes = isSkip ? reason : null;
+        target.Notes = null;
         var newValues = JsonSerializer.Serialize(new { TowerId = towerId, InspectionStatus = newStatus.ToString(), SkipReason = target.Notes }, AuditJson);
-        Audit(mission.Id, isSkip ? "TARGET_SKIPPED" : "TARGET_INSPECTED", oldValues, newValues);
+        Audit(mission.Id, "TARGET_INSPECTED", oldValues, newValues);
 
         var towerCode = await _db.Towers.AsNoTracking().Where(t => t.Id == towerId).Select(t => t.TowerCode).FirstOrDefaultAsync(ct)
             ?? $"#{target.Sequence}";
-        if (isSkip)
-            NotifyTargetSkipped(mission, towerCode, reason!);
         await SaveConcurrency(ct);
 
         if (_notifier != null)
@@ -642,31 +629,11 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             throw new ForbiddenException("TARGET_PROGRESS_INSPECTOR_ONLY");
     }
 
-    /// <summary>BR-048: bỏ qua cột phải báo Manager của nhiệm vụ, kèm mã cột và lý do.</summary>
-    private void NotifyTargetSkipped(Mission m, string towerCode, string reason)
-    {
-        if (m.ManagerId == Guid.Empty)
-            return;
-
-        var notification = new Notification
-        {
-            UserId = m.ManagerId,
-            Type = "MISSION_TARGET_SKIPPED",
-            ReferenceType = "MISSION",
-            ReferenceId = m.Id,
-            Title = $"[BỎ QUA CỘT] Cột {towerCode} bị bỏ qua: {m.MissionCode}",
-            Body = $"Inspector đã bỏ qua cột {towerCode} trong nhiệm vụ \"{m.Title}\" ({m.MissionCode}). Lý do: {reason}",
-            SentAt = DateTime.UtcNow
-        };
-        _db.Notifications.Add(notification);
-        // Cùng transaction với bản ghi: NotificationService nhận sự kiện và đẩy chuông SignalR, không phải F5.
-        _db.OutboxMessages.Add(MaintenanceTicketNotifications.PushEventFor(notification));
-    }
 
     public async Task CompleteAsync(Guid missionId, CancellationToken ct)
     {
-        var m = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
-        EnsureAssignedInspectorOrManager(m);
+        var m = await AccessibleMission(missionId, ct, graph: true, forWrite: true, missingIsNotFound: true);
+        EnsureAssignedInspectorOrManager(m, allowManager: false);
         if (m.Status == MissionStatus.InProgress)
         {
             // Bổ sung FR-008 (BE-REQ-205): yêu cầu >= 1 media hoàn tất AI hoặc đã được Analyst thẩm định; ngược lại chặn 409.
@@ -675,7 +642,8 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
                 .AnyAsync(media => !media.IsDeleted
                                    && media.MissionId == m.Id
                                    && (media.AiProcessingStatus == InspectionMediaStates.AiCompleted
-                                       || media.ReviewStatus != InspectionMediaStates.ReviewPending),
+                                       || media.ReviewStatus == InspectionMediaStates.ReviewClean
+                                       || media.ReviewStatus == InspectionMediaStates.ReviewHasAnomalies),
                     ct);
             if (!hasCompletedOrReviewedMedia)
             {
@@ -697,30 +665,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         await MissionResourceGuard.ReleaseUavAsync(_db, m.UavId, m.Id, ct);
         await MissionResourceGuard.EndActiveBookingsAsync(_db, m.Id, ResourceBookingStatus.Released, ct);
 
-        // Q1 = A: đồng bộ trạng thái cột đã xác nhận kiểm tra sang InspectionProjectTowers khi đóng Mission.
-        if (m.ProjectId.HasValue)
-        {
-            var inspectedTowerIds = m.MissionTargets
-                .Where(t => !t.IsDeleted && t.InspectionStatus == MissionTargetInspectionStatus.Inspected)
-                .Select(t => t.TowerId)
-                .Distinct()
-                .ToList();
-            if (inspectedTowerIds.Count > 0)
-            {
-                var projectTowers = await _db.InspectionProjectTowers
-                    .Where(pt => pt.ProjectId == m.ProjectId.Value && inspectedTowerIds.Contains(pt.TowerId))
-                    .ToListAsync(ct);
-                var confirmedAt = m.EndedAt ?? DateTime.UtcNow;
-                foreach (var pt in projectTowers)
-                {
-                    pt.IsInspected = true;
-                    pt.LastConfirmedAt ??= confirmedAt;
-                }
-            }
-        }
-
-        // Tự lưu MissionFlightLog từ telemetry tích lũy trên RAM nếu chưa có flight log upload tay.
-        await TrySaveFlightLogFromTelemetryAsync(m, ct);
+        await RecordCompletedTargetsAsync(m, ct);
 
         await ReportSnapshotCapture.CaptureMissionAsync(_db, m, _current.UserId, ct);
         Audit(m.Id, "MISSION_COMPLETED");
@@ -744,57 +689,29 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         }
     }
 
-    /// <summary>Nhiệm vụ hoàn thành: lưu vị trí / pin cuối của UAV từ telemetry RAM một lần (không cập nhật theo từng gói).</summary>
-    private async Task PersistDroneLastKnownStateAsync(Mission mission, CancellationToken ct)
+    private async Task RecordCompletedTargetsAsync(Mission mission, CancellationToken ct)
     {
-        if (_telemetryStore == null || mission.UavId == null)
+        // Skipped lịch sử vẫn giữ lý do và đủ điều kiện bay bù sau khi nhả chuyến.
+        var completed = mission.MissionTargets
+            .Where(t => !t.IsDeleted && t.InspectionStatus != MissionTargetInspectionStatus.Skipped)
+            .ToList();
+        foreach (var target in completed)
+            target.InspectionStatus = MissionTargetInspectionStatus.Inspected;
+
+        if (mission.ProjectId is not Guid projectId || completed.Count == 0)
             return;
 
-        var uav = await _db.Uavs.FirstOrDefaultAsync(u => u.Id == mission.UavId && !u.IsDeleted, ct);
-        var latest = uav == null ? null : _telemetryStore.Latest(uav.UavCode);
-        if (latest != null)
-            DroneLastKnownState.Apply(uav!, latest);
-    }
-
-    /// <summary>
-    /// Lưu bản tóm tắt chuyến bay (đường bay, độ cao cao nhất, pin thấp nhất, thời lượng) từ telemetry tích lũy trên RAM.
-    /// Lịch sử từng gói không được lưu (spec §2, BR-054); không nhận gói nào thì không tạo flight log.
-    /// </summary>
-    private async Task TrySaveFlightLogFromTelemetryAsync(Mission mission, CancellationToken ct)
-    {
-        await PersistDroneLastKnownStateAsync(mission, ct);
-
-        var summary = _telemetryStore?.TakeMissionSummary(mission.Id);
-        if (summary == null)
-            return;
-
-        var hasExistingLog = await _db.MissionFlightLogs
-            .AsNoTracking()
-            .AnyAsync(l => l.MissionId == mission.Id && !l.IsDeleted, ct);
-        if (hasExistingLog)
-            return;
-
-        var durationSeconds = (int)Math.Max(0, Math.Round((summary.LastTimestamp - summary.FirstTimestamp).TotalSeconds));
-        if (durationSeconds == 0 && mission.StartedAt.HasValue && mission.EndedAt.HasValue)
+        var inspectedTowerIds = completed.Select(t => t.TowerId).Distinct().ToList();
+        var projectTowers = await _db.InspectionProjectTowers
+            .Where(t => t.ProjectId == projectId && !t.IsDeleted && inspectedTowerIds.Contains(t.TowerId))
+            .ToListAsync(ct);
+        var confirmedAt = mission.EndedAt ?? DateTime.UtcNow;
+        foreach (var tower in projectTowers)
         {
-            durationSeconds = (int)Math.Max(0, Math.Round((mission.EndedAt.Value - mission.StartedAt.Value).TotalSeconds));
+            tower.IsInspected = true;
+            tower.LastConfirmedAt ??= confirmedAt;
         }
-
-        var trackPoints = summary.Track.Select(p => new { lat = p.Lat, lon = p.Lon, alt = p.Alt, ts = p.Ts });
-        _db.MissionFlightLogs.Add(new MissionFlightLog
-        {
-            Id = Guid.NewGuid(),
-            MissionId = mission.Id,
-            GpsTrack = JsonSerializer.Serialize(trackPoints),
-            MinBatteryRecorded = Math.Clamp(summary.MinBatteryPct ?? 100.0, 0.0, 100.0),
-            MaxAltitudeM = Math.Round(summary.MaxAltitudeM, 2),
-            FlightDurationSeconds = durationSeconds,
-            ConnectionStatus = "Normal",
-            RecordedAt = DateTime.UtcNow,
-            CreatedBy = _current.UserId
-        });
     }
-
 
     public async Task<Mission> ConfirmMissionAsync(Guid missionId, string? reason, CancellationToken ct)
     {
@@ -858,7 +775,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     public async Task<Mission> SuspendMissionAsync(Guid missionId, string reason, CancellationToken ct)
     {
         await RequireActiveCaller(ct);
-        var mission = await ManagedMission(missionId, ct, true);
+        var mission = await ManagedMission(missionId, ct, graph: true, missingIsNotFound: true);
 
         try
         {
@@ -994,7 +911,7 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     {
         await RequireActiveCaller(ct);
         var mission = await ManagedMission(missionId, ct, true);
-        RequirePreExecution(mission);
+        RequireRosterEditable(mission);
         if (newUserId == Guid.Empty) throw new BusinessRuleException("ASSIGNEE_REQUIRED", "NewUserId is required.");
 
         // The assignment to replace: by id, or the active assignment with the given role. Never a silent new one.
@@ -2210,13 +2127,23 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
         if (g == null) throw new BusinessRuleException("INVALID_GEOMETRY");
         return g;
     }
-    private async Task<Mission> ManagedMission(Guid id, CancellationToken ct, bool graph = false) { await RequireActiveCaller(ct); await RequireManageMission(id, ct); return await MissionQuery(graph).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new NotFoundException("Mission", id); }
-    private async Task<Mission> AccessibleMission(Guid id, CancellationToken ct, bool graph = false, bool forWrite = false)
+    private async Task<Mission> ManagedMission(Guid id, CancellationToken ct, bool graph = false, bool missingIsNotFound = false)
     {
         await RequireActiveCaller(ct);
-        // Nhiệm vụ ngoài quyền và ID không tồn tại dùng cùng mã lỗi.
+        if (missingIsNotFound && !await _db.Missions.AnyAsync(m => m.Id == id, ct))
+            throw new NotFoundException("Mission", id);
+        await RequireManageMission(id, ct);
+        return await MissionQuery(graph).SingleOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new NotFoundException("Mission", id);
+    }
+    private async Task<Mission> AccessibleMission(Guid id, CancellationToken ct, bool graph = false, bool forWrite = false, bool missingIsNotFound = false)
+    {
+        await RequireActiveCaller(ct);
         var scope = forWrite ? MissionScope.ForWrite(_db, _current) : MissionScope.Visible(_db, _current);
         var visible = await scope.AnyAsync(x => x.Id == id, ct);
+        // Chỉ Complete phân biệt ID không tồn tại theo BE-REQ-216; luồng khác giữ mã lỗi cũ.
+        if (!visible && missingIsNotFound && !await _db.Missions.AnyAsync(x => x.Id == id, ct))
+            throw new NotFoundException("Mission", id);
         if (!visible)
             throw new ForbiddenException("MISSION_ACCESS_DENIED");
         return await MissionQuery(graph).SingleAsync(x => x.Id == id, ct);
@@ -2255,7 +2182,23 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     /// <summary>BR-32: personnel, UAV, targets and priority are frozen once the mission has started (also while suspended after the start).</summary>
     private static void RequirePreExecution(Mission m) { if (m.Status is MissionStatus.InProgress or MissionStatus.Completed or MissionStatus.Cancelled || m.StartedAt != null) throw new BusinessRuleException("MISSION_IMMUTABLE_AFTER_START"); }
 
-    /// <summary>Table 59: a member answers (accept/postpone) only while the mission waits for or holds its team.</summary>
+    private static void RequireRosterEditable(Mission mission)
+    {
+        RequireDispatchedResourceEdit(mission);
+        if (mission.Status is MissionStatus.Confirmed or MissionStatus.Ready)
+            throw new BusinessRuleException("INVALID_MISSION_STATE", "Cancel and create a new mission to change personnel after confirmation.");
+    }
+
+    private static void RequireDispatchedResourceEdit(Mission mission)
+    {
+        RequirePreExecution(mission);
+        if (mission.Status == MissionStatus.Draft && mission.PreMissionAssessmentId.HasValue)
+            throw new BusinessRuleException("INVALID_MISSION_STATE", "Edit MF01 draft selection through the draft endpoint before dispatch.");
+        if (mission.Status == MissionStatus.Suspended)
+            throw new BusinessRuleException("INVALID_MISSION_STATE", "A mission suspended before start can only be cancelled.");
+    }
+
+    /// <summary>Thành viên có thể chấp nhận khi nhiệm vụ đang chờ hoặc đã giữ đội.</summary>
     private static void RequireRespondableState(Mission m)
     {
         if (m.Status is not (MissionStatus.PendingAcceptance or MissionStatus.Confirmed or MissionStatus.Ready) || m.StartedAt != null)
@@ -2278,9 +2221,10 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
     private static void TouchMission(Mission m) { m.Version++; m.UpdatedAt = DateTime.UtcNow; }
 
     /// <summary>A member leaving the mission loses their check-in.</summary>
-    private static void CloseMemberFieldRecords(Mission m, Guid userId)
+    private static void CloseMemberFieldRecords(Mission m, Guid? userId = null)
     {
-        foreach (var c in m.CheckIns.Where(c => !c.IsDeleted && c.UserId == userId && c.Status == MissionCheckInStatus.CheckedIn))
+        foreach (var c in m.CheckIns.Where(c => !c.IsDeleted && c.Status == MissionCheckInStatus.CheckedIn
+            && (userId == null || c.UserId == userId)))
             c.Status = MissionCheckInStatus.Revoked;
     }
 
@@ -2361,9 +2305,9 @@ public sealed class MissionLifecycleService : IMissionLifecycleService
             throw new BusinessRuleException("ASSESSMENT_EXPIRED", "Hồ sơ đánh giá tiền bay của nhiệm vụ đã hết hiệu lực.");
     }
 
-    private void EnsureAssignedInspectorOrManager(Mission m)
+    private void EnsureAssignedInspectorOrManager(Mission m, bool allowManager = true)
     {
-        if (IsGlobal || _current.Roles.Contains(UserRoles.Manager, StringComparer.OrdinalIgnoreCase))
+        if (IsGlobal || (allowManager && RegionScope.HasRole(_current, UserRoles.Manager)))
             return;
 
         var uid = _current.UserId;

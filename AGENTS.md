@@ -41,7 +41,7 @@ node scripts/sync/generate-api-index.mjs                                        
 | Service | Đường dẫn | Trách nhiệm |
 |---|---|---|
 | IdentityService | `Services/IdentityService/` | JWT, OTP, user/role, phiên, thu hồi token |
-| OperationsService | `Services/OperationsService/` | Tài sản, UAV, MF01–MF03, check-in, MQTT telemetry RAM, bảo trì, báo cáo, settings; **sở hữu EF migration** |
+| OperationsService | `Services/OperationsService/` | Tài sản, UAV, MF01–MF03, check-in, nhật ký bay, bảo trì, báo cáo, settings; **sở hữu EF migration** |
 | AIInspectionService | `Services/AIInspectionService/` | Media, AI run (RabbitMQ ↔ FastAPI worker), review defect |
 | NotificationService | `Services/NotificationService/` | `Notifications`, SignalR `/hubs/notifications`, email Brevo, Hangfire |
 | Detection evaluation | `Services/AIInspectionService/` | Chấm detection nội bộ bằng `IInspectionEvaluationClient` |

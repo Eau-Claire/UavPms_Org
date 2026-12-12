@@ -34,7 +34,7 @@ public class MissionCreationFromAssessmentTests
     }
 
     [Fact]
-    public async Task CreateMissionFromAssessment_CreatesPendingAcceptanceWithBookingsAndOutbox()
+    public async Task DispatchDraft_CreatesPendingAcceptanceWithBookingsAndOutbox()
     {
         var managerId = Guid.NewGuid();
         var inspectorId = Guid.NewGuid();
@@ -84,7 +84,9 @@ public class MissionCreationFromAssessmentTests
             "IDEMP-KEY-101"
         );
 
-        var mission = await service.CreateMissionFromAssessmentAsync(request, CancellationToken.None);
+        var draft = await service.CreateMissionFromAssessmentAsync(request, CancellationToken.None);
+        draft.Status.Should().Be(MissionStatus.Draft);
+        var mission = await service.DispatchDraftMissionAsync(draft.Id, null, CancellationToken.None);
 
         mission.Should().NotBeNull();
         mission.Status.Should().Be(MissionStatus.PendingAcceptance);

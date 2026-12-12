@@ -18,7 +18,6 @@ using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Features.Maintenance;
 using UavPms.OperationsService.Application.Features.FlightControllers;
 using UavPms.OperationsService.Application.Features.Drones;
-using UavPms.OperationsService.Application.Features.Telemetry.DTOs;
 using UavPms.Shared.Contracts.Interfaces;
 
 namespace UavPms.OperationsService.Infrastructure;
@@ -63,10 +62,6 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(RabbitMQOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
-        services.AddOptions<MqttOptions>()
-            .Bind(configuration.GetSection(MqttOptions.SectionName))
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
 
         // Đăng ký RabbitMQ Connection (conditional - fallback to NoOp)
         var rabbitHost = configuration["RabbitMQ:HostName"];
@@ -104,6 +99,7 @@ public static class DependencyInjection
         services.AddScoped<IMissionRepository, MissionRepository>();
         services.AddScoped<IMissionLifecycleService, MissionLifecycleService>();
         services.AddScoped<IMissionRealtimeNotifier, MissionRealtimeNotifier>();
+        services.AddScoped<IOriginalMediaWriteGate, OriginalMediaWriteGate>();
         services.AddHttpClient();
         services.AddHttpClient<AssessmentWeatherForecast>(client => client.Timeout = TimeSpan.FromSeconds(5));
         services.AddScoped<PreMissionAssessmentService>();
@@ -127,13 +123,6 @@ public static class DependencyInjection
 
         // Đăng ký Inspection Media Repository
         services.AddScoped<IInspectionMediaRepository, InspectionMediaRepository>();
-        services.AddSingleton<InMemoryDroneLiveStateService>();
-        services.AddSingleton<IDroneLiveStateService>(sp => sp.GetRequiredService<InMemoryDroneLiveStateService>());
-        // Telemetry RAM-only: gói mới nhất mỗi Drone + tích lũy flight log mỗi nhiệm vụ (không ghi DB).
-        services.AddSingleton<TelemetryRamStore>();
-        services.AddScoped<IDroneTelemetryService, DroneTelemetryService>();
-        services.AddHostedService<MqttDroneConsumer>();
-        services.AddHostedService<DroneTelemetryMaintenanceJob>();
 
         services.AddHostedService<PreMissionAssessmentExpiryJob>();
         services.AddHostedService<SystemSettingDefaultsSeeder>();

@@ -40,8 +40,8 @@ public class MissionResourceConflictTests
         var a2 = await w.AddAssessmentAsync(Hour(3), Hour(6), people.Select(p => p.UserId), new[] { drone });
 
         var results = await Task.WhenAll(
-            Capture(() => w.CreateMissionAsync(MissionWorld.Request(a1, people, new[] { drone }))),
-            Capture(() => w.CreateMissionAsync(MissionWorld.Request(a2, people, new[] { drone }))));
+            Capture(() => w.CreateAndDispatchMissionAsync(MissionWorld.Request(a1, people, new[] { drone }))),
+            Capture(() => w.CreateAndDispatchMissionAsync(MissionWorld.Request(a2, people, new[] { drone }))));
 
         results.Count(r => r.Mission != null).Should().Be(1);
         var failure = results.Single(r => r.Error != null).Error;
@@ -59,7 +59,7 @@ public class MissionResourceConflictTests
         var w = await MissionWorld.CreateAsync(_pg);
         var inspector = await w.AddUserAsync();
         var drone = await w.AddDroneAsync();
-        var mission = await w.CreateMissionAsync(Hour(2), Hour(5), inspector, drone);
+        var mission = await w.CreateAndDispatchMissionAsync(Hour(2), Hour(5), inspector, drone);
 
         // Bypass the application checks: only the database constraint can refuse this row.
         DbUpdateException? raw = null;
@@ -104,11 +104,11 @@ public class MissionResourceConflictTests
         var inspector = await w.AddUserAsync();
         var drone = await w.AddDroneAsync();
 
-        await w.CreateMissionAsync(Hour(2), Hour(4), inspector, drone);
-        var second = await w.CreateMissionAsync(Hour(4), Hour(6), inspector, drone);
+        await w.CreateAndDispatchMissionAsync(Hour(2), Hour(4), inspector, drone);
+        var second = await w.CreateAndDispatchMissionAsync(Hour(4), Hour(6), inspector, drone);
         second.Status.Should().Be(MissionStatus.PendingAcceptance);
 
-        var overlap = () => w.CreateMissionAsync(Hour(5), Hour(7), inspector, drone);
+        var overlap = () => w.CreateAndDispatchMissionAsync(Hour(5), Hour(7), inspector, drone);
         (await overlap.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("RESOURCE_BOOKING_CONFLICT");
     }
 
@@ -122,18 +122,19 @@ public class MissionResourceConflictTests
         var drone2 = await w.AddDroneAsync();
         // BR-039: "one" là tổ đủ 3 vai trò (Inspector + Analyst/Technician do fixture thêm).
         var one = await w.WithAllRolesAsync(new[] { new MissionPersonnelAssignmentRequest(inspector, "INSPECTOR", true) });
-        var assessment = await w.AddAssessmentAsync(Hour(2), Hour(4), one.Select(p => p.UserId), new[] { drone, drone2 });
+        Task<Guid> NewAssessmentAsync() => w.AddAssessmentAsync(Hour(2), Hour(4), one.Select(p => p.UserId), new[] { drone, drone2 });
 
-        await Expect("DUPLICATE_PERSONNEL", () => w.CreateMissionAsync(MissionWorld.Request(assessment,
+        await Expect("DUPLICATE_PERSONNEL", async () => await w.CreateAndDispatchMissionAsync(MissionWorld.Request(await NewAssessmentAsync(),
             new[] { new MissionPersonnelAssignmentRequest(inspector, "INSPECTOR", true), new MissionPersonnelAssignmentRequest(inspector, "ANALYST", false) }, new[] { drone })));
-        await Expect("DUPLICATE_DRONE", () => w.CreateMissionAsync(MissionWorld.Request(assessment, one, new[] { drone, drone })));
-        await Expect("DRONE_COUNT_MISMATCH", () => w.CreateMissionAsync(MissionWorld.Request(assessment, one, new[] { drone, drone2 })));
-        await Expect("REQUIRED_MEMBER_REQUIRED", () => w.CreateMissionAsync(MissionWorld.Request(assessment,
+        await Expect("DUPLICATE_DRONE", async () => await w.CreateAndDispatchMissionAsync(MissionWorld.Request(await NewAssessmentAsync(), one, new[] { drone, drone })));
+        await Expect("DRONE_COUNT_MISMATCH", async () => await w.CreateAndDispatchMissionAsync(MissionWorld.Request(await NewAssessmentAsync(), one, new[] { drone, drone2 })));
+        await Expect("REQUIRED_MEMBER_REQUIRED", async () => await w.CreateAndDispatchMissionAsync(MissionWorld.Request(await NewAssessmentAsync(),
             new[] { new MissionPersonnelAssignmentRequest(inspector, "INSPECTOR", false) }, new[] { drone })));
-        await Expect("INVALID_CONFIRMATION_DEADLINE", () => w.CreateMissionAsync(MissionWorld.Request(assessment, one, new[] { drone }, confirmationDeadline: Hour(3))));
+        await Expect("INVALID_CONFIRMATION_DEADLINE", async () => await w.CreateAndDispatchMissionAsync(MissionWorld.Request(await NewAssessmentAsync(), one, new[] { drone }, confirmationDeadline: Hour(3))));
 
-        // Nothing was booked by the refused requests; a valid one books each of the 3 people and one UAV.
-        var mission = await w.CreateMissionAsync(MissionWorld.Request(assessment, one, new[] { drone }));
+        // Each rejected Dispatch may leave its own draft, but none can lock a resource.
+        (await w.Read(db => db.ResourceBookings.CountAsync(b => b.DroneId == drone && b.Status == ResourceBookingStatus.Active))).Should().Be(0);
+        var mission = await w.CreateAndDispatchMissionAsync(MissionWorld.Request(await NewAssessmentAsync(), one, new[] { drone }));
         var bookings = await w.BookingsAsync(mission.Id);
         bookings.Should().HaveCount(4).And.OnlyContain(b => b.Status == ResourceBookingStatus.Active);
         bookings.Count(b => b.DroneId == drone).Should().Be(1);
@@ -157,17 +158,17 @@ public class MissionResourceConflictTests
         var unknownHealth = await w.AddDroneAsync(TechnicalHealth.Unknown);
         // BR-039: mỗi yêu cầu kèm Analyst/Technician hợp lệ để lỗi chỉ đến từ người đang kiểm.
         var support = (await w.WithAllRolesAsync(new[] { new MissionPersonnelAssignmentRequest(inspector, "INSPECTOR", true) })).Skip(1).ToList();
-        var assessment = await w.AddAssessmentAsync(Hour(2), Hour(4),
+        Task<Guid> NewAssessmentAsync() => w.AddAssessmentAsync(Hour(2), Hour(4),
             new[] { inspector, outOfScope, otherManager }.Concat(support.Select(p => p.UserId)), new[] { drone, unknownHealth });
         MissionPersonnelAssignmentRequest[] Person(Guid id) => support.Prepend(new MissionPersonnelAssignmentRequest(id, "INSPECTOR", true)).ToArray();
 
-        await Expect("ASSIGNEE_OUT_OF_SCOPE", () => w.CreateMissionAsync(MissionWorld.Request(assessment, Person(outOfScope), new[] { drone })));
-        await Expect("ASSIGNEE_ROLE_NOT_ELIGIBLE", () => w.CreateMissionAsync(MissionWorld.Request(assessment, Person(otherManager), new[] { drone })));
-        await Expect("DRONE_HEALTH_UNKNOWN", () => w.CreateMissionAsync(MissionWorld.Request(assessment, Person(inspector), new[] { unknownHealth })));
+        await Expect("ASSIGNEE_OUT_OF_SCOPE", async () => await w.CreateAndDispatchMissionAsync(MissionWorld.Request(await NewAssessmentAsync(), Person(outOfScope), new[] { drone })));
+        await Expect("ASSIGNEE_ROLE_NOT_ELIGIBLE", async () => await w.CreateAndDispatchMissionAsync(MissionWorld.Request(await NewAssessmentAsync(), Person(otherManager), new[] { drone })));
+        await Expect("DRONE_HEALTH_UNKNOWN", async () => await w.CreateAndDispatchMissionAsync(MissionWorld.Request(await NewAssessmentAsync(), Person(inspector), new[] { unknownHealth })));
 
         // Deactivated after the evaluation.
         await w.Write(db => db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "Users" SET "Status" = 'Inactive' WHERE "Id" = {inspector}"""));
-        await Expect("ASSIGNEE_INACTIVE", () => w.CreateMissionAsync(MissionWorld.Request(assessment, Person(inspector), new[] { drone })));
+        await Expect("ASSIGNEE_INACTIVE", async () => await w.CreateAndDispatchMissionAsync(MissionWorld.Request(await NewAssessmentAsync(), Person(inspector), new[] { drone })));
     }
 
     [Fact]
@@ -201,8 +202,8 @@ public class MissionResourceConflictTests
         var inspectorA = await w.AddUserAsync();
         var inspectorB = await w.AddUserAsync();
         var drone = await w.AddDroneAsync();
-        var a = await w.CreateMissionAsync(Hour(-1), Hour(1), inspectorA, drone);
-        var b = await w.CreateMissionAsync(Hour(1), Hour(3), inspectorB, drone);
+        var a = await w.CreateAndDispatchMissionAsync(Hour(-1), Hour(1), inspectorA, drone);
+        var b = await w.CreateAndDispatchMissionAsync(Hour(1), Hour(3), inspectorB, drone);
         await w.ReadyAsync(a);
         await w.ReadyAsync(b);
 
@@ -231,10 +232,10 @@ public class MissionResourceConflictTests
         var w = await MissionWorld.CreateAsync(_pg);
         var inspector = await w.AddUserAsync();
         var drone = await w.AddDroneAsync();
-        var early = await w.CreateMissionAsync(Hour(5), Hour(7), inspector, drone);
+        var early = await w.CreateAndDispatchMissionAsync(Hour(5), Hour(7), inspector, drone);
         var inspector2 = await w.AddUserAsync();
         var drone2 = await w.AddDroneAsync();
-        var now = await w.CreateMissionAsync(Hour(0), Hour(2), inspector2, drone2);
+        var now = await w.CreateAndDispatchMissionAsync(Hour(0), Hour(2), inspector2, drone2);
 
         // BR-30: nobody accepted yet. Even a manager cannot start it.
         var managerStart = () => w.AsManager(s => s.StartAsync(now.Id, default));
@@ -264,7 +265,7 @@ public class MissionResourceConflictTests
         var w = await MissionWorld.CreateAsync(_pg);
         var inspector = await w.AddUserAsync();
         var drone = await w.AddDroneAsync();
-        var mission = await w.CreateMissionAsync(Hour(0), Hour(2), inspector, drone);
+        var mission = await w.CreateAndDispatchMissionAsync(Hour(0), Hour(2), inspector, drone);
         await w.ReadyAsync(mission);
         await w.AsInspector(inspector, s => s.StartAsync(mission.Id, default));
         await w.AsManager(s => s.SuspendMissionAsync(mission.Id, "Weather", default));
@@ -282,7 +283,7 @@ public class MissionResourceConflictTests
         assessmentStatus.Should().Be(PreMissionAssessmentStatus.Ready);
 
         // The UAV and the inspector are free again for the same window.
-        var again = await w.CreateMissionAsync(Hour(0), Hour(2), inspector, drone);
+        var again = await w.CreateAndDispatchMissionAsync(Hour(0), Hour(2), inspector, drone);
         again.Status.Should().Be(MissionStatus.PendingAcceptance);
     }
 
@@ -308,7 +309,7 @@ public class MissionResourceConflictTests
             await new DeleteMissionCommandHandler(new UnitOfWork(db), new MissionRepository(db), current).Handle(new DeleteMissionCommand(draftId), default);
         }
         (await w.Read(db => db.ResourceBookings.Where(b => b.MissionId == draftId).Select(b => b.Status).SingleAsync())).Should().Be(ResourceBookingStatus.Cancelled);
-        var mission = await w.CreateMissionAsync(Hour(2), Hour(4), inspector, drone);
+        var mission = await w.CreateAndDispatchMissionAsync(Hour(2), Hour(4), inspector, drone);
         mission.Status.Should().Be(MissionStatus.PendingAcceptance);
 
         // A booking left Active by a mission deleted before this fix is still seen by the application check.
@@ -321,7 +322,7 @@ public class MissionResourceConflictTests
             return Task.CompletedTask;
         });
         var inspector2 = await w.AddUserAsync();
-        var leaked = () => w.CreateMissionAsync(Hour(3), Hour(5), inspector2, drone2);
+        var leaked = () => w.CreateAndDispatchMissionAsync(Hour(3), Hour(5), inspector2, drone2);
         var error = (await leaked.Should().ThrowAsync<BusinessRuleException>()).Which;
         error.Code.Should().Be("RESOURCE_BOOKING_CONFLICT");
         error.Message.Should().Contain($"LEAK-{w.Tag}");
@@ -342,7 +343,7 @@ public class MissionResourceConflictTests
         var drone1 = await w.AddDroneAsync();
         var drone2 = await w.AddDroneAsync();
         var drone3 = await w.AddDroneAsync();
-        var mission = await w.CreateMissionAsync(Hour(2), Hour(4), inspector, drone1);
+        var mission = await w.CreateAndDispatchMissionAsync(Hour(2), Hour(4), inspector, drone1);
         // The mission also holds an active booking for a second UAV.
         await w.Write(db =>
         {
@@ -360,7 +361,7 @@ public class MissionResourceConflictTests
 
         // Only drone1 is released for another mission; a Critical or booked UAV is refused.
         var inspector2 = await w.AddUserAsync();
-        var other = await w.CreateMissionAsync(Hour(2), Hour(4), inspector2, drone1);
+        var other = await w.CreateAndDispatchMissionAsync(Hour(2), Hour(4), inspector2, drone1);
         var booked = () => w.AsManager(s => s.AssignDroneAsync(other.Id, drone3, default));
         (await booked.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("RESOURCE_BOOKING_CONFLICT");
         var critical = await w.AddDroneAsync(TechnicalHealth.Critical);

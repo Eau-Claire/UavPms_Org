@@ -26,8 +26,10 @@ internal static class ReportSnapshotCapture
             .Select(a => new { a.AssignmentRole, a.User!.FullName }).ToListAsync(ct);
         var targets = await db.Set<MissionTarget>().AsNoTracking()
             .Where(t => t.MissionId == mission.Id && !t.IsDeleted).OrderBy(t => t.Sequence)
-            .Select(t => new { t.Tower!.TowerCode, Line = t.Tower.TransmissionLine == null ? null : t.Tower.TransmissionLine.LineCode, t.InspectionStatus })
+            .Select(t => new { t.Id, t.Tower!.TowerCode, Line = t.Tower.TransmissionLine == null ? null : t.Tower.TransmissionLine.LineCode, t.InspectionStatus })
             .ToListAsync(ct);
+        // Lần Complete chưa SaveChanges: dùng trạng thái tracked để snapshot được ghi cùng giao dịch.
+        var trackedTargetStatuses = mission.MissionTargets.ToDictionary(t => t.Id, t => t.InspectionStatus);
         var spans = await db.Set<MissionSpan>().AsNoTracking()
             .Where(s => s.MissionId == mission.Id && !s.IsDeleted).OrderBy(s => s.SequenceOrder)
             .Select(s => s.SpanCodeSnapshot).ToListAsync(ct);
@@ -48,7 +50,7 @@ internal static class ReportSnapshotCapture
                 "Kế hoạch: " + DateTimeText(mission.PlannedStart) + " – " + DateTimeText(mission.PlannedEnd),
                 "Thực tế: " + DateTimeText(mission.StartedAt) + " – " + DateTimeText(mission.EndedAt)],
             ["Thành viên"] = participants.Select(x => $"{AssignmentText(x.AssignmentRole)}: {x.FullName}").ToArray(),
-            ["Cột điện và kết quả kiểm tra"] = targets.Select(x => $"{x.Line} / {x.TowerCode}: {TargetText(x.InspectionStatus)}").ToArray(),
+            ["Cột điện và kết quả kiểm tra"] = targets.Select(x => $"{x.Line} / {x.TowerCode}: {TargetText(trackedTargetStatuses.GetValueOrDefault(x.Id, x.InspectionStatus))}").ToArray(),
             ["Khoảng cột"] = spans.ToArray(),
             ["Khuyết tật đã xác nhận"] = defects.Select(x => $"{x.Name} | {x.Tower ?? x.Span ?? "Chưa ghi nhận tài sản"} | Mã lỗi: {x.Id}").ToArray(),
             ["Minh chứng"] = media.Select(x => $"{x.Id} | AI: {MediaText(x.AiProcessingStatus)} | Thẩm định: {MediaText(x.ReviewStatus)}").ToArray()

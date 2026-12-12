@@ -58,7 +58,7 @@ public class MissionDraftTests
         (await s.World.Read(db => db.Notifications.CountAsync(n => n.ReferenceId == draft.Id))).Should().Be(0);
 
         // Booking Draft không chặn lịch: nhiệm vụ khác vẫn giữ chỗ được đúng UAV và Inspector trong cùng khung giờ.
-        var otherMission = await s.World.CreateMissionAsync(Start, End, s.InspectorId, s.DroneId);
+        var otherMission = await s.World.CreateAndDispatchMissionAsync(Start, End, s.InspectorId, s.DroneId);
         otherMission.Status.Should().Be(MissionStatus.PendingAcceptance);
 
         // Thành viên chưa thấy nhiệm vụ nháp.
@@ -163,7 +163,7 @@ public class MissionDraftTests
 
         (await s.World.Read(db => db.Notifications.CountAsync(n => n.ReferenceId == draft.Id && n.Type == "MISSION_CANCELLED")))
             .Should().Be(0);
-        var recreated = await s.World.CreateMissionAsync(MissionWorld.Request(s.AssessmentId, s.Roster, new[] { s.DroneId }));
+        var recreated = await s.World.CreateAndDispatchMissionAsync(MissionWorld.Request(s.AssessmentId, s.Roster, new[] { s.DroneId }));
         recreated.Status.Should().Be(MissionStatus.PendingAcceptance);
     }
 

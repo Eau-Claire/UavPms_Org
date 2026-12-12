@@ -11,10 +11,12 @@ using Microsoft.Extensions.Logging;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
 using UavPms.AIInspectionService.Application.Common.Security;
 using UavPms.AIInspectionService.Application.Features.AIAnalysis.Queries.GetMissionAiDetections;
+using UavPms.AIInspectionService.Application.Interfaces;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Enums;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
+using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Media;
 
@@ -33,6 +35,7 @@ public sealed class UploadStandaloneAnalysisCommandHandler
     private readonly ICurrentUserServices _currentUser;
     private readonly IMissionAccessPolicy _accessPolicy;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IOriginalMediaWriteGate? _originalMediaWriteGate;
     private readonly ILogger<UploadStandaloneAnalysisCommandHandler> _logger;
 
     [ActivatorUtilitiesConstructor]
@@ -47,7 +50,8 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         IMissionAccessPolicy accessPolicy,
         IUnitOfWork unitOfWork,
         ILogger<UploadStandaloneAnalysisCommandHandler> logger,
-        IGenericRepository<OutboxMessage>? outboxRepository = null)
+        IGenericRepository<OutboxMessage>? outboxRepository = null,
+        IOriginalMediaWriteGate? originalMediaWriteGate = null)
     {
         _missionRepository = missionRepository;
         _towerRepository = towerRepository;
@@ -57,6 +61,7 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         _currentUser = currentUser;
         _accessPolicy = accessPolicy;
         _unitOfWork = unitOfWork;
+        _originalMediaWriteGate = originalMediaWriteGate;
         _logger = logger;
     }
 
@@ -101,6 +106,14 @@ public sealed class UploadStandaloneAnalysisCommandHandler
             throw new ForbiddenException("UPLOAD_NOT_ALLOWED");
         }
 
+        // BE-REQ-218 FR-001: kiểm quyền trước khi chặn nhiệm vụ Completed, tránh tạo file hoặc lượt AI thừa.
+        if (string.Equals(mission.Status, "Completed", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessRuleException(
+                ConflictErrorCodes.MissionOriginalMediaClosed,
+                "Cannot upload original media after the mission has completed.");
+        }
+
         var parsedAnalysisType = Enum.TryParse<AnalysisType>(request.AnalysisType, true, out var parsed)
             ? parsed
             : AnalysisType.DefectDetection;
@@ -111,96 +124,127 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         var batchId = Guid.NewGuid();
         var now = DateTime.UtcNow;
         var createdRuns = new List<UploadedMediaRunItemDto>(validFiles.Count);
+        var pendingMedia = new List<InspectionMedia>();
+        var pendingRuns = new List<AIAnalysisRun>();
+        var newlyUploadedUrls = new List<string>();
+        var batchMediaByChecksum = new Dictionary<string, InspectionMedia>(StringComparer.Ordinal);
 
-        foreach (var file in validFiles)
+        try
         {
-            string? checksum = null;
-            if (file.Stream.CanSeek)
+            foreach (var file in validFiles)
             {
-                file.Stream.Position = 0;
-                var hashBytes = await SHA256.HashDataAsync(file.Stream, cancellationToken);
-                checksum = Convert.ToHexStringLower(hashBytes);
-                file.Stream.Position = 0;
-            }
-
-            InspectionMedia? media = null;
-            if (!string.IsNullOrWhiteSpace(checksum))
-            {
-                var existingMedia = await _mediaRepository.FindAsync(m => m.Checksum == checksum && !m.IsDeleted);
-                media = existingMedia?.FirstOrDefault();
-            }
-
-            if (media == null)
-            {
-                var metadata = MediaMetadataExtractor.Extract(file.Stream, file.ContentType, file.FileName);
-                var fileUrl = await _fileStorageService.SaveImageAsync(file.Stream, file.FileName);
-                var mediaType = DetermineMediaType(file.ContentType, file.FileName);
-
-                media = new InspectionMedia
+                string? checksum = null;
+                if (file.Stream.CanSeek)
                 {
-                    Id = Guid.NewGuid(),
-                    MissionId = mission.Id,
-                    TowerId = request.TowerId,
-                    UploadedBy = currentUserId == Guid.Empty ? null : currentUserId,
-                    MediaType = mediaType,
-                    FileUrl = fileUrl,
-                    Checksum = checksum,
-                    FileSizeBytes = file.Length,
-                    WidthPx = metadata.WidthPx,
-                    HeightPx = metadata.HeightPx,
-                    DurationSeconds = metadata.DurationSeconds,
-                    Fps = metadata.Fps,
-                    AiProcessingStatus = InspectionMediaStates.AiQueued,
-                    ReviewStatus = InspectionMediaStates.ReviewPending,
-                    ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
-                        InspectionMediaStates.AiQueued, InspectionMediaStates.ReviewPending),
-                    CapturedAt = now,
-                    CreatedAt = now,
-                    CreatedBy = currentUserId == Guid.Empty ? null : currentUserId
-                };
+                    file.Stream.Position = 0;
+                    var hashBytes = await SHA256.HashDataAsync(file.Stream, cancellationToken);
+                    checksum = Convert.ToHexStringLower(hashBytes);
+                    file.Stream.Position = 0;
+                }
 
-                await _mediaRepository.AddAsync(media);
-            }
-
-            var activeDuplicate = (await _runRepository.FindAsync(r =>
-                r.MediaId == media.Id &&
-                r.AnalysisType == parsedAnalysisType &&
-                r.ModelName == modelName &&
-                (r.Status == AIAnalysisStatus.Queued || r.Status == AIAnalysisStatus.Processing), false))?.FirstOrDefault();
-
-            var run = activeDuplicate;
-            if (run == null)
-            {
-                run = new AIAnalysisRun
+                InspectionMedia? media = null;
+                if (!string.IsNullOrWhiteSpace(checksum))
                 {
-                    Id = Guid.NewGuid(),
-                    BatchId = batchId,
+                    batchMediaByChecksum.TryGetValue(checksum, out media);
+                    if (media == null)
+                    {
+                        var existingMedia = await _mediaRepository.FindAsync(m => m.Checksum == checksum && !m.IsDeleted);
+                        media = existingMedia?.FirstOrDefault();
+                    }
+                }
+
+                if (media == null)
+                {
+                    var metadata = MediaMetadataExtractor.Extract(file.Stream, file.ContentType, file.FileName);
+                    var fileUrl = await _fileStorageService.SaveImageAsync(file.Stream, file.FileName);
+                    newlyUploadedUrls.Add(fileUrl);
+                    var mediaType = DetermineMediaType(file.ContentType, file.FileName);
+
+                    media = new InspectionMedia
+                    {
+                        Id = Guid.NewGuid(),
+                        MissionId = mission.Id,
+                        TowerId = request.TowerId,
+                        UploadedBy = currentUserId == Guid.Empty ? null : currentUserId,
+                        MediaType = mediaType,
+                        FileUrl = fileUrl,
+                        Checksum = checksum,
+                        FileSizeBytes = file.Length,
+                        WidthPx = metadata.WidthPx,
+                        HeightPx = metadata.HeightPx,
+                        DurationSeconds = metadata.DurationSeconds,
+                        Fps = metadata.Fps,
+                        AiProcessingStatus = InspectionMediaStates.AiQueued,
+                        ReviewStatus = InspectionMediaStates.ReviewPending,
+                        ValidationStatus = InspectionMediaStates.SyncLegacyValidationStatus(
+                            InspectionMediaStates.AiQueued, InspectionMediaStates.ReviewPending),
+                        CapturedAt = now,
+                        CreatedAt = now,
+                        CreatedBy = currentUserId == Guid.Empty ? null : currentUserId
+                    };
+
+                    pendingMedia.Add(media);
+                    if (!string.IsNullOrWhiteSpace(checksum))
+                    {
+                        batchMediaByChecksum[checksum] = media;
+                    }
+                }
+
+                var activeDuplicate = (await _runRepository.FindAsync(r =>
+                    r.MediaId == media.Id &&
+                    r.AnalysisType == parsedAnalysisType &&
+                    r.ModelName == modelName &&
+                    (r.Status == AIAnalysisStatus.Queued || r.Status == AIAnalysisStatus.Processing), false))?.FirstOrDefault();
+
+                var run = activeDuplicate ?? pendingRuns.FirstOrDefault(r =>
+                    r.MediaId == media.Id && r.AnalysisType == parsedAnalysisType && r.ModelName == modelName);
+                if (run == null)
+                {
+                    run = new AIAnalysisRun
+                    {
+                        Id = Guid.NewGuid(),
+                        BatchId = batchId,
+                        MediaId = media.Id,
+                        ExecutionLocation = AIAnalysisRun.Cloud,
+                        RequestedBy = currentUserId == Guid.Empty ? null : currentUserId,
+                        AnalysisType = parsedAnalysisType,
+                        ModelName = modelName,
+                        Status = AIAnalysisStatus.Queued,
+                        CreatedAt = now,
+                        CreatedBy = currentUserId == Guid.Empty ? null : currentUserId
+                    };
+
+                    pendingRuns.Add(run);
+                }
+
+                createdRuns.Add(new UploadedMediaRunItemDto
+                {
+                    RunId = run.Id,
                     MediaId = media.Id,
-                    ExecutionLocation = AIAnalysisRun.Cloud,
-                    RequestedBy = currentUserId == Guid.Empty ? null : currentUserId,
-                    AnalysisType = parsedAnalysisType,
-                    ModelName = modelName,
-                    Status = AIAnalysisStatus.Queued,
-                    CreatedAt = now,
-                    CreatedBy = currentUserId == Guid.Empty ? null : currentUserId
-                };
-
-                await _runRepository.AddAsync(run);
-
+                    FileName = file.FileName,
+                    FileUrl = media.FileUrl,
+                    MediaType = media.MediaType,
+                    Status = run.Status.ToString()
+                });
             }
 
-            createdRuns.Add(new UploadedMediaRunItemDto
+            if (_originalMediaWriteGate != null)
             {
-                RunId = run.Id,
-                MediaId = media.Id,
-                FileName = file.FileName,
-                FileUrl = media.FileUrl,
-                MediaType = media.MediaType,
-                Status = run.Status.ToString()
-            });
+                await _originalMediaWriteGate.ExecuteAsync(
+                    mission.Id,
+                    ct => PersistBatchAsync(pendingMedia, pendingRuns, ct),
+                    cancellationToken);
+            }
+            else
+            {
+                await PersistBatchAsync(pendingMedia, pendingRuns, cancellationToken);
+            }
         }
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        catch
+        {
+            await CleanupUploadedObjectsAsync(newlyUploadedUrls);
+            throw;
+        }
 
         _logger.LogInformation(
             "Uploaded {FileCount} file(s) to MinIO and queued AI analysis batch {BatchId} under mission {MissionId}",
@@ -221,6 +265,38 @@ public sealed class UploadStandaloneAnalysisCommandHandler
             Runs = createdRuns,
             Detections = Array.Empty<MissionAiDetectionDto>()
         };
+    }
+
+    private async Task PersistBatchAsync(
+        IReadOnlyCollection<InspectionMedia> pendingMedia,
+        IReadOnlyCollection<AIAnalysisRun> pendingRuns,
+        CancellationToken cancellationToken)
+    {
+        foreach (var media in pendingMedia)
+        {
+            await _mediaRepository.AddAsync(media);
+        }
+        foreach (var run in pendingRuns)
+        {
+            await _runRepository.AddAsync(run);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task CleanupUploadedObjectsAsync(IReadOnlyCollection<string> uploadedUrls)
+    {
+        foreach (var url in uploadedUrls)
+        {
+            try
+            {
+                await _fileStorageService.DeleteImageAsync(url);
+            }
+            catch (Exception ex)
+            {
+                // Không log file URL hoặc đường dẫn để tránh rò rỉ thông tin media (HC-01 / C-03).
+                _logger.LogWarning(ex, "ORPHAN_MEDIA_CLEANUP_FAILED");
+            }
+        }
     }
 
     private static string DetermineMediaType(string? contentType, string fileName)

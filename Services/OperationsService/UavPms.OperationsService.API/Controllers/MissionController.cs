@@ -3,6 +3,7 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using UavPms.OperationsService.Application.Features.Missions;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Application.Features.Missions.Commands.DeleteMission;
@@ -15,7 +16,6 @@ using UavPms.Shared.Contracts.Constants;
 using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Features.Assessments.DTOs;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
-using UavPms.OperationsService.Application.Features.Telemetry.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 
 namespace UavPms.OperationsService.API.Controllers;
@@ -139,8 +139,14 @@ public class MissionController : ControllerBase
     }
 
     [HttpPut("{id:guid}/targets/{towerId:guid}/inspection")]
-    // UC-MF03-04: Inspector được giao (hoặc SystemAdmin) đánh dấu cột Inspected/Skipped khi đang bay; service kiểm tra phân công.
+    // BE-REQ-216: route tương thích chỉ nhận Inspected; FE mới không dùng để kết thúc chuyến.
     [Authorize(Roles = UserRoles.AdminInspector)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> RecordTargetProgress(Guid id, Guid towerId, [FromBody] RecordTargetProgressRequest request, CancellationToken ct)
     {
         var progress = await _lifecycle!.RecordTargetProgressAsync(id, towerId, request.Status, request.SkipReason, ct);
@@ -171,13 +177,13 @@ public class MissionController : ControllerBase
     [Authorize(Roles = UserRoles.AdminInspector)]
     public async Task<IActionResult> Start(Guid id, CancellationToken ct) { await _lifecycle!.StartAsync(id, ct); return Ok(new ApiResponse(true, "Mission started")); }
     [HttpPost("{id:guid}/complete")]
-    [Authorize(Roles = UserRoles.AdminManagerInspector)]
+    [Authorize(Roles = UserRoles.AdminInspector)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Complete(Guid id, CancellationToken ct) { await _lifecycle!.CompleteAsync(id, ct); return Ok(new ApiResponse(true, "Mission completed")); }
 
     [HttpPost("{id:guid}/flight-log")]
@@ -220,6 +226,12 @@ public class MissionController : ControllerBase
     // Upload ảnh/video trong nhiệm vụ: Inspector, Analyst; Manager không upload (spec §4).
     [Authorize(Roles = UserRoles.AdminInspectorAnalyst)]
     [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> UploadMedia(
         Guid id,
         [FromForm] DateTime? capturedAt,
@@ -386,16 +398,50 @@ public class MissionController : ControllerBase
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
-    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateMissionRequest request, CancellationToken cancellationToken = default)
+    [Consumes("application/json", "text/json", "application/*+json")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Update(
+        Guid id, [FromBody] JsonElement body, [FromServices] IOptions<JsonOptions> json, CancellationToken cancellationToken = default)
     {
+        if (body.ValueKind == JsonValueKind.Object && MissionScheduleUpdate.HasSchedule(body))
+        {
+            if (_lifecycle == null) return BadRequest(new ApiResponse(false, "Lifecycle service unavailable"));
+            var schedule = MissionScheduleUpdate.Parse(body);
+            var updated = await _lifecycle.RescheduleAsync(id, schedule.Start, schedule.End, cancellationToken);
+            return Ok(new ApiResponse(true, "Mission rescheduled successfully", updated));
+        }
+
+        return await UpdateMissionInformationAsync(id, body, json.Value.JsonSerializerOptions, cancellationToken);
+    }
+
+    private async Task<IActionResult> UpdateMissionInformationAsync(
+        Guid id, JsonElement body, JsonSerializerOptions json, CancellationToken cancellationToken)
+    {
+        UpdateMissionRequest? request;
+        try
+        {
+            request = body.Deserialize<UpdateMissionRequest>(json);
+        }
+        catch (JsonException ex)
+        {
+            ModelState.AddModelError(ex.Path ?? "$", ex.Message);
+            request = null;
+        }
+
+        if (request == null)
+        {
+            ModelState.AddModelError("request", "The request field is required.");
+            return ValidationProblem(ModelState);
+        }
+        if (!TryValidateModel(request))
+            return ValidationProblem(ModelState);
         var command = new UpdateMissionCommand(
-            id,
-            request.Title,
-            request.RouteData,
-            request.AssignedToUserId,
-            request.DroneCode,
-            request.Status,
-            request.Description);
+            id, request.Title, request.RouteData, request.AssignedToUserId, request.DroneCode, request.Status, request.Description);
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(new ApiResponse(true, "Mission updated successfully", result));
     }

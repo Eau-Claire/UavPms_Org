@@ -296,7 +296,9 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
             ["defect"] = reports.Count(r => r.Type == ReportType.Defect),
             ["periodic"] = reports.Count(r => r.Type == ReportType.Periodic),
             ["thermal"] = reports.Count(r => r.Type == ReportType.Thermal),
-            ["corridor"] = reports.Count(r => r.Type == ReportType.Corridor)
+            ["corridor"] = reports.Count(r => r.Type == ReportType.Corridor),
+            ["missionaudit"] = reports.Count(r => r.Type == ReportType.MissionAudit),
+            ["closedticket"] = reports.Count(r => r.Type == ReportType.ClosedTicket)
         };
 
         var byStatus = new Dictionary<string, int>

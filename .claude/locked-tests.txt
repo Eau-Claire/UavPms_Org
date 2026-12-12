@@ -199,3 +199,50 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be206Report
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MissionLinearWorkflowTests.cs
 # BE-REQ-214 (2026-12-10): Human Owner duyệt sửa setup ở MissionLinearWorkflowTests.GetMissionMaintenanceTasksAsync, Be005WorkflowRulesTests.Verification_NeedsBeforeAndAfterPhotos_AndReworkNeedsReason và MaintenanceNotificationRecipientsTests.TicketProgress_NotifiesTheOtherParty_NeverTheActor. Đồng bộ vùng của mission/cột hoặc tạo neo vùng thật trong fixture và cấp đúng scope Technician. Giữ mọi assertion nghiệp vụ và thông báo.
 # BE-REQ-214 FR-004 (2026-12-10): Human Owner duyệt đổi duy nhất assertion role của GetPendingAnomalies trong AiRbacAuthorizationAuditTests.cs sang đủ 5 role. Giữ nguyên assertion của ValidateAnomaly, AssignTower và các thao tác ghi khác. Bốn file tiếp tục khóa.
+
+# BE-REQ-215 (2026-12-11), Human Owner Q2: supersede only BE-REQ-005 FR-009's retired REST/hub transport.
+# Be005OpsAccessTests: remove exactly Telemetry_AdminManagerAndAssignedInspector_AnalystTechnicianDenied_InventoryIsNotEnough and OpenTelemetryConnection_LosesGroups_WhenRegionIsRevoked. Other assertions remain unchanged; broker controls remain C-04 backlog verification.
+# Nine locked API factories: switch entry marker and remove MQTT-only config; all assertions unchanged. Exact files/lines in BE-REQ-215 acceptance.md.
+# Owner also approved Be214MissionConfirmRegressionTests fixture, BottomUp Level 3/8 replacement/retirement, and removal of obsolete MqttDroneHandlersTests.
+# RED: Ops 4/5 fail (three availability variants and legacy hub negotiate); retired REST URL already returned 404 for the unknown code. Gateway 2/2 fail (legacy route exists in both environments). 0 skip.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be215TelemetryRetirementGate5Tests.cs
+UavPms.ApiGateway.Tests/Be215TelemetryRetirementTests.cs
+
+# BE-REQ-216 (2026-12-11, Human Owner approved C-07): TargetInspectionProgressTests.cs thay đúng 2 method Skipped (4 ca), kiểm 409 INVALID_TARGET_STATUS và không ghi audit/thông báo; giữ mọi assertion khác.
+# Be202InspectionProjectGate5Tests.cs chỉ FR-007: seed Skipped lịch sử, không thao tác Inspected tay trước Complete; giữ kỳ vọng bay bù và fixture media BE-REQ-205.
+# RED tại 1381550: 4/11 unit + 3/4 integration fail đúng nghiệp vụ (Manager được Complete; ID thiếu 403; Skip còn được ghi; tiến độ cột = 0). Test media BE-REQ-205 giữ nguyên, pass.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be216MissionCompletionGate5Tests.cs
+
+# BE-REQ-217 (2026-12-11): RED local trên 880919f, PostgreSQL/JWT thật; 14/26 fail đúng nghiệp vụ (FR-001 1, FR-002 4, FR-003 2, FR-005 6, HC-01 1). 29 ca hồi quy hiện có PASS. Chưa khóa các ca đổi lịch vì hợp đồng chưa chốt.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217MissionStateGate5Tests.cs
+
+# BE-REQ-217 FR-003 (2026-12-11): RED local 880919f, PostgreSQL/PostGIS + JWT; 37/40 fail vì PUT vẫn dùng validation cũ, 3 baseline PASS; giữ nguyên 26 ca đã khóa.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217MissionRescheduleGate5Tests.cs
+
+# BE-REQ-217 FR-001 regression (2026-12-11): RED 2/2; legacy edits dispatch or book MF01 drafts before explicit Dispatch.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217DraftDispatchGuardTests.cs
+
+# BE-REQ-217 JUDGE regression (2026-12-11): 3/3 RED for old check-in after reschedule and wrong malformed legacy body response.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be217RescheduleReadinessTests.cs
+
+# BE-REQ-217 C-07 setup only (Human Owner approved, 2026-12-11): 12 of 15 approved fixtures applied; original assertions and RED commit 090fbe2 preserved.
+# Be217MissionRescheduleGate5Tests.ConcurrentReschedules: move both old UAV bookings outside the target window; still require one 200, one 409 and unchanged loser data.
+# Explicit Dispatch setup only: Be005MissionFlowTests (CheckIn_RequiresGps, Start_OnlyFromReady); Be202InspectionProjectGate5Tests (FR006-FR009);
+# Be205CancelInProgressRegressionTests (InProgressCancel); DeadlineReminderJobTests (CheckInOverdue); NotificationRecipientsTests (AcceptAndCheckIn);
+# MissionRosterRolesTests (OptionalMember_DoesNotCoverARole, RemovingTheOnlyAnalyst). The other three roster cases are authorized separately below.
+
+# BE-REQ-217 C-07 separate Human Owner approval (2026-12-11 21:44 ICT): ONLY MissionRosterRolesTests.CreatingMission_WithFewerDronesThanMf01Requires_IsRejected, CreatingMission_WithFewerRequiredInspectorsThanAssessment_IsRejected, CreatingMission_WithOnlyInspector_IsRejected. Replace zero-mission checks with same sole Draft, zero Active bookings, unchanged Notifications and Outbox after the rejected Dispatch. Keep error codes and RED 090fbe2.
+
+# BE-REQ-218 (2026-12-11, Human Owner approved C-07 supersede): ONLY the Completed expectation in UploadMissionStateTests.cs changes from saved to 409 MISSION_ORIGINAL_MEDIA_CLOSED; all other assertions (InProgress, Suspended, pre-flight, Cancelled) remain locked.
+# RED verified CI=true Release: Ops Unit 1/7 fail (FR001_Completed_RejectsOriginalUpload), AI Unit 1/2 fail (FR001_Completed_RejectsOriginalUploadBeforeStorageOrAi), Ops Gate 5 2/3 fail (FR001 & FR002 return 200 instead of 409), AI Gate 5 2/3 fail (FR001 & FR002 return 200 instead of 409), 0 skip.
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/UploadStandaloneAnalysisTests.cs
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be218OriginalMediaAfterCompleteGate5Tests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be218AiOriginalMediaAfterCompleteGate5Tests.cs
+
+# BE-REQ-219 (2026-12-12, Tier 2): Gate 5 advisory deadline verified 5/5 PASS (PostgreSQL + JWT thật) trên Accept/Confirm trước/đúng/sau hạn, idempotency và giữ 401/403/409 + Postpone D-28.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be219AssignmentDeadlineAdvisoryGate5Tests.cs
+
+# BE-REQ-220 MF01 (2026-12-12): RED 8/12, missing defaults and invalid values accepted; 4 PASS including authorization and consumer.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be220Mf01SettingsTests.cs
+
+# BE-REQ-220 GPS (2026-12-12, Human Owner approved C-07 supersede): only Be005MissionFlowTests.CheckIn_RequiresGps_WithinRadius_AndErrorDoesNotEchoCoordinates moves 49/51/50m to 99/101/100m. RED 1/2 with old 50m limit; remaining assertions and tests stay locked.

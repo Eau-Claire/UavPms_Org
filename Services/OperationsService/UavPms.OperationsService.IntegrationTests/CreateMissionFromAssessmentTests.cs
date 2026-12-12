@@ -114,10 +114,17 @@ public class CreateMissionFromAssessmentTests
         await using (var db = _pg.CreateContext(current.Object))
         {
             mission = await new PreMissionAssessmentService(db, current.Object).CreateMissionFromAssessmentAsync(request, default);
+            mission.Status.Should().Be(MissionStatus.Draft);
 
             // The controller returns this entity as-is; it must serialize with the API's JSON options.
             var serialize = () => JsonSerializer.Serialize(mission, ApiJsonOptions());
             serialize.Should().NotThrow();
+        }
+
+        await using (var db = _pg.CreateContext(current.Object))
+        {
+            var service = new PreMissionAssessmentService(db, current.Object);
+            await service.DispatchDraftMissionAsync(mission.Id, null, default);
         }
 
         await using (var db = _pg.CreateContext())

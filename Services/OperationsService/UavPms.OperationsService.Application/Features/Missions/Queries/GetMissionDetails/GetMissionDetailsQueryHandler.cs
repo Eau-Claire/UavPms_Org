@@ -58,6 +58,7 @@ public class GetMissionDetailsQueryHandler : IRequestHandler<GetMissionDetailsQu
             TriggerReason = mission.TriggerReason,
             PlannedStart = mission.PlannedStart,
             PlannedEnd = mission.PlannedEnd,
+            ConfirmationDeadline = mission.ConfirmationDeadline,
             ActualStart = mission.StartedAt,
             ActualCompleted = mission.EndedAt,
             BoundaryWkt = mission.Boundary?.AsText(),

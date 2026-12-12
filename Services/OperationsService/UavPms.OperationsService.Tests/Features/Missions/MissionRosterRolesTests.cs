@@ -38,11 +38,14 @@ public class MissionRosterRolesTests
         assessment.Findings = """{"maxDronesLimit":2}""";
         await s.Db.SaveChangesAsync();
 
-        var act = () => s.Service.CreateMissionFromAssessmentAsync(s.Request(
+        var draft = await s.Service.CreateMissionFromAssessmentAsync(s.Request(
             P(s.InspectorId, "INSPECTOR"), P(s.AnalystId, "ANALYST"), P(s.TechnicianId, "TECHNICIAN")), CancellationToken.None);
+        var notificationsBefore = await s.Db.Notifications.CountAsync();
+        var outboxBefore = await s.Db.OutboxMessages.CountAsync();
+        var act = () => s.Service.DispatchDraftMissionAsync(draft.Id, null, CancellationToken.None);
 
         await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*DRONE_COUNT_MISMATCH*");
-        (await s.Db.Missions.CountAsync()).Should().Be(0);
+        await AssertFailedDispatchKeepsDraftAsync(s.Db, draft.Id, notificationsBefore, outboxBefore);
     }
 
     [Fact]
@@ -53,12 +56,15 @@ public class MissionRosterRolesTests
         assessment.Findings = """{"inspectorCount":2}""";
         await s.Db.SaveChangesAsync();
 
-        var act = () => s.Service.CreateMissionFromAssessmentAsync(s.Request(
+        var draft = await s.Service.CreateMissionFromAssessmentAsync(s.Request(
             P(s.InspectorId, "INSPECTOR"), P(s.SecondInspectorId, "INSPECTOR", required: false),
             P(s.AnalystId, "ANALYST"), P(s.TechnicianId, "TECHNICIAN")), CancellationToken.None);
+        var notificationsBefore = await s.Db.Notifications.CountAsync();
+        var outboxBefore = await s.Db.OutboxMessages.CountAsync();
+        var act = () => s.Service.DispatchDraftMissionAsync(draft.Id, null, CancellationToken.None);
 
         await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*MISSING_REQUIRED_ROLE*");
-        (await s.Db.Missions.CountAsync()).Should().Be(0);
+        await AssertFailedDispatchKeepsDraftAsync(s.Db, draft.Id, notificationsBefore, outboxBefore);
     }
 
     [Fact]
@@ -66,10 +72,13 @@ public class MissionRosterRolesTests
     {
         var s = await SeedAsync();
 
-        var act = () => s.Service.CreateMissionFromAssessmentAsync(s.Request(P(s.InspectorId, "INSPECTOR")), CancellationToken.None);
+        var draft = await s.Service.CreateMissionFromAssessmentAsync(s.Request(P(s.InspectorId, "INSPECTOR")), CancellationToken.None);
+        var notificationsBefore = await s.Db.Notifications.CountAsync();
+        var outboxBefore = await s.Db.OutboxMessages.CountAsync();
+        var act = () => s.Service.DispatchDraftMissionAsync(draft.Id, null, CancellationToken.None);
 
         await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*MISSING_REQUIRED_ROLE*");
-        (await s.Db.Missions.CountAsync()).Should().Be(0);
+        await AssertFailedDispatchKeepsDraftAsync(s.Db, draft.Id, notificationsBefore, outboxBefore);
     }
 
     [Fact]
@@ -77,8 +86,9 @@ public class MissionRosterRolesTests
     {
         var s = await SeedAsync();
 
-        var act = () => s.Service.CreateMissionFromAssessmentAsync(s.Request(
+        var draft = await s.Service.CreateMissionFromAssessmentAsync(s.Request(
             P(s.InspectorId, "INSPECTOR"), P(s.AnalystId, "ANALYST"), P(s.TechnicianId, "TECHNICIAN", required: false)), CancellationToken.None);
+        var act = () => s.Service.DispatchDraftMissionAsync(draft.Id, null, CancellationToken.None);
 
         await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*MISSING_REQUIRED_ROLE*");
     }
@@ -101,6 +111,7 @@ public class MissionRosterRolesTests
         var mission = await s.Service.CreateMissionFromAssessmentAsync(s.Request(
             P(s.InspectorId, "INSPECTOR"), P(s.SecondInspectorId, "INSPECTOR"),
             P(s.AnalystId, "ANALYST"), P(s.TechnicianId, "TECHNICIAN")), CancellationToken.None);
+        await s.Service.DispatchDraftMissionAsync(mission.Id, null, CancellationToken.None);
         var lifecycle = new MissionLifecycleService(s.Db, s.Manager);
         var analystAssignment = mission.Assignments.Single(a => a.UserId == s.AnalystId);
         var extraInspector = mission.Assignments.Single(a => a.UserId == s.SecondInspectorId);
@@ -110,6 +121,17 @@ public class MissionRosterRolesTests
 
         await lifecycle.RemoveAssignmentAsync(mission.Id, extraInspector.Id, CancellationToken.None);
         (await s.Db.MissionAssignments.SingleAsync(a => a.Id == extraInspector.Id)).Status.Should().Be(MissionAssignmentStatus.Revoked);
+    }
+
+    private static async Task AssertFailedDispatchKeepsDraftAsync(
+        ApplicationDbContext db, Guid draftId, int notificationsBefore, int outboxBefore)
+    {
+        var saved = await db.Missions.AsNoTracking().SingleAsync();
+        saved.Id.Should().Be(draftId);
+        saved.Status.Should().Be(MissionStatus.Draft);
+        (await db.ResourceBookings.AnyAsync(b => b.Status == ResourceBookingStatus.Active)).Should().BeFalse();
+        (await db.Notifications.CountAsync()).Should().Be(notificationsBefore);
+        (await db.OutboxMessages.CountAsync()).Should().Be(outboxBefore);
     }
 
     private static MissionPersonnelAssignmentRequest P(Guid userId, string role, bool required = true) => new(userId, role, required);

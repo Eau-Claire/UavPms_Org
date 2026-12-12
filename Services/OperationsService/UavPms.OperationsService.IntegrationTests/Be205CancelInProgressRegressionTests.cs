@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using NetTopologySuite.Geometries;
-using UavPms.OperationsService.API.Hubs;
+using UavPms.OperationsService.API.Controllers;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.Shared.Contracts.Constants;
@@ -53,7 +53,7 @@ public sealed class Be205CancelInProgressRegressionTests : IDisposable
         return client;
     }
 
-    private sealed class OpsPostgresApiFactory : WebApplicationFactory<TelemetryHub>
+    private sealed class OpsPostgresApiFactory : WebApplicationFactory<DronesController>
     {
         private readonly string _connectionString;
 
@@ -68,7 +68,6 @@ public sealed class Be205CancelInProgressRegressionTests : IDisposable
                 ["Jwt:SecretKey"] = JwtSecret,
                 ["Jwt:Issuer"] = JwtIssuer,
                 ["Jwt:Audience"] = JwtAudience,
-                ["Mqtt:Enabled"] = "false",
                 ["RunMigrations"] = "false"
             }));
             builder.ConfigureServices(services => services.RemoveAll<IHostedService>());
@@ -253,6 +252,7 @@ public sealed class Be205CancelInProgressRegressionTests : IDisposable
         }
 
         var m1Id = await CreateMissionAsync(assessment1Id, "M1 InProgress Cancel", saveAsDraft: false);
+        (await Be101World.PostJsonAsync(managerAClient, $"/api/v1/missions/{m1Id}/dispatch", null)).EnsureSuccessStatusCode();
         var m2DraftId = await CreateMissionAsync(assessment2Id, "M2 Waiting Tower", saveAsDraft: true);
 
         // Chấp nhận đủ 3 vai trò, check-in tại cột T1 và bắt đầu bay -> InProgress (UAV Flying, T1 đang bị M1 giữ)
