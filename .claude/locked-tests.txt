@@ -244,3 +244,5 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be219Assign
 
 # BE-REQ-220 MF01 (2026-12-12): RED 8/12, missing defaults and invalid values accepted; 4 PASS including authorization and consumer.
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be220Mf01SettingsTests.cs
+
+# BE-REQ-220 GPS (2026-12-12, Human Owner approved C-07 supersede): only Be005MissionFlowTests.CheckIn_RequiresGps_WithinRadius_AndErrorDoesNotEchoCoordinates moves 49/51/50m to 99/101/100m. RED 1/2 with old 50m limit; remaining assertions and tests stay locked.

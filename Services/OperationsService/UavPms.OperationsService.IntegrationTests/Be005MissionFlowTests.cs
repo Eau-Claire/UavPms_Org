@@ -7,13 +7,13 @@ using UavPms.Shared.Contracts.Constants;
 namespace UavPms.OperationsService.IntegrationTests;
 
 /// <summary>
-/// BE-REQ-005 trên PostgreSQL thật: FR-007 (check-in bắt buộc GPS, bán kính mặc định 50 m tính cả biên, không lộ tọa độ)
+/// BE-REQ-005 trên PostgreSQL thật: FR-007 (check-in bắt buộc GPS, bán kính mặc định 100 m tính cả biên theo BE-REQ-220, không lộ tọa độ)
 /// và FR-008 (chỉ bay từ Ready, người bấm là Inspector đã check-in hoặc Admin, start không tự tạo check-in).
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class Be005MissionFlowTests
 {
-    // ~1 m theo vĩ độ; dùng 49 m / 51 m để chừa sai số quanh biên 50 m.
+    // ~1 m theo vĩ độ; dùng 99 m / 101 m để chừa sai số quanh biên 100 m.
     private const double DegreesPerMeterLatitude = 1.0 / 111_320.0;
 
     private readonly PostgresFixture _pg;
@@ -39,13 +39,13 @@ public sealed class Be005MissionFlowTests
         var nonFinite = () => w.AsInspector(inspector, s => s.CheckInAsync(mission.Id, double.NaN, towerLon, default));
         (await nonFinite.Should().ThrowAsync<BusinessRuleException>()).Which.Code.Should().Be("CHECK_IN_GPS_REQUIRED");
 
-        var outsideLat = towerLat + 51 * DegreesPerMeterLatitude;
+        var outsideLat = towerLat + 101 * DegreesPerMeterLatitude;
         var outside = () => w.AsInspector(inspector, s => s.CheckInAsync(mission.Id, outsideLat, towerLon, default));
         var error = (await outside.Should().ThrowAsync<BusinessRuleException>()).Which;
         error.Code.Should().Be("CHECKIN_OUTSIDE_GEOFENCE");
-        error.Message.Should().NotContain(outsideLat.ToString("F5")).And.Contain("50m");
+        error.Message.Should().NotContain(outsideLat.ToString("F5")).And.Contain("100m");
 
-        await w.AsInspector(inspector, s => s.CheckInAsync(mission.Id, towerLat + 49 * DegreesPerMeterLatitude, towerLon, default));
+        await w.AsInspector(inspector, s => s.CheckInAsync(mission.Id, towerLat + 99 * DegreesPerMeterLatitude, towerLon, default));
         (await w.LoadMissionAsync(mission.Id)).Status.Should().Be(MissionStatus.Ready);
     }
 
