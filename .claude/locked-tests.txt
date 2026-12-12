@@ -246,3 +246,7 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be219Assign
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be220Mf01SettingsTests.cs
 
 # BE-REQ-220 GPS (2026-12-12, Human Owner approved C-07 supersede): only Be005MissionFlowTests.CheckIn_RequiresGps_WithinRadius_AndErrorDoesNotEchoCoordinates moves 49/51/50m to 99/101/100m. RED 1/2 with old 50m limit; remaining assertions and tests stay locked.
+
+# BE-REQ-222 (2026-12-12, Tier 1): RED verified CI=true PostgreSQL + MinIO Testcontainers: Ops Gate 5 3/3 fail & AI Gate 5 2/2 fail (missing X-Amz-Algorithm presigned parameters on managed media URLs; real MinIO uploads succeed).
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be222PrivateMediaGate5Tests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be222AiPrivateMediaGate5Tests.cs
