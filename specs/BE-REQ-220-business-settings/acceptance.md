@@ -11,7 +11,7 @@
 
 Kiểm hồi quy luồng hiện có và ghi rõ bằng chứng test tự động, JUDGE độc lập và UAT theo SHA. Ca thiếu hạ tầng ghi chưa chạy.
 
-Check-in 100 m và thay đúng ca khóa cũ đã được Owner duyệt. Rule GPS cùng RED/VERIFY/UAT sẽ được bàn giao riêng sau MF01.
+FR-006 (đã duyệt riêng): test khóa `CheckIn_RequiresGps_WithinRadius_AndErrorDoesNotEchoCoordinates` tại fallback kiểm 99 m được chấp nhận, 101 m bị từ chối và thông báo `100m`. Giữ trước/sau phần không GPS, không hữu hạn, tên mã lỗi và không lộ tọa độ. Smoke cấu hình hiện có vẫn dùng override hợp lệ, giữ trạng thái D-28. Rule GPS cùng RED/VERIFY/UAT bàn giao riêng sau MF01.
 
 ## Bằng chứng vòng JUDGE và UAT MF01
 
@@ -27,3 +27,17 @@ Check-in 100 m và thay đúng ca khóa cũ đã được Owner duyệt. Rule GP
 4. FE nhóm hai key vào Pre-Mission, hiện biên cạnh input và chặn PUT sai ngay tại ô.
 5. Khi BE từ chối, FE giữ bản nháp và giá trị đã lưu. Lỗi về chậm không gắn sang dòng khác.
 6. Consumer MF01 đọc lại cấu hình hợp lệ; UAT xác minh ước tính và audit trên DB clone đã khôi phục.
+
+## UAT GPS 100 m · FR-006
+
+- RED `d572fe9`: đúng một ca khóa đổi từ 49/51/50 m sang 99/101/100 m theo duyệt Owner. `CI=true` xác minh 1 RED báo giới hạn cũ 50 m và 1 PASS ca Start. Sau CODE, 28/28 test BE-REQ-005/BE-REQ-217 PASS; JUDGE độc lập PASS sau khi loại cấu hình không hữu hạn tại check-in.
+- UAT Gateway loopback `:15394`, DB clone `uavpms_uat_gps`: chưa cấu hình thì 101 m bị từ chối 400 với giới hạn 100 m. Override 75 m vẫn từ chối 99 m đúng giới hạn 75 m. Giá trị không hữu hạn dùng fallback, 101 m bị từ chối và 99 m được nhận `200`, nhiệm vụ `Ready`. Lỗi chỉ trả khoảng cách/giới hạn. DB UAT gốc và production giữ nguyên.
+
+### Tóm tắt luồng GPS để bảo vệ code
+
+1. Inspector đã xác nhận gọi route check-in hiện hữu với GPS hợp lệ.
+2. BE giữ xác thực, phân công và trạng thái Confirmed.
+3. Backend lấy tọa độ cột thứ nhất theo thứ tự nhiệm vụ.
+4. Đọc bán kính từ SystemSettings; thiếu hoặc không hữu hạn dùng mặc định 100 m.
+5. Haversine so với bán kính hiệu lực; ngoài biên trả mã cũ và giới hạn, không trả tọa độ.
+6. Check-in đúng biên giữ luồng Ready; FE dùng BE làm nguồn quyết định.

@@ -13,6 +13,7 @@
 - **FR-003** — `PUT /system-settings/{key}` kiểm `Assessment:ValidityHours` là số nguyên 1–168 và `Assessment:ReserveBatteryPercent` là số hữu hạn thỏa `0 < giá trị < 100`. Giá trị sai trả 400 và giữ cấu hình đang chạy. FE hiển thị đúng đơn vị và ràng buộc. Đường đọc giữ fallback/trần cho dữ liệu cũ. Không đổi hợp đồng và hành vi PUT trên key ngoài hai khóa đã chốt.
 - **FR-004** — Chỉ SystemAdmin sửa; kiểm ghi audit và hiệu lực sau lưu. Consumer đọc trực tiếp thấy giá trị ở lần thực hiện tiếp theo; kiểm cửa sổ cache của consumer có cache. Giữ demo SLA và Nhật ký đã đạt.
 - **FR-005** — Khi sửa hai khóa MF01, FE hiển thị đơn vị và biên đã xác minh cạnh ô nhập, hiện lỗi tiếng Việt tại ô ngay khi giá trị sai và chặn PUT. Khi BE từ chối, giữ bản nháp và giá trị đang lưu, hiện lỗi từ BE và không báo thành công. Không âm thầm ép giá trị. Chỉ hiển thị giá trị thực thi riêng nếu có nguồn xác thực từ BE; không tính trần thực thi ở FE.
+- **FR-006 (C-07 supersede BE-REQ-005 FR-007 về mặc định)** — Khi không có giá trị `Mission:CheckInGeofenceRadiusMeters` hợp lệ, BE dùng bán kính 100 m (tính cả biên) quanh cột số 1. Khi DB có giá trị hợp lệ, giữ lựa chọn hiện có. Giữ bắt buộc GPS, quyền/luồng trạng thái và lỗi chỉ chứa khoảng cách/giới hạn. Owner duyệt đúng ca khóa đã nêu, không mở khóa test khác. Không ghi đè cấu hình production hoặc mở chỉnh GPS trong UI khi chưa có biên đã xác minh.
 
 ## Contract và bất biến
 

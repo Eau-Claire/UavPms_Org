@@ -281,7 +281,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
 
     /// <summary>
     /// FR-007: check-in bắt buộc GPS hữu hạn của thiết bị và tọa độ cột mục tiêu thứ tự đầu tiên (sequence 1);
-    /// khoảng cách Haversine phải &lt;= bán kính cấu hình (mặc định 50 m, tính cả biên). Thông báo lỗi chỉ nêu khoảng cách và
+    /// khoảng cách Haversine phải &lt;= bán kính cấu hình (mặc định 100 m, tính cả biên). Thông báo lỗi chỉ nêu khoảng cách và
     /// giới hạn, không trả lại tọa độ của người dùng (HC-01).
     /// </summary>
     private async Task<NetTopologySuite.Geometries.Point> VerifyCheckInPositionAsync(
@@ -302,6 +302,9 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
 
         var radiusMeters = await MissionResourceGuard.GetPositiveDoubleSettingAsync(
             _db, SettingKeys.MissionCheckInGeofenceRadiusMeters, MissionResourceGuard.DefaultCheckInGeofenceRadiusMeters, ct);
+        if (!double.IsFinite(radiusMeters))
+            radiusMeters = MissionResourceGuard.DefaultCheckInGeofenceRadiusMeters;
+
         var distanceMeters = CalculateGeodesicDistanceMeters(lat, lon, towerGeom.Coordinate.Y, towerGeom.Coordinate.X);
         if (distanceMeters > radiusMeters)
         {

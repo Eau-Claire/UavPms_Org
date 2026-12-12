@@ -62,8 +62,8 @@ flowchart LR
 2. **Quản lý Drone (BIST + Sức khỏe + FC) & Pre-Mission Readiness (MF01)**:
    - Kiểm tra BIST, sức khỏe Drone, kết nối đọc thông số FC hoặc nhập thủ công BIST thực hiện tại **Chi tiết Drone** (chỉ `Technician` và `SystemAdmin`).
    - **Pre-Mission (MF01)** chọn Khu vực, Cột điện, các Drone đã đạt chuẩn, Thời tiết và **chỉ chọn SỐ LƯỢNG nhân sự theo từng role** (không kiểm tra kỹ thuật Drone tại Pre-Mission).
-3. **Mission Lifecycle (MF02), Xác nhận 3 Role, Check-in GPS 50m & Telemetry (MF03)**:
-   - MF02 chọn đích danh người tham gia cho đủ 3 role (`Inspector`, `Analyst`, `Technician`); **cả 3 role bấm Xác nhận (`Accept`)**; chỉ **`Inspector`** (hoặc `SystemAdmin`) **Check-in GPS trong bán kính `50m` quanh Cột điện số 1**; phát SignalR realtime ngay khi Check-in.
+3. **Mission Lifecycle (MF02), Xác nhận 3 Role, Check-in GPS mặc định 100m & Telemetry (MF03)**:
+   - MF02 chọn đích danh người tham gia cho đủ 3 role (`Inspector`, `Analyst`, `Technician`); **cả 3 role bấm Xác nhận (`Accept`)**; chỉ **`Inspector`** (hoặc `SystemAdmin`) **Check-in GPS trong bán kính mặc định `100m` quanh Cột điện số 1**; phát SignalR realtime ngay khi Check-in.
    - Telemetry MF03 từ phần cứng thật qua **MQTT** (trung chuyển RAM, **delay ≤ 10s**, **không script giả lập**, **không lưu DB**); FE chỉ kết nối ở màn tổng quan khi nhiệm vụ `InProgress`, ngắt & xóa cache khi rời màn hoặc `Completed`. Tự trả Drone khi `Completed`/`Cancelled`.
 4. **AI Media Upload (EXIF GPS / Video Live GPS) & Duyệt Khuyết tật**:
    - Cho phép upload ảnh **không cần chọn cột trước** (đọc **EXIF GPS** ảnh, AI xong tự gắn cột gần nhất và cho phép đổi thủ công); video có GPS live, AI phát hiện lỗi tự chụp màn hình (extract frame) gắn cột gần nhất.
@@ -127,7 +127,7 @@ flowchart LR
 | Pre-Mission Assessment (MF01 — chọn số lượng nhân sự, không BIST): tạo / duyệt | ✅ | ✅ *(trong vùng)* | Chỉ xem *(trong vùng)* | Chỉ xem *(trong vùng)* | Chỉ xem *(trong vùng)* |
 | Tạo / Sửa / Hủy / Giao Mission (MF02 — chọn đích danh 3 role) | ✅ | ✅ *(trong vùng)* | Xem *(được giao)* | Xem *(được giao)* | Xem *(được giao)* |
 | **Bấm Xác nhận nhận Mission (`Accept`)** | ✅ | ❌ *(người giao)* | **✅ *(được gán)*** | **✅ *(được gán)*** | **✅ *(được gán)*** |
-| **Check-in hiện trường (GPS bán kính 50m tại Cột điện số 1)** — Mission `Ready` khi mọi `Inspector` đã `Accept` đều check-in; `Analyst`, `Technician` chỉ `Accept` | ✅ | ❌ | **✅ (Duy nhất ngoài Admin — Inspector được giao)** | ❌ | ❌ |
+| **Check-in hiện trường (GPS bán kính mặc định 100m tại Cột điện số 1)** — Mission `Ready` khi mọi `Inspector` đã `Accept` đều check-in; `Analyst`, `Technician` chỉ `Accept` | ✅ | ❌ | **✅ (Duy nhất ngoài Admin — Inspector được giao)** | ❌ | ❌ |
 | Xem telemetry bay (FE ↔ EMQX; quyền yêu cầu theo broker ACL, chưa xác nhận thực thi) | ✅ | ✅ *(trong vùng)* | ✅ *(được giao + trong vùng)* | ❌ | ❌ |
 | Upload Ảnh / Video cho AI (Mission — không bắt buộc chọn cột) | ✅ | ❌ | ✅ *(được giao + trong vùng)* | ✅ *(được giao + trong vùng)* | ❌ |
 | Upload Ảnh / Video Standalone Test (`MissionId = NULL`) | ✅ | ❌ | ❌ | ✅ | ❌ |
@@ -159,7 +159,7 @@ flowchart LR
    - `POST /api/v1/users/change-password` bắt buộc có `oldPassword` hợp lệ hoặc `X-StepUp-Token` hợp lệ (`400`/`401`). Đổi mật khẩu, reset mật khẩu hoặc khóa tài khoản → **thu hồi ngay toàn bộ `RefreshTokens` và `TrustedDevices`** đang sống của user đó trong cùng transaction.
 5. **`SystemSettings` (Cấu hình động bởi `SystemAdmin` tại `/api/v1/system-settings`)**:
    - Chỉ `SystemAdmin` được chỉnh sửa và lưu (đồng bộ cache Redis/RabbitMQ, che kín secret nội bộ không cho FE đọc):
-     - `CheckInRadiusMeters`: Bán kính GPS Check-in tại cột số 1 (mặc định **`50`** mét).
+     - `Mission:CheckInGeofenceRadiusMeters`: Bán kính GPS Check-in tại cột số 1 (mặc định **`100`** mét).
      - Ngưỡng an toàn Pre-Mission (tốc độ gió tối đa, pin tối thiểu, hiệu lực Pre-Mission ≤ `7` ngày).
      - Thời gian sống phiên / Access Token / Refresh Token (theo chính sách bảo mật).
      - Các mốc thời gian nhắc hạn tự động của Hangfire (trước giờ bay, quá hạn check-in, nhắc duyệt AI khẩn, nhắc hạn bảo trì).
@@ -194,7 +194,7 @@ flowchart LR
 
 ---
 
-### Luồng 3 — Tạo/Giao Mission (MF02), Xác nhận 3 Role, Check-in GPS 50m & Telemetry (MF03)
+### Luồng 3 — Tạo/Giao Mission (MF02), Xác nhận 3 Role, Check-in GPS mặc định 100m & Telemetry (MF03)
 1. **Tạo & Giao Mission (MF02 — `Manager` / `SystemAdmin`)**:
    - Chọn bản `PreMissionAssessment` đạt chuẩn, vẽ/xem cột và tuyến bay trên bản đồ **Local-only GIS** (`MapLibre` + `public/maps/evnspc-south-z12.pmtiles` + schematic local fallback — **0 request ra Google/OSM/ArcGIS/CDN**).
    - **Chọn đích danh người tham gia** cho đủ **3 role của nhiệm vụ**: **`Inspector`**, **`Analyst`**, **`Technician`** (lưu `MissionAssignments` + `ResourceBookings` khóa Drone & nhân sự chống trùng lịch `409 Conflict`).
@@ -203,11 +203,11 @@ flowchart LR
 2. **Xác nhận nhiệm vụ (`Accept`) — Đủ 3 Role**:
    - Sau khi giao nhiệm vụ (`PendingAcceptance`), **cả 3 role được gán (`Inspector`, `Analyst`, `Technician`) đều phải bấm Xác nhận (`Accept`)**.
    - Khi tất cả phân công bắt buộc đã `Accept`, Mission chuyển `Confirmed`. `ConfirmationDeadline` chỉ là mốc nhắc; quá hạn vẫn được xác nhận (`Accept`) nếu đúng quyền, phân công và trạng thái hợp lệ (`BE-REQ-219`). Chỉ khi đang `PendingAcceptance`, yêu cầu hoãn của Quản lý hoặc thành viên bắt buộc mới chuyển `Postponed`; thành viên tùy chọn chỉ hoãn phân công của mình.
-3. **Check-in hiện trường GPS 50m tại Cột điện số 1 (Realtime)**:
+3. **Check-in hiện trường GPS mặc định 100m tại Cột điện số 1 (Realtime)**:
    - **Ai được Check-in**: **Chỉ `Inspector` được phân công trong nhiệm vụ (và `SystemAdmin`)** mới thực hiện Check-in *(lưu ý: `Inspector` là người bay hiện trường tại cột số 1; `Analyst` và `Technician` chỉ bấm Xác nhận nhiệm vụ, không bấm Check-in)*.
    - **Kiểm tra khoảng cách GPS bắt buộc**:
      - Lấy tọa độ GPS hiện tại từ thiết bị của người Check-in và tọa độ GPS của **Cột điện đầu tiên trong nhiệm vụ (`sequence = 1` ở `MissionTargets`)**.
-     - Tính khoảng cách Haversine giữa 2 tọa độ: bắt buộc **`distanceMeters <= CheckInRadiusMeters`** (mặc định **`50m`** từ `SystemSettings` — chấp nhận sai số 50m). Nếu vượt quá `50m` hoặc thiết bị không có GPS → từ chối Check-in với thông báo rõ khoảng cách hiện tại so với giới hạn `50m`. *(Khi demo trong hội trường, dùng cột điện có tọa độ đặt tại khu vực hội trường để chạy đúng chuẩn 50m.)*
+     - Tính khoảng cách Haversine giữa 2 tọa độ: bắt buộc **`distanceMeters <= Mission:CheckInGeofenceRadiusMeters`** theo bán kính hiệu lực (mặc định **100 m**). Vượt bán kính hoặc thiếu GPS thì từ chối Check-in. Lỗi ngoài bán kính nêu khoảng cách và giới hạn hiệu lực, không trả tọa độ. Cấu hình đã lưu hợp lệ vẫn có hiệu lực.
    - **Cập nhật Realtime (Không cần F5)**:
      - Ngay khi Check-in thành công (`MissionCheckIns` + checklist → `Ready`), BE phát **1 sự kiện SignalR** lên `/hubs/notifications` cho nhóm `mission_{id}` (và `Manager` tạo nhiệm vụ); FE tự cập nhật ngay giao diện (kèm polling dự phòng nhẹ khi ở trạng thái `Confirmed`/`Preparing`).
 4. **Bay thực tế & Telemetry Realtime (MF03)**:
@@ -356,7 +356,7 @@ stateDiagram-v2
     PendingAcceptance --> Confirmed: "allAccept (cả 3 role Accept)"
     PendingAcceptance --> Cancelled: "cancelMission"
     Confirmed --> PendingAcceptance: "reschedule / reassign"
-    Confirmed --> Ready: "checkIn (Inspector tại Cột 1 <= 50m)"
+    Confirmed --> Ready: "checkIn (Inspector tại Cột 1 <= bán kính hiệu lực (mặc định 100m))"
     Confirmed --> Cancelled: "cancelMission"
     Ready --> InProgress: "startMission (Pre-Mission còn hạn)"
     Ready --> Cancelled: "emergencyCancel"
@@ -438,9 +438,9 @@ stateDiagram-v2
 |---|---|---|---|
 | **Đợt 0** *(Đang chốt)* | **Nền tảng, Bảo mật P0 & Chạy thông Luồng chính** | Đã xong `H`, `C1`, `C2a`, `C2b`, `C3a`, `G1` (P0-5), `N1` (P0-3). Làm nốt: **`P0-4` (`N2+N3`)** + **`P0-1`** + **`P0-2`** (MailKit SMTP) + **`CU`** (`CreateUser`). | Đã xong `FE-REQ-002` (Lint/Utils), `FE-REQ-003` (gỡ phân hệ thừa), `FE-REQ-004` 4/6 màn GIS. Chốt **`FE-REQ-005`** (Check-in realtime + Kết quả giám định đồng nhất) + sửa 2 lỗi CI PR + sort `/ai-review` mới nhất lên đầu. |
 | **Đợt 1** | **Dọn DB, Silent Refresh, List Ordering & OpenAPI v1.0** | Migration **DROP 4 bảng** (+ xử lý `DroneTelemetry`), `InspectionMedia.MissionId` & `TowerId` nullable. Chuẩn hóa 1 `ApiResponse` + `camelCase` + mặc định **OrderByDescending mới nhất** toàn bộ API. **Xuất `openapi.json` v1.0**. | **Silent Refresh Token** (không bị văng khi đang dùng). Sync `docs/contracts/openapi.json` v1.0. Chuyển nốt 2 màn Pre-Mission sang **Local-only GIS** (`FE-REQ-004` PR-1b2). |
-| **Đợt 2** | **Drone BIST/FC, Pre-Mission 3 Role, Check-in GPS 50m & Telemetry MF03** | Chuyển BIST/FC sang Drone Detail (`Technician`/`Admin`), bỏ BIST khỏi Pre-Mission, MF01 chọn số lượng → MF02 chọn đích danh 3 role → cả 3 `Accept` → `Inspector` Check-in GPS `≤ 50m` tại Cột 1 + bắn SignalR `/hubs/notifications`. Telemetry **MQTT** RAM-only (delay `≤ 10s`, không lưu DB). `SystemAdmin` full quyền + `SystemSettings`. | Nối UI Chi tiết Drone (BIST/FC/nhập tay cho `Technician`/`Admin`), bỏ kiểm tra Drone ở Pre-Mission, MF02 chọn 3 role + 3 nút `Accept`, Check-in GPS `50m` tại Cột 1, nối telemetry **MQTT** (chỉ khi `InProgress`) trên Local GIS, UI `SystemSettings` cho `SystemAdmin`. |
+| **Đợt 2** | **Drone BIST/FC, Pre-Mission 3 Role, Check-in GPS mặc định 100m & Telemetry MF03** | Chuyển BIST/FC sang Drone Detail (`Technician`/`Admin`), bỏ BIST khỏi Pre-Mission, MF01 chọn số lượng → MF02 chọn đích danh 3 role → cả 3 `Accept` → `Inspector` Check-in GPS trong bán kính hiệu lực (mặc định 100m) tại Cột 1 + bắn SignalR `/hubs/notifications`. Telemetry **MQTT** RAM-only (delay `≤ 10s`, không lưu DB). `SystemAdmin` full quyền + `SystemSettings`. | Nối UI Chi tiết Drone (BIST/FC/nhập tay cho `Technician`/`Admin`), bỏ kiểm tra Drone ở Pre-Mission, MF02 chọn 3 role + 3 nút `Accept`, Check-in GPS mặc định `100m` tại Cột 1, nối telemetry **MQTT** (chỉ khi `InProgress`) trên Local GIS, UI `SystemSettings` cho `SystemAdmin`. |
 | **Đợt 3** | **EXIF GPS/Video Frame, Xóa "AI Review" & `N/A`, Auto Maintenance, Notification Matrix** | Trích EXIF GPS ảnh & frame lỗi video gắn cột gần nhất (`TowerId` nullable), cho phép đổi cột. Mở quyền **Xem** defect cho mọi thành viên Mission (chỉ `Analyst` Mission / `SystemAdmin` **Duyệt**). **Tạo `MaintenanceTicket` Open, Manager/SystemAdmin giao Technician sau.** Chia đúng Notification Matrix + Hangfire cron + chống duplicate SignalR. | Upload ảnh không cần chọn cột + đổi cột thủ công, **bỏ chữ `"AI Review"` sau duyệt**, **xóa sạch `N/A`**, đồng nhất UI các role, bỏ `preferredModel` & khóa `20MB`/`200MB`, khử duplicate popup Notification, mặc định mọi list mới nhất lên đầu. |
-| **Đợt 4** | **Kiểm thử tích hợp thật Zero Mock & Bảo vệ đồ án** | Test tích hợp thật (SMTP OTP, RabbitMQ AI + EXIF/Video, GPS 50m Check-in, Telemetry ≤ 10s RAM-only, Hangfire cron, Notification Matrix). | Playwright E2E đủ 5 luồng + Multi-role + Silent Refresh + Test rút mạng bản đồ PMTiles + dọn code theo `C-06`. |
+| **Đợt 4** | **Kiểm thử tích hợp thật Zero Mock & Bảo vệ đồ án** | Test tích hợp thật (SMTP OTP, RabbitMQ AI + EXIF/Video, GPS 100m Check-in, Telemetry ≤ 10s RAM-only, Hangfire cron, Notification Matrix). | Playwright E2E đủ 5 luồng + Multi-role + Silent Refresh + Test rút mạng bản đồ PMTiles + dọn code theo `C-06`. |
 
 ---
 
@@ -468,7 +468,7 @@ stateDiagram-v2
 
 | Key chuẩn (`SystemSettings`) | Mặc định | Đơn vị / Biên | Service tiêu thụ |
 |---|---:|---|---|
-| `CheckInRadiusMeters` | `50` | mét (`> 0`) | `OperationsService` |
+| `Mission:CheckInGeofenceRadiusMeters` | `100` | mét (`> 0`) | `OperationsService` |
 | `PreMissionMaxValidityDays` | `7` | ngày (`1..7`) | `OperationsService` |
 | `PreMissionMaxWindSpeedMs` | `12` | m/s | `OperationsService` |
 | `PreMissionMinBatteryPct` | `30` | % (`20..100`) | `OperationsService` |
