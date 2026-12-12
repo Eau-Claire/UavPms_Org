@@ -2,6 +2,7 @@ using UavPms.OperationsService.Infrastructure.Repositories;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
 using UavPms.OperationsService.Application.Common.Exceptions;
@@ -15,6 +16,7 @@ using UavPms.OperationsService.Infrastructure.Authorization;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Media;
+using UavPms.Shared.Contracts.Settings;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
 
 namespace UavPms.OperationsService.Infrastructure.Services;
@@ -24,15 +26,21 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserServices _current;
     private readonly IMissionRealtimeNotifier? _notifier;
+    private readonly IMediaUrlSigner _urlSigner;
+    private readonly DateTime? _missionProgressCutover;
 
     public MissionLifecycleService(
         ApplicationDbContext db,
         ICurrentUserServices current,
-        IMissionRealtimeNotifier? notifier = null)
+        IMissionRealtimeNotifier? notifier = null,
+        IMediaUrlSigner? urlSigner = null,
+        IConfiguration? configuration = null)
     {
         _db = db;
         _current = current;
         _notifier = notifier;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
+        _missionProgressCutover = ProjectMissionProgressCutover.Read(configuration);
     }
 
     private async Task<Guid?> ResolveUserIdAsync(Guid? id, CancellationToken ct)
@@ -572,6 +580,8 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         const MissionTargetInspectionStatus newStatus = MissionTargetInspectionStatus.Inspected;
         if (!string.Equals(status?.Trim(), nameof(MissionTargetInspectionStatus.Inspected), StringComparison.OrdinalIgnoreCase))
             throw new BusinessRuleException(ConflictErrorCodes.InvalidTargetStatus, "Chỉ hỗ trợ ghi trạng thái 'Inspected'.");
+        if (ProjectMissionProgressCutover.IsActive(_missionProgressCutover))
+            throw new BusinessRuleException(ConflictErrorCodes.InvalidTargetStatus, "Tiến độ được ghi theo nhiệm vụ, không cập nhật từng cột.");
         if (target.InspectionStatus == MissionTargetInspectionStatus.Skipped)
             throw new BusinessRuleException(ConflictErrorCodes.InvalidTargetStatus, "Không được sửa bản ghi bỏ qua đã lưu trước đây.");
 
@@ -665,9 +675,11 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         await MissionResourceGuard.ReleaseUavAsync(_db, m.UavId, m.Id, ct);
         await MissionResourceGuard.EndActiveBookingsAsync(_db, m.Id, ResourceBookingStatus.Released, ct);
 
-        await RecordCompletedTargetsAsync(m, ct);
+        var captureAssignedRoute = ProjectMissionProgressCutover.IsActive(_missionProgressCutover);
+        if (!captureAssignedRoute)
+            await RecordCompletedTargetsAsync(m, ct);
 
-        await ReportSnapshotCapture.CaptureMissionAsync(_db, m, _current.UserId, ct);
+        await ReportSnapshotCapture.CaptureMissionAsync(_db, m, _current.UserId, ct, assignedRoute: captureAssignedRoute);
         Audit(m.Id, "MISSION_COMPLETED");
         await SaveConcurrency(ct);
 
@@ -1097,7 +1109,8 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
             throw new BusinessRuleException(MissionCodes.CancelReasonRequired, "Bắt buộc nhập lý do khi hủy nhiệm vụ đang thực hiện (InProgress).");
 
         // Nháp chưa gửi xác nhận thì thành viên chưa được báo, nên hủy nháp cũng không báo họ.
-        var wasDraft = mission.Status == MissionStatus.Draft;
+        var previousStatus = mission.Status;
+        var wasDraft = previousStatus == MissionStatus.Draft;
         try
         {
             mission.Cancel();
@@ -1134,7 +1147,11 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
             }
         }
 
-        Audit(mission.Id, "MISSION_CANCELLED");
+        var cancellation = JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            [ProjectMissionProgressCutover.PreviousStatus] = previousStatus.ToString()
+        }, AuditJson);
+        Audit(mission.Id, ProjectMissionProgressCutover.CancelledAudit, newValues: cancellation);
         if (!wasDraft)
             NotifyOnce(MemberIds(mission), mission, "MISSION_CANCELLED");
 
@@ -1438,8 +1455,8 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
                 TimestampSeconds = a.FrameTimeSeconds,
                 TimestampLabel = a.FrameTimeSeconds.HasValue ? TimeSpan.FromSeconds(a.FrameTimeSeconds.Value).ToString(@"mm\:ss") : null,
                 FrameIndex = a.FrameIndex,
-                ImageUrl = !string.IsNullOrWhiteSpace(a.ImageUrl) ? a.ImageUrl : (!string.IsNullOrWhiteSpace(a.CropUrl) ? a.CropUrl : media?.FileUrl),
-                SourceUrl = media?.FileUrl,
+                ImageUrl = _urlSigner.Sign(!string.IsNullOrWhiteSpace(a.ImageUrl) ? a.ImageUrl : (!string.IsNullOrWhiteSpace(a.CropUrl) ? a.CropUrl : media?.FileUrl)),
+                SourceUrl = _urlSigner.Sign(media?.FileUrl),
                 TowerId = a.TowerId?.ToString(),
                 Tower = a.Tower?.TowerCode ?? "Cột chưa xác định",
                 Gps = a.Location == null ? null : $"{a.Location.Y.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {a.Location.X.ToString(System.Globalization.CultureInfo.InvariantCulture)}",

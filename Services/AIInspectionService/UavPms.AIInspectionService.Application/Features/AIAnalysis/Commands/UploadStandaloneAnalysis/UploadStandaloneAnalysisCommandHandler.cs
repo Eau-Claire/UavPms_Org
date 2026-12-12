@@ -19,6 +19,7 @@ using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using UavPms.Shared.Contracts.Media;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.AIInspectionService.Application.Features.AIAnalysis.Commands.UploadStandaloneAnalysis;
 
@@ -37,6 +38,7 @@ public sealed class UploadStandaloneAnalysisCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IOriginalMediaWriteGate? _originalMediaWriteGate;
     private readonly ILogger<UploadStandaloneAnalysisCommandHandler> _logger;
+    private readonly IMediaUrlSigner _urlSigner;
 
     [ActivatorUtilitiesConstructor]
     public UploadStandaloneAnalysisCommandHandler(
@@ -51,8 +53,10 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         IUnitOfWork unitOfWork,
         ILogger<UploadStandaloneAnalysisCommandHandler> logger,
         IGenericRepository<OutboxMessage>? outboxRepository = null,
-        IOriginalMediaWriteGate? originalMediaWriteGate = null)
+        IOriginalMediaWriteGate? originalMediaWriteGate = null,
+        IMediaUrlSigner? urlSigner = null)
     {
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
         _missionRepository = missionRepository;
         _towerRepository = towerRepository;
         _mediaRepository = mediaRepository;
@@ -244,6 +248,11 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         {
             await CleanupUploadedObjectsAsync(newlyUploadedUrls);
             throw;
+        }
+
+        foreach (var item in createdRuns)
+        {
+            item.FileUrl = _urlSigner.Sign(item.FileUrl) ?? item.FileUrl;
         }
 
         _logger.LogInformation(

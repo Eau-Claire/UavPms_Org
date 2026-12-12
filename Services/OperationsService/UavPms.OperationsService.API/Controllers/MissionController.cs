@@ -17,6 +17,7 @@ using UavPms.OperationsService.Application.Features.Assessments;
 using UavPms.OperationsService.Application.Features.Assessments.DTOs;
 using UavPms.OperationsService.Application.Features.Missions.DTOs;
 using UavPms.OperationsService.Domain.Entities;
+using UavPms.OperationsService.Infrastructure.Services;
 
 namespace UavPms.OperationsService.API.Controllers;
 
@@ -29,15 +30,18 @@ public class MissionController : ControllerBase
     private readonly ISender _mediator;
     private readonly IMissionLifecycleService? _lifecycle;
     private readonly IPreMissionAssessmentService? _assessments;
+    private readonly IConfiguration? _configuration;
 
     public MissionController(
         ISender mediator,
         IMissionLifecycleService? lifecycle = null,
-        IPreMissionAssessmentService? assessments = null)
+        IPreMissionAssessmentService? assessments = null,
+        IConfiguration? configuration = null)
     {
         _mediator = mediator;
         _lifecycle = lifecycle;
         _assessments = assessments;
+        _configuration = configuration;
     }
 
     /// <summary>Nội dung nhiệm vụ nháp (tạo từ hồ sơ tiền nhiệm vụ với saveAsDraft) để mở lại màn hình sửa.</summary>
@@ -513,7 +517,7 @@ public class MissionController : ControllerBase
 
     [HttpGet("{id:guid}")]
     [Authorize(Roles = UserRoles.AllAuthenticatedRoles)]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<MissionDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
@@ -521,7 +525,9 @@ public class MissionController : ControllerBase
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(new GetMissionDetailsQuery(id), cancellationToken);
-        return Ok(new ApiResponse(true, "Mission details retrieved successfully", result));
+        result.ShowsTowerProgress = ProjectMissionProgressCutover.ShowsTowerProgress(
+            _configuration, result.Status, result.ActualCompleted);
+        return Ok(new ApiResponse<MissionDto>(true, "Mission details retrieved successfully", result));
     }
 
     [HttpGet("my")]

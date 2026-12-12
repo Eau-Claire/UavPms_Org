@@ -61,6 +61,8 @@ public sealed class Be216MissionCompletionGate5Tests(PostgresFixture pg)
         var inspector = await world.AddUserAsync();
         var mission = await SeedMissionAsync(world, inspector);
         using var factory = new ApiFactory(pg.ConnectionString);
+        factory.Services.GetRequiredService<IConfiguration>()["InspectionProjects:MissionProgressCutoverUtc"] =
+            DateTimeOffset.UtcNow.AddHours(-1).ToString("O");
         using var client = Client(factory, inspector, UserRoles.Inspector);
         var targetRoute = $"/api/v1/missions/{mission}/targets/{world.TowerIds[0]}/inspection";
 
@@ -74,12 +76,12 @@ public sealed class Be216MissionCompletionGate5Tests(PostgresFixture pg)
         await using var db = pg.CreateContext();
         var targets = await db.MissionTargets.Where(t => t.MissionId == mission).ToListAsync();
         Assert.Equal(2, targets.Count);
-        Assert.All(targets, target => Assert.Equal(MissionTargetInspectionStatus.Inspected, target.InspectionStatus));
+        Assert.All(targets, target => Assert.Equal(MissionTargetInspectionStatus.Pending, target.InspectionStatus));
         var report = await db.Reports.SingleAsync(r => r.SourceId == mission && r.Version == 1);
         using var snapshot = JsonDocument.Parse(report.Snapshot!);
-        var rows = snapshot.RootElement.GetProperty("sections").GetProperty("Cột điện và kết quả kiểm tra");
+        var rows = snapshot.RootElement.GetProperty("sections").GetProperty("Tuyến kiểm tra được giao");
         Assert.Equal(2, rows.GetArrayLength());
-        Assert.All(rows.EnumerateArray(), row => Assert.EndsWith(": Đã kiểm tra", row.GetString()));
+        Assert.All(rows.EnumerateArray(), row => Assert.DoesNotContain("Đã kiểm tra", row.GetString()));
         Assert.False(await db.Notifications.AnyAsync(n => n.ReferenceId == mission && n.Type == "MISSION_TARGET_SKIPPED"));
     }
 

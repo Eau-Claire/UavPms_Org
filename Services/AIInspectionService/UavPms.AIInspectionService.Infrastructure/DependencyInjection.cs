@@ -138,6 +138,8 @@ public static class DependencyInjection
         {
             services.AddScoped<IFileStorageService, LocalFileStorageService>();
         }
+        services.AddSingleton<IMediaUrlSigner>(
+            minio.IsConfigured ? new MinioMediaUrlSigner(minio) : NoOpMediaUrlSigner.Instance);
       
         return services;
     }

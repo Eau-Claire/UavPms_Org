@@ -246,3 +246,11 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be219Assign
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be220Mf01SettingsTests.cs
 
 # BE-REQ-220 GPS (2026-12-12, Human Owner approved C-07 supersede): only Be005MissionFlowTests.CheckIn_RequiresGps_WithinRadius_AndErrorDoesNotEchoCoordinates moves 49/51/50m to 99/101/100m. RED 1/2 with old 50m limit; remaining assertions and tests stay locked.
+
+# BE-REQ-222 (2026-12-12, Tier 1): RED verified CI=true PostgreSQL + MinIO Testcontainers: Ops Gate 5 3/3 fail & AI Gate 5 2/2 fail (missing X-Amz-Algorithm presigned parameters on managed media URLs; real MinIO uploads succeed).
+# 2026-12-12 C-07 Human Owner approval (OWNER-APPROVAL-197-C07-20261212-CORRECT-CHAT) trên RED 8a6272a: sửa đúng 6 dòng setup/contract (Be222PrivateMediaGate5Tests.cs:359 "Payload"::text LIKE, :420 "maintenanceHistory", :424 /api/v1/monitor/inspections, :496 "mediaId"; Be222AiPrivateMediaGate5Tests.cs:326 boundingBox JSON string, :367 "Payload"::text LIKE); giữ toàn bộ kỳ vọng nghiệp vụ và các test khóa khác.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be222PrivateMediaGate5Tests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be222AiPrivateMediaGate5Tests.cs
+# BE-REQ-224 (2026-12-12): Human Owner approved only Be202 FR007/FR008 and Be216 FR003 for the mission progress transition.
+# RED 5/6: missing mission counts and closure guards; Complete still writes Inspected. Legacy reason fixture already passed.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be224ProjectMissionProgressGate5Tests.cs

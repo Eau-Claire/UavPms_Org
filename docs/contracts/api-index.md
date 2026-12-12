@@ -71,13 +71,13 @@
 | GET | `/inspections/mission/{missionId}` | Inspection | — | operations_ApiResponse |  |
 | GET | `/inspections/report/{id}` | Inspection | — | operations_ApiResponse |  |
 | POST | `/inspections/upload` | Inspection | multipart(missionId, capturedAt, latitude, longitude, file) | operations_ApiResponse | W-03 |
-| GET | `/projects` | InspectionProject | — | operations_ApiResponse | q: page,pageSize,regionId,status,search |
+| GET | `/projects` | InspectionProject | — | operations_PaginatedProjectsResponseApiResponse | q: page,pageSize,regionId,status,search |
 | POST | `/projects` | InspectionProject | operations_CreateInspectionProjectRequest | operations_ApiResponse |  |
-| GET | `/projects/{id}` | InspectionProject | — | operations_ApiResponse |  |
+| GET | `/projects/{id}` | InspectionProject | — | operations_InspectionProjectDetailDtoApiResponse |  |
 | PUT | `/projects/{id}` | InspectionProject | operations_UpdateInspectionProjectRequest | operations_ApiResponse |  |
 | POST | `/projects/{id}/activate` | InspectionProject | — | operations_ApiResponse |  |
 | POST | `/projects/{id}/cancel` | InspectionProject | operations_CancelInspectionProjectRequest | operations_ApiResponse |  |
-| POST | `/projects/{id}/complete` | InspectionProject | operations_CompleteInspectionProjectRequest | operations_ApiResponse |  |
+| POST | `/projects/{id}/complete` | InspectionProject | operations_CompleteInspectionProjectRequest | operations_InspectionProjectDtoApiResponse |  |
 | GET | `/projects/{id}/makeup-towers` | InspectionProject | — | operations_ApiResponse | q: page,pageSize |
 | PUT | `/projects/{id}/towers` | InspectionProject | operations_UpdateProjectTowersRequest | operations_ApiResponse |  |
 | GET | `/maintenance/tickets` | MaintenanceTicket | — | operations_ApiResponse | W-11; q: page,pageIndex,pageSize,status,priority,search |
@@ -92,7 +92,7 @@
 | GET | `/maintenance/tickets/technicians` | MaintenanceTicket | — | operations_ApiResponse | q: ticketId |
 | GET | `/missions` | Mission | — | operations_ApiResponse | q: page,pageSize,search,status,priority,sortBy,sortDescending |
 | DELETE | `/missions/{id}` | Mission | — | — |  |
-| GET | `/missions/{id}` | Mission | — | operations_ApiResponse |  |
+| GET | `/missions/{id}` | Mission | — | operations_MissionDtoApiResponse |  |
 | PUT | `/missions/{id}` | Mission | operations_MissionUpdateRequestBody | operations_ApiResponse |  |
 | GET | `/missions/{id}/activities` | Mission | — | — |  |
 | POST | `/missions/{id}/activities` | Mission | operations_CreateMissionActivityRequest | — |  |

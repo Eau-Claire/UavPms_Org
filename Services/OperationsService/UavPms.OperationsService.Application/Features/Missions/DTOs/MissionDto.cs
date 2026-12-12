@@ -44,6 +44,7 @@ public class MissionDto
     public Guid? ManagerId { get; set; }
     public string ManagerEmail { get; set; } = string.Empty;
     public List<MissionTargetDto> Targets { get; set; } = new();
+    public bool ShowsTowerProgress { get; set; } = true;
     public List<MissionSpanDto> Spans { get; set; } = new();
     public string? AssignedToUsername { get; set; }
     public Guid? DroneId { get; set; }

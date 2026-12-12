@@ -15,6 +15,7 @@ using UavPms.AIInspectionService.Application.Features.Anomalies;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.Shared.Contracts.Constants;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.AIInspectionService.API.Controllers;
 
@@ -27,12 +28,18 @@ public class AnomaliesController : ControllerBase
     private readonly IAnomalyRepository _anomalyRepository;
     private readonly ISender _mediator;
     private readonly IMissionAccessPolicy _accessPolicy;
+    private readonly IMediaUrlSigner _urlSigner;
 
-    public AnomaliesController(IAnomalyRepository anomalyRepository, ISender mediator, IMissionAccessPolicy accessPolicy)
+    public AnomaliesController(
+        IAnomalyRepository anomalyRepository,
+        ISender mediator,
+        IMissionAccessPolicy accessPolicy,
+        IMediaUrlSigner? urlSigner = null)
     {
         _anomalyRepository = anomalyRepository;
         _mediator = mediator;
         _accessPolicy = accessPolicy;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     /// <summary>
@@ -256,7 +263,7 @@ public class AnomaliesController : ControllerBase
         ).ToList();
     }
 
-    private static object MapAnomalyPayload(DetectedAnomaly a)
+    private object MapAnomalyPayload(DetectedAnomaly a)
     {
         var mediaItems = a.AnomalyMedia
             .Where(am => !am.IsDeleted && am.Media != null)
@@ -264,16 +271,19 @@ public class AnomaliesController : ControllerBase
             .Select(am => new
             {
                 mediaId = am.MediaId,
-                fileUrl = am.Media!.FileUrl,
+                fileUrl = _urlSigner.Sign(am.Media!.FileUrl) ?? am.Media!.FileUrl,
                 mediaType = am.Media.MediaType,
                 source = am.Media.Source,
                 displayOrder = am.DisplayOrder
             })
             .ToList();
 
-        var primaryMediaUrl = a.ImageUrl
-            ?? a.CropUrl
-            ?? a.Media?.FileUrl
+        var imageUrl = _urlSigner.Sign(a.ImageUrl);
+        var cropUrl = _urlSigner.Sign(a.CropUrl);
+        var mediaFileUrl = _urlSigner.Sign(a.Media?.FileUrl);
+        var primaryMediaUrl = imageUrl
+            ?? cropUrl
+            ?? mediaFileUrl
             ?? mediaItems.FirstOrDefault()?.fileUrl
             ?? string.Empty;
 
@@ -281,8 +291,8 @@ public class AnomaliesController : ControllerBase
         {
             id = a.Id.ToString(),
             mediaUrl = primaryMediaUrl,
-            imageUrl = a.ImageUrl,
-            cropUrl = a.CropUrl,
+            imageUrl,
+            cropUrl,
             latitude = a.Location?.Y,
             longitude = a.Location?.X,
             timestampSeconds = a.FrameTimeSeconds,

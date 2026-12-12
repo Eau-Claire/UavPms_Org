@@ -2,16 +2,19 @@
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
 using UavPms.OperationsService.Application.Features.Monitor.DTOs;
 using UavPms.OperationsService.Application.Common.DTOs;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.OperationsService.Application.Features.Monitor.Queries.GetInspectionHistory;
 
 public class GetInspectionHistoryQueryHandler : IRequestHandler<GetInspectionHistoryQuery, InspectionHistoryResponse>
 {
     private readonly IMonitorRepository _monitorRepository;
+    private readonly IMediaUrlSigner _urlSigner;
 
-    public GetInspectionHistoryQueryHandler(IMonitorRepository monitorRepository)
+    public GetInspectionHistoryQueryHandler(IMonitorRepository monitorRepository, IMediaUrlSigner? urlSigner = null)
     {
         _monitorRepository = monitorRepository;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     public async Task<InspectionHistoryResponse> Handle(GetInspectionHistoryQuery request, CancellationToken cancellationToken)
@@ -29,7 +32,7 @@ public class GetInspectionHistoryQueryHandler : IRequestHandler<GetInspectionHis
             x.InspectionId,
             x.MissionId,
             x.MissionTitle,
-            x.ImageUrl,
+            _urlSigner.Sign(x.ImageUrl) ?? string.Empty,
             x.IsDefect,
             x.DefectType,
             x.DetectedAt))

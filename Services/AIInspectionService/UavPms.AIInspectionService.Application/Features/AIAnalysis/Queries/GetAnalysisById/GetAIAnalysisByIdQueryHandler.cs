@@ -6,6 +6,7 @@ using UavPms.AIInspectionService.Application.Common.Security;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
+using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.AIInspectionService.Application.Features.AIAnalysis.Queries.GetAnalysisById;
 
@@ -19,17 +20,20 @@ public class GetAIAnalysisByIdQueryHandler
     private readonly IGenericRepository<InspectionMedia> _mediaRepository;
     private readonly IGenericRepository<Mission> _missionRepository;
     private readonly IMissionAccessPolicy _accessPolicy;
+    private readonly IMediaUrlSigner _urlSigner;
 
     public GetAIAnalysisByIdQueryHandler(
         IGenericRepository<AIAnalysisRun> repository,
         IGenericRepository<InspectionMedia> mediaRepository,
         IGenericRepository<Mission> missionRepository,
-        IMissionAccessPolicy accessPolicy)
+        IMissionAccessPolicy accessPolicy,
+        IMediaUrlSigner? urlSigner = null)
     {
         _repository = repository;
         _mediaRepository = mediaRepository;
         _missionRepository = missionRepository;
         _accessPolicy = accessPolicy;
+        _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
     }
 
     public async Task<AIAnalysisDetailResult> Handle(
@@ -61,7 +65,7 @@ public class GetAIAnalysisByIdQueryHandler
             ExecutionLocation = entity.ExecutionLocation,
             ModelName = entity.ModelName,
             ModelVersion = entity.ModelVersion,
-            FileUrl = media.FileUrl,
+            FileUrl = _urlSigner.Sign(media.FileUrl) ?? media.FileUrl,
             MediaType = media.MediaType,
             AnalysisType = entity.AnalysisType,
             Status = entity.Status,
