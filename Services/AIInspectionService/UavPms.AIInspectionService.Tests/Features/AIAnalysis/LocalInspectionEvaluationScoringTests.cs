@@ -38,8 +38,7 @@ public class LocalInspectionEvaluationScoringTests
         response.Severity.Should().Be("Critical");
         response.RiskLevel.Should().Be("ImmediateAction");
         response.PriorityScore.Should().Be(97);
-        response.RequiresImmediateAlert.Should().BeTrue();
-        response.Reason.Should().Contain("Emergency category FIRE_01 exceeded confidence threshold");
+        response.Reason.Should().Contain("Category FIRE_01 evaluated with confidence"); // BE-REQ-228 FR-007
     }
 
     [Fact]
@@ -56,7 +55,6 @@ public class LocalInspectionEvaluationScoringTests
         response.Severity.Should().Be("Low");
         response.RiskLevel.Should().Be("Monitor");
         response.PriorityScore.Should().Be(17);
-        response.RequiresImmediateAlert.Should().BeFalse();
         response.Reason.Should().Contain("Category RUST_01 evaluated with confidence");
     }
 }

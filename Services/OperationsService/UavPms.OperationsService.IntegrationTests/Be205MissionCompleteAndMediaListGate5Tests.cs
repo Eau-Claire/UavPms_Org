@@ -169,7 +169,7 @@ public sealed class Be205MissionCompleteAndMediaListGate5Tests : IDisposable
         db.MissionAssignments.AddRange(
             new MissionAssignment { MissionId = mission.Id, UserId = w.InspectorId, AssignmentRole = MissionAssignment.InspectorRole, Status = MissionAssignmentStatus.Active, ResponseStatus = MissionAssignmentResponse.Accepted, AssignedById = w.ManagerId },
             new MissionAssignment { MissionId = mission.Id, UserId = w.AnalystId, AssignmentRole = MissionAssignment.AnalystRole, Status = MissionAssignmentStatus.Active, ResponseStatus = MissionAssignmentResponse.Accepted, AssignedById = w.ManagerId });
-        db.MissionTargets.Add(new MissionTarget { MissionId = mission.Id, TowerId = w.TowerId, Sequence = 1, InspectionStatus = MissionTargetInspectionStatus.Inspected });
+        db.MissionTargets.Add(new MissionTarget { MissionId = mission.Id, TowerId = w.TowerId, Sequence = 1 });
         await db.SaveChangesAsync();
         return mission.Id;
     }

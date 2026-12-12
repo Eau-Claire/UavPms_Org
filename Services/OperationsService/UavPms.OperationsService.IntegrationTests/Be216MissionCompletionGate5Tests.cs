@@ -61,22 +61,17 @@ public sealed class Be216MissionCompletionGate5Tests(PostgresFixture pg)
         var inspector = await world.AddUserAsync();
         var mission = await SeedMissionAsync(world, inspector);
         using var factory = new ApiFactory(pg.ConnectionString);
-        factory.Services.GetRequiredService<IConfiguration>()["InspectionProjects:MissionProgressCutoverUtc"] =
-            DateTimeOffset.UtcNow.AddHours(-1).ToString("O");
         using var client = Client(factory, inspector, UserRoles.Inspector);
         var targetRoute = $"/api/v1/missions/{mission}/targets/{world.TowerIds[0]}/inspection";
 
-        using var malformed = new StringContent("{", System.Text.Encoding.UTF8, "application/json");
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsync(targetRoute, malformed)).StatusCode);
+        // BE-REQ-228 FR-001: route ghi tiến độ từng cột đã gỡ.
         var skip = await client.PutAsJsonAsync(targetRoute, new { status = "Skipped", skipReason = "Khuất tán cây" });
-        Assert.Equal(HttpStatusCode.Conflict, skip.StatusCode);
-        Assert.Equal("INVALID_TARGET_STATUS", (await skip.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
+        Assert.Contains(skip.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/v1/missions/{mission}/complete", null)).StatusCode);
 
         await using var db = pg.CreateContext();
         var targets = await db.MissionTargets.Where(t => t.MissionId == mission).ToListAsync();
         Assert.Equal(2, targets.Count);
-        Assert.All(targets, target => Assert.Equal(MissionTargetInspectionStatus.Pending, target.InspectionStatus));
         var report = await db.Reports.SingleAsync(r => r.SourceId == mission && r.Version == 1);
         using var snapshot = JsonDocument.Parse(report.Snapshot!);
         var rows = snapshot.RootElement.GetProperty("sections").GetProperty("Tuyến kiểm tra được giao");

@@ -88,8 +88,7 @@ public sealed class Be206ReportsV3Gate5Tests(PostgresFixture pg)
                 MissionId = mission.Id, UserId = inspector, AssignmentRole = MissionAssignment.InspectorRole,
                 Status = MissionAssignmentStatus.Active, ResponseStatus = MissionAssignmentResponse.Accepted, AssignedById = world.ManagerId
             });
-            db.MissionTargets.Add(new MissionTarget { MissionId = mission.Id, TowerId = world.TowerIds[0], Sequence = 1,
-                InspectionStatus = MissionTargetInspectionStatus.Inspected });
+            db.MissionTargets.Add(new MissionTarget { MissionId = mission.Id, TowerId = world.TowerIds[0], Sequence = 1 });
             await db.SaveChangesAsync();
         }
         await world.AddCompletedMediaAsync(mission.Id);
@@ -187,10 +186,10 @@ public sealed class Be206ReportsV3Gate5Tests(PostgresFixture pg)
     {
         Assert.True(pg.Available);
         await using var db = pg.CreateContext();
-        // BE-REQ-226 FR-009: DroneTelemetry, InspectionProjectTowers, MissionSpans đã bỏ.
-        foreach (var table in new[] { "EmergencyAlerts", "AlertEscalations", "InspectionSchedules", "DroneTelemetry", "InspectionProjectTowers", "MissionSpans" })
+        // BE-REQ-226 FR-009: DroneTelemetry, InspectionProjectTowers, MissionSpans đã bỏ; BE-REQ-228 FR-010: MaterialLogs đã bỏ.
+        foreach (var table in new[] { "EmergencyAlerts", "AlertEscalations", "InspectionSchedules", "DroneTelemetry", "InspectionProjectTowers", "MissionSpans", "MaterialLogs" })
             Assert.False(await TableExistsAsync(db, table), $"Retired table {table} is still present.");
-        foreach (var table in new[] { "IncidentReports", "Reports", "MaterialLogs" })
+        foreach (var table in new[] { "IncidentReports", "Reports" })
             Assert.True(await TableExistsAsync(db, table), $"Unrelated table {table} must not be dropped.");
     }
 

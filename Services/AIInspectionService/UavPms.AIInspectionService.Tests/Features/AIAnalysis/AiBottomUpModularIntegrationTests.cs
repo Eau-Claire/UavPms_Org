@@ -178,7 +178,6 @@ public class AiBottomUpModularIntegrationTests
                 "Critical",
                 "ImmediateDispatch",
                 98,
-                true,
                 "High-confidence flashover on 500kV insulator"));
 
         var callbackHandler = new ProcessAiAnalysisResultCommandHandler(
@@ -191,8 +190,7 @@ public class AiBottomUpModularIntegrationTests
             Mock.Of<IEventPublisher>(),
             new GenericRepository<OutboxMessage>(db),
             NullLogger<ProcessAiAnalysisResultCommandHandler>.Instance,
-            settingService,
-            new GenericRepository<EmergencyAlert>(db));
+            settingService);
 
         var callbackResult = await callbackHandler.Handle(new ProcessAiAnalysisResultCommand
         {
@@ -326,12 +324,11 @@ public class AiBottomUpModularIntegrationTests
             Mock.Of<IInspectionEvaluationClient>(c => c.EvaluateAsync(
                 It.IsAny<DetectionEvaluationRequest>(),
                 It.IsAny<CancellationToken>()) == Task.FromResult(new DetectionEvaluationResult(
-                    "Critical", "ImmediateDispatch", 95, true, "Critical flashover"))),
+                    "Critical", "ImmediateDispatch", 95, "Critical flashover"))),
             Mock.Of<IEventPublisher>(),
             new GenericRepository<OutboxMessage>(db),
             NullLogger<ProcessAiAnalysisResultCommandHandler>.Instance,
-            settingService,
-            new GenericRepository<EmergencyAlert>(db));
+            settingService);
 
         // 1. Run 1 completes -> creates run1Anomaly (InReview)
         await callbackHandler.Handle(new ProcessAiAnalysisResultCommand
@@ -406,7 +403,6 @@ public class AiBottomUpModularIntegrationTests
             AccessPolicyStub.AllowAll(),
             new GenericRepository<OutboxMessage>(db),
             Mock.Of<IEventPublisher>(),
-            new GenericRepository<EmergencyAlert>(db),
             new GenericRepository<MaintenanceTicket>(db),
             new GenericRepository<Mission>(db),
             settingService);
@@ -451,7 +447,6 @@ public class AiBottomUpModularIntegrationTests
 
         confirmedDto.ValidationStatus.Should().Be("Confirmed");
         confirmedDto.TowerId.Should().Be(towerId);
-        confirmedDto.EmergencyAlertId.Should().BeNull();
         Guid.TryParse(confirmedDto.MaintenanceTaskId, out var ticketId).Should().BeTrue();
 
         var ticket = await db.MaintenanceTickets.SingleAsync(t => t.Id == ticketId);

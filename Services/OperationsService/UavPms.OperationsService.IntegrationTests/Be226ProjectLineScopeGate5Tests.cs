@@ -55,7 +55,7 @@ public sealed class Be226ProjectLineScopeGate5Tests : IDisposable
         data.GetProperty("transmissionLineId").GetGuid().Should().Be(line);
         data.GetProperty("transmissionLineCode").GetString().Should().Be("LN-226-1");
         data.GetProperty("transmissionLineName").GetString().Should().Be("Line LN-226-1");
-        data.GetProperty("totalScopeTowerCount").GetInt32().Should().Be(3);
+        data.GetProperty("towerCount").GetInt32().Should().Be(3); // BE-REQ-228 FR-003 đổi tên
 
         await AssertErrorAsync(await CreateProjectAsync(client, regionW, "PRJ-226-02", lineOtherRegion),
             HttpStatusCode.BadRequest, "PROJECT_LINE_REGION_MISMATCH");
@@ -275,8 +275,9 @@ public sealed class Be226ProjectLineScopeGate5Tests : IDisposable
 
     [Fact]
     [Trait("Req", "FR-007")]
-    public async Task FR007_ProjectTowerProgress_ComesFromCompletedMissionTargetsOnLine()
+    public async Task FR007_ProjectProgress_ComesFromMissionsOnly_TowersListLineTowers()
     {
+        // BE-REQ-228 (OWNER-APPROVAL-228-1212) supersede FR-007: không còn tiến độ từng cột, chỉ tiến độ theo nhiệm vụ.
         var regionW = await SeedRegionAsync("226F7");
         var manager = await _world.SeedUserAsync([UserRoles.Manager], regionW);
         var client = _world.Client(manager, UserRoles.Manager);
@@ -300,14 +301,14 @@ public sealed class Be226ProjectLineScopeGate5Tests : IDisposable
         });
 
         var detail = await GetProjectAsync(client, projectId);
-        detail.GetProperty("totalScopeTowerCount").GetInt32().Should().Be(4);
-        detail.GetProperty("inspectedTowerCount").GetInt32().Should().Be(2);
-        detail.GetProperty("progressPercent").GetDouble().Should().Be(50.0);
+        detail.GetProperty("towerCount").GetInt32().Should().Be(4);
+        detail.GetProperty("completedMissionCount").GetInt32().Should().Be(1);
+        detail.GetProperty("missionProgressPercent").GetDouble().Should().Be(100.0);
+        detail.TryGetProperty("inspectedTowerCount", out _).Should().BeFalse();
         var towers = detail.GetProperty("towers").EnumerateArray().ToDictionary(x => x.GetProperty("towerId").GetGuid());
-        towers[t[0]].GetProperty("isInspected").GetBoolean().Should().BeTrue();
-        towers[t[0]].GetProperty("lastConfirmedAt").GetDateTime().Should().BeCloseTo(endedAt, TimeSpan.FromSeconds(1));
-        towers[t[2]].GetProperty("isInspected").GetBoolean().Should().BeFalse();
-        towers[t[3]].GetProperty("isInspected").GetBoolean().Should().BeFalse();
+        towers.Keys.Should().BeEquivalentTo(t);
+        foreach (var tower in towers.Values)
+            tower.TryGetProperty("isInspected", out _).Should().BeFalse();
     }
 
     // ---------------------------------------------------------------- FR-008

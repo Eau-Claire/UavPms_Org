@@ -49,7 +49,7 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         var projectId = created.GetProperty("id").GetGuid();
         created.GetProperty("projectCode").GetString().Should().Be("PRJ-202-01");
         created.GetProperty("status").GetString().Should().Be("Draft");
-        created.GetProperty("totalScopeTowerCount").GetInt32().Should().Be(2);
+        created.GetProperty("towerCount").GetInt32().Should().Be(2);
         created.GetProperty("createdAt").GetString().Should().EndWith("Z");
 
         var dupResp = await CreateProjectAsync(managerClient, regionA, "prj-202-01", "Trùng mã", start, end, lineA);
@@ -247,11 +247,8 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
 
     [Fact]
     [Trait("Req", "FR-007")]
-    public async Task FR007_Q1A_CompleteRecordsPendingTowerAndPreservesLegacySkippedForMakeup()
+    public async Task FR007_Q1A_CompleteKeepsTargetsAndCountsMissionProgress()
     {
-        var configuration = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
-            .GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(_world.Factory.Services);
-        configuration["InspectionProjects:MissionProgressCutoverUtc"] = DateTimeOffset.UtcNow.AddHours(-1).ToString("O");
         var region = await SeedRegionOnlyAsync("202F7");
         var manager = await _world.SeedUserAsync([UserRoles.Manager], region);
         var inspector = await _world.SeedUserAsync([UserRoles.Inspector], region);
@@ -272,7 +269,7 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         var projectId = await CreateAndActivateProjectAsync(managerClient, region, "PRJ-F7", line,
             startDate: DateTime.UtcNow.AddHours(-1));
 
-        // M1 bay [T1, T2]: T1 Pending; T2 là lịch sử Skipped từ trước BE-REQ-216.
+        // M1 bay [T1, T2] (BE-REQ-228: không còn trạng thái từng cột).
         var a1 = await CreateReadyAssessmentAsync(managerClient, region, projectId, [t1, t2],
             DateTime.UtcNow.AddMinutes(5), DateTime.UtcNow.AddHours(3));
         var m1 = await CreateMissionFromAssessmentAsync(managerClient, a1, "M1 Complete", inspector, analyst, technician, drone, saveAsDraft: false);
@@ -287,9 +284,6 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         // Setup FR-008 (BE-REQ-205): Complete yêu cầu >= 1 media hoàn tất AI hoặc đã thẩm định.
         await _world.WithDbAsync(async db =>
         {
-            var legacy = await db.MissionTargets.SingleAsync(t => t.MissionId == m1 && t.TowerId == t2);
-            legacy.InspectionStatus = MissionTargetInspectionStatus.Skipped;
-            legacy.Notes = "Khuất tán cây cao";
             db.InspectionMedia.Add(new InspectionMedia
             {
                 Id = Guid.NewGuid(),
@@ -322,9 +316,7 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
 
         await _world.WithDbAsync(async db =>
         {
-            var skipped = await db.MissionTargets.SingleAsync(t => t.MissionId == m1 && t.TowerId == t2);
-            skipped.InspectionStatus.Should().Be(MissionTargetInspectionStatus.Skipped);
-            skipped.Notes.Should().Be("Khuất tán cây cao");
+            (await db.MissionTargets.CountAsync(t => t.MissionId == m1)).Should().Be(2);
             (await db.MissionTargets.AnyAsync(t => t.MissionId == m2 && t.TowerId == t3)).Should().BeTrue();
         });
     }
@@ -335,9 +327,6 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
     [Trait("Req", "FR-008")]
     public async Task FR008_CompleteAndCancel_BlockWhenDispatchedMissionsOpen_And_RequireEarlyCloseReasonBelow100Percent()
     {
-        var configuration = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
-            .GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(_world.Factory.Services);
-        configuration["InspectionProjects:MissionProgressCutoverUtc"] = DateTimeOffset.UtcNow.AddHours(-1).ToString("O");
         var region = await SeedRegionOnlyAsync("202F8");
         var manager = await _world.SeedUserAsync([UserRoles.Manager], region);
         var inspector = await _world.SeedUserAsync([UserRoles.Inspector], region);

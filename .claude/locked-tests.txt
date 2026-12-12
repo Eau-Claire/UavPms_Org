@@ -45,7 +45,7 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/Main
 # UC-MF03-04 / BR-048 tiến độ từng cột (2026-11-30; RED fail trên code cũ)
 # 2026-11-30: Human Owner chốt bỏ thẩm định ảnh không lỗi (thay BR-066 cũ); gỡ ZeroDefectMediaReviewTests.cs, thay bằng NoDefectMediaNotReviewedTests.cs (RED 3/3 fail trên code cũ)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/NoDefectMediaNotReviewedTests.cs
-Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/TargetInspectionProgressTests.cs
+# (BE-REQ-228 FR-001: đã xóa TargetInspectionProgressTests.cs — route ghi tiến độ cột bị gỡ)
 # 2026-11-30: Human Owner duyệt đổi hẹp 1 assertion ASSIGNMENT_ACCEPTED trong NotificationRecipientsTests.cs theo BR-039 (đủ 3 vai trò → số người bắt buộc − 1 lần; file vẫn khóa)
 # SRS BR-039 / MSG-201 tạo nhiệm vụ phải đủ 3 vai trò bắt buộc (2026-11-30; RED 4/5 fail trên code cũ)
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Missions/MissionRosterRolesTests.cs
@@ -266,3 +266,19 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be226Projec
 Services/OperationsService/UavPms.OperationsService.Tests/Features/Projects/Be226ContiguousTowerRuleUnitTests.cs
 # BE-REQ-226 (2026-12-12, OWNER-APPROVAL-226-1212b): Human Owner duyệt sửa seed Be226ProjectLineSchemaPostgresTests: thêm PasswordHash cho User
 # (Postgres NOT NULL chặn ngay lúc seed, chưa tới FK tổ hợp). Không đổi assertion.
+# Bổ sung cùng lượt duyệt: entity User của Ops không có PasswordHash → đổi sang Mf01Seed.InsertUserAsync (SQL thô, giống test Postgres khác). Không đổi assertion.
+
+# BE-REQ-228 (2026-12-12, Tier 1, OWNER-APPROVAL-228-1212): spec FROZEN; acceptance §Test khóa cho phép sửa hẹp test về tiến độ cột / cảnh báo khẩn.
+# Sửa hẹp (chỉ dòng dùng trường/route/bảng đã bỏ; giữ mọi assertion quyền/trạng thái):
+#  Be224 (bỏ progressBasis + cấu hình cutover; dự án đóng trước mốc nay tính theo nhiệm vụ = 100%), Be226 FR-007 (thay tiến độ cột bằng towerCount + tiến độ nhiệm vụ; FR-001 totalScopeTowerCount -> towerCount),
+#  Be202 FR-001/007/008 (towerCount; bỏ cutover và seed InspectionStatus/Notes Skipped), Be216 FR-003 (route targets/inspection -> 404/405; bỏ assert InspectionStatus),
+#  Be205/Be206 (bỏ InspectionStatus trong seed; Be206 chuyển MaterialLogs sang danh sách đã bỏ), Be204 (bỏ seed MaterialLog; schema chỉ còn MaintenanceTicketReworks — FR-010),
+#  AI Be210/AiBottomUp/AiSettings/LocalInspectionEvaluationScoring (bỏ RequiresImmediateAlert, EmergencyAlert repo, EmergencyAlertId, tham số ngưỡng cảnh báo tức thì; Reason chuẩn hóa),
+#  MissionLinearWorkflowTests (bỏ assert EmergencyAlertId). Xóa TargetInspectionProgressTests (route/service ghi tiến độ cột bị gỡ theo FR-001).
+# RED 2026-12-12: Be228LegacyCleanupGate5Tests 7/9 fail đúng lý do (FR-012, HC-01 giữ hành vi = pass); Be228ReportPdfTests 1/2 fail (snapshot cũ còn "Kết quả");
+# AI Tests không biên dịch (DetectionEvaluationResult/handler còn RequiresImmediateAlert/EmergencyAlert); Postgres/Notification chạy sau CODE trên server.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be228LegacyCleanupGate5Tests.cs
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be228LegacyCleanupPostgresTests.cs
+Services/OperationsService/UavPms.OperationsService.Tests/Features/Reports/Be228ReportPdfTests.cs
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/Be228EmergencyAlertRemovalTests.cs
+Services/NotificationService/UavPms.NotificationService.Tests/Features/Notifications/Be228NotificationTypeTests.cs

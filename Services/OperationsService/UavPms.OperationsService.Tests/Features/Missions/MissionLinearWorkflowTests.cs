@@ -382,7 +382,6 @@ public class MissionLinearWorkflowTests
         updatedAnomaly.TowerId.Should().Be(tower.Id);
         // Spec §2 / FR-013: mức khẩn nằm ở phiếu bảo trì, không sinh EmergencyAlert legacy.
         db.Model.GetEntityTypes().Should().NotContain(entity => entity.GetTableName() == "EmergencyAlerts");
-        result.EmergencyAlertId.Should().BeNull();
 
         var ticket = await db.MaintenanceTickets.FirstOrDefaultAsync(t => t.AnomalyId == anomaly.Id);
         ticket.Should().NotBeNull();

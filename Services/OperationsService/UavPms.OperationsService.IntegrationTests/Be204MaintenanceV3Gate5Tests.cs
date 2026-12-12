@@ -25,7 +25,7 @@ namespace UavPms.OperationsService.IntegrationTests;
 
 /// <summary>
 /// BE-REQ-204 Gate 5 Integration Tests (HTTP + JWT + PostgreSQL/PostGIS thật).
-/// Phủ FR-001..FR-007 &amp; HC-01..HC-04: 404 NotFound /materials (gỡ API ở BE-REQ-204b) + bỏ materialLogs khỏi DTO (giữ bảng MaterialLogs),
+/// Phủ FR-001..FR-007 &amp; HC-01..HC-04: 404 NotFound /materials (gỡ API ở BE-REQ-204b) + bỏ materialLogs khỏi DTO (bảng MaterialLogs bỏ ở BE-REQ-228),
 /// điều kiện tạo phiếu &amp; tự điền MissionId/ProjectId, ActualStartedAt bất biến, D-07 + Before/After + trường kỹ thuật,
 /// VerificationNotes khi đóng, MaintenanceTicketReworks nhiều vòng, Cancel bảo toàn anomaly &amp; phân trang 1-based DESC.
 /// </summary>
@@ -90,7 +90,7 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
         public Guid RegionA, RegionB;
         public Guid ProjectId, MissionId, TowerId;
         public Guid ConfirmedAnomalyId, UnconfirmedAnomalyId;
-        public Guid OpenTicketId, MaterialLogId;
+        public Guid OpenTicketId;
         public Guid AdminId, ManagerAId, ManagerBId, TechnicianAId, InspectorAId;
     }
 
@@ -214,17 +214,8 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
             Description = "Sửa chữa sứ nứt trên cột T204",
             AssignedAt = DateTime.UtcNow.AddMinutes(-30)
         };
-        var oldMaterial = new MaterialLog
-        {
-            TicketId = openTicket.Id,
-            LoggedBy = w.TechnicianAId,
-            ComponentName = "Chuỗi sứ thủy tinh 110kV",
-            ComponentCode = "INS-110",
-            QuantityUsed = 2,
-            Unit = "bộ",
-            FieldObservations = "Lịch sử vật tư cũ cần giữ nguyên read-only"
-        };
-        db.AddRange(openTicket, oldMaterial);
+        // BE-REQ-228 FR-010: bảng MaterialLogs đã bỏ (prod 0 dòng), không còn seed vật tư cũ.
+        db.Add(openTicket);
         await db.SaveChangesAsync();
 
         w.ProjectId = project.Id;
@@ -233,7 +224,6 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
         w.ConfirmedAnomalyId = confirmedAnomaly.Id;
         w.UnconfirmedAnomalyId = unconfirmedAnomaly.Id;
         w.OpenTicketId = openTicket.Id;
-        w.MaterialLogId = oldMaterial.Id;
         return w;
     }
 
@@ -532,7 +522,7 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
     }
 
     [Fact]
-    public async Task FR002_PostgresSchema_HasV3ColumnsReworkTableMaterialLogsIntact_AndCheckConstraint()
+    public async Task FR002_PostgresSchema_HasV3ColumnsReworkTable_MaterialLogsDropped_AndCheckConstraint()
     {
         if (!_pg.Available) return;
         var w = await SeedWorldAsync();
@@ -545,7 +535,7 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
             SELECT count(*) FROM information_schema.tables
             WHERE table_name IN ('MaintenanceTicketReworks', 'MaterialLogs')
             """;
-        Convert.ToInt32(await cmd.ExecuteScalarAsync()).Should().Be(2);
+        Convert.ToInt32(await cmd.ExecuteScalarAsync()).Should().Be(1); // BE-REQ-228 FR-010: chỉ còn MaintenanceTicketReworks
 
         cmd.CommandText = """
             SELECT count(*) FROM information_schema.columns

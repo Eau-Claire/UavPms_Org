@@ -27,8 +27,8 @@ public class AiSettingsFromSystemSettingsTests
     {
         var settings = new Mock<ISystemSettingService>();
         settings.SetupSequence(s => s.GetAiEvaluationSettingsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new AiEvaluationSettingsDto(0.7, 50, 40, 30, 40, 60))
-            .ReturnsAsync(new AiEvaluationSettingsDto(0.8, 95, 75, 50, 45, 55));
+            .ReturnsAsync(new AiEvaluationSettingsDto(50, 40, 30, 40, 60))
+            .ReturnsAsync(new AiEvaluationSettingsDto(95, 75, 50, 45, 55));
         var evaluator = new LocalInspectionEvaluationClient(
             Options.Create(new EvaluationThresholdOptions()), Mock.Of<ILogger<LocalInspectionEvaluationClient>>(), settings.Object);
         var request = new DetectionEvaluationRequest("RUST", "Rust", 0.9, true, Guid.NewGuid(), Guid.NewGuid(), "d1");
@@ -39,7 +39,6 @@ public class AiSettingsFromSystemSettingsTests
         first.PriorityScore.Should().Be(94);
         first.Severity.Should().Be("Critical");
         first.RiskLevel.Should().Be("ImmediateAction");
-        first.RequiresImmediateAlert.Should().BeTrue();
         second.PriorityScore.Should().Be(95);
         second.Severity.Should().Be("Critical");
         settings.Verify(s => s.GetAiEvaluationSettingsAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));

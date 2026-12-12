@@ -207,11 +207,11 @@ public sealed class Be210EmergencyByCategoryUnitTests
         grpcClient.Setup(c => c.EvaluateAsync(
                 It.Is<DetectionEvaluationRequest>(r => r.CategoryCode == "BIRD_NEST"),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DetectionEvaluationResult("Critical", "Critical Risk", 98, true, "High gRPC score"));
+            .ReturnsAsync(new DetectionEvaluationResult("Critical", "Critical Risk", 98, "High gRPC score"));
         grpcClient.Setup(c => c.EvaluateAsync(
                 It.Is<DetectionEvaluationRequest>(r => r.CategoryCode == "BROKEN_WIRE"),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DetectionEvaluationResult("Low", "Low", 12, false, "Low gRPC score"));
+            .ReturnsAsync(new DetectionEvaluationResult("Low", "Low", 12, "Low gRPC score"));
 
         var handler = new ProcessAiAnalysisResultCommandHandler(
             new GenericRepository<AIAnalysisRun>(context),
@@ -223,8 +223,7 @@ public sealed class Be210EmergencyByCategoryUnitTests
             Mock.Of<IEventPublisher>(),
             new GenericRepository<OutboxMessage>(context),
             Mock.Of<ILogger<ProcessAiAnalysisResultCommandHandler>>(),
-            new SystemSettingService(context, Mock.Of<ILogger<SystemSettingService>>()),
-            new GenericRepository<EmergencyAlert>(context));
+            new SystemSettingService(context, Mock.Of<ILogger<SystemSettingService>>()));
 
         await handler.Handle(new ProcessAiAnalysisResultCommand
         {

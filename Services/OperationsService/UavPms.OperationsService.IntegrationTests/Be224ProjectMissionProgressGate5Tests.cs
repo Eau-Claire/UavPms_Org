@@ -29,13 +29,14 @@ public sealed class Be224ProjectMissionProgressGate5Tests(PostgresFixture pg)
         using var factory = CreateFactory(cutover);
         using var manager = Client(factory, world.ManagerId, UserRoles.Manager);
         var data = await ReadProjectAsync(manager, project);
-        Assert.Equal("mission", data.GetProperty("progressBasis").GetString());
+        Assert.False(data.TryGetProperty("progressBasis", out _)); // BE-REQ-228 FR-003: chỉ còn tiến độ theo nhiệm vụ
         Assert.Equal(2, data.GetProperty("completedMissionCount").GetInt32());
         Assert.Equal(4, data.GetProperty("eligibleMissionCount").GetInt32());
         Assert.Equal(1, data.GetProperty("draftMissionCount").GetInt32());
         Assert.Equal(1, data.GetProperty("cancelledMissionCount").GetInt32());
         Assert.Equal(50, data.GetProperty("missionProgressPercent").GetDouble());
-        Assert.Equal("tower", (await ReadProjectAsync(manager, old)).GetProperty("progressBasis").GetString());
+        // BE-REQ-228 FR-005: dự án đóng trước mốc cutover cũ cũng tính theo nhiệm vụ.
+        Assert.Equal(100, (await ReadProjectAsync(manager, old)).GetProperty("missionProgressPercent").GetDouble());
         var emptyData = await ReadProjectAsync(manager, empty);
         Assert.Equal(0, emptyData.GetProperty("eligibleMissionCount").GetInt32());
         Assert.Equal(JsonValueKind.Null, emptyData.GetProperty("missionProgressPercent").ValueKind);
@@ -78,7 +79,7 @@ public sealed class Be224ProjectMissionProgressGate5Tests(PostgresFixture pg)
         using var withReason = await manager.PostAsJsonAsync($"/api/v1/projects/{legacy}/complete",
             new { earlyCloseReason = "Giảm phạm vi của đợt theo biên bản" });
         Assert.Equal(HttpStatusCode.OK, withReason.StatusCode);
-        Assert.Equal("mission", (await ReadProjectAsync(manager, legacy)).GetProperty("progressBasis").GetString());
+        Assert.Equal("Completed", (await ReadProjectAsync(manager, legacy)).GetProperty("status").GetString());
         using var cancelled = await manager.PostAsJsonAsync($"/api/v1/missions/{mission.Id}/cancel", new { reason = "Hủy nháp" });
         Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
         using var withoutReason = await manager.PostAsJsonAsync($"/api/v1/projects/{draft}/complete", new { });
@@ -126,8 +127,7 @@ public sealed class Be224ProjectMissionProgressGate5Tests(PostgresFixture pg)
                 ["Jwt:SecretKey"] = Be101ApiFactory.JwtSecret,
                 ["Jwt:Issuer"] = Be101ApiFactory.JwtIssuer,
                 ["Jwt:Audience"] = Be101ApiFactory.JwtAudience,
-                ["RunMigrations"] = "false",
-                ["InspectionProjects:MissionProgressCutoverUtc"] = cutover.ToString("O")
+                ["RunMigrations"] = "false"
             }));
             builder.ConfigureServices(services => services.RemoveAll<IHostedService>());
         });
