@@ -116,6 +116,8 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
 
                     b.ToTable("AIAnalysisRuns", null, t =>
                         {
+                            t.HasCheckConstraint("CK_AIAnalysisRuns_AnalysisType", "\"AnalysisType\" IN ('DefectDetection', 'HumanMotionDetection', 'ObjectClassification', 'AssetConditionAssessment', 'General')");
+
                             t.HasCheckConstraint("CK_AIAnalysisRuns_ExecutionLocation", "\"ExecutionLocation\" IN ('Edge', 'Cloud')");
 
                             t.HasCheckConstraint("CK_AIAnalysisRuns_Status", "\"Status\" IN ('Queued', 'Processing', 'Completed', 'Failed')");
@@ -541,7 +543,12 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
 
                     b.HasIndex("DroneId", "CompletedAt");
 
-                    b.ToTable("DroneTechnicalInspections", (string)null);
+                    b.ToTable("DroneTechnicalInspections", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DroneTechnicalInspections_Health", "\"Health\" IN ('Unknown', 'Healthy', 'Warning', 'Critical')");
+
+                            t.HasCheckConstraint("CK_DroneTechnicalInspections_Status", "\"Status\" IN ('Pending', 'InProgress', 'Passed', 'Failed', 'Incomplete')");
+                        });
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.DroneTechnicalMetric", b =>
@@ -1086,6 +1093,8 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_MaintenanceTickets_ExecutionMethod", "\"ExecutionMethod\" IS NULL OR \"ExecutionMethod\" IN ('PowerCut', 'Hotline')");
 
+                            t.HasCheckConstraint("CK_MaintenanceTickets_Priority", "\"Priority\" IN ('Low', 'Medium', 'High', 'Emergency')");
+
                             t.HasCheckConstraint("CK_MaintenanceTickets_Status", "\"Status\" IN ('Open', 'Assigned', 'InProgress', 'PendingVerification', 'Closed', 'Cancelled')");
                         });
                 });
@@ -1366,6 +1375,10 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
 
                     b.ToTable("Missions", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Missions_MissionType", "\"MissionType\" IN ('Scheduled', 'AdHoc')");
+
+                            t.HasCheckConstraint("CK_Missions_Objective", "\"Objective\" IN ('PeriodicInspection', 'TargetedReinspection', 'IncidentFollowUp', 'EmergencyInspection')");
+
                             t.HasCheckConstraint("CK_Missions_Status", "\"Status\" IN ('Draft', 'PendingAcceptance', 'Postponed', 'Confirmed', 'Ready', 'InProgress', 'Suspended', 'Completed', 'Cancelled')");
                         });
                 });
@@ -1450,6 +1463,10 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.ToTable("MissionAssignments", null, t =>
                         {
                             t.HasCheckConstraint("CK_MissionAssignments_PostponeReason", "\"ResponseStatus\" <> 'Postponed' OR (\"ResponseReason\" IS NOT NULL AND length(trim(\"ResponseReason\")) > 0)");
+
+                            t.HasCheckConstraint("CK_MissionAssignments_ResponseStatus", "\"ResponseStatus\" IN ('Pending', 'Accepted', 'Postponed', 'Replaced', 'Cancelled')");
+
+                            t.HasCheckConstraint("CK_MissionAssignments_Status", "\"Status\" IN ('Active', 'Unavailable', 'Revoked')");
                         });
                 });
 
@@ -1506,7 +1523,10 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("NOT \"IsDeleted\"");
 
-                    b.ToTable("MissionCheckIns", (string)null);
+                    b.ToTable("MissionCheckIns", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MissionCheckIns_Status", "\"Status\" IN ('CheckedIn', 'Revoked')");
+                        });
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.MissionCommunicationLog", b =>
@@ -1677,7 +1697,10 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.HasIndex("MissionId", "TowerId")
                         .IsUnique();
 
-                    b.ToTable("MissionTargets", (string)null);
+                    b.ToTable("MissionTargets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MissionTargets_InspectionStatus", "\"InspectionStatus\" IN ('Pending', 'InProgress', 'Inspected', 'Skipped')");
+                        });
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.Notification", b =>
@@ -1820,7 +1843,11 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
 
                     b.ToTable("PreMissionAssessments", null, t =>
                         {
+                            t.HasCheckConstraint("CK_PreMissionAssessments_OverallTechnicalHealth", "\"OverallTechnicalHealth\" IN ('Unknown', 'Healthy', 'Warning', 'Critical')");
+
                             t.HasCheckConstraint("CK_PreMissionAssessments_PlannedWindow", "\"PlannedEnd\" > \"PlannedStart\"");
+
+                            t.HasCheckConstraint("CK_PreMissionAssessments_SiteFeasibilityStatus", "\"SiteFeasibilityStatus\" IN ('Pending', 'Passed', 'Failed', 'Incomplete', 'Warning')");
 
                             t.HasCheckConstraint("CK_PreMissionAssessments_Status", "\"Status\" IN ('Evaluating', 'Ready', 'NotReady', 'Expired', 'Completed', 'Cancelled')");
                         });
@@ -1904,7 +1931,16 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.HasIndex("AssessmentId", "DroneId")
                         .IsUnique();
 
-                    b.ToTable("PreMissionAssessmentDrones", (string)null);
+                    b.ToTable("PreMissionAssessmentDrones", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PreMissionAssessmentDrones_OperationalAvailabilityStatus", "\"OperationalAvailabilityStatus\" IN ('Unknown', 'Available', 'Conflict', 'Unavailable')");
+
+                            t.HasCheckConstraint("CK_PreMissionAssessmentDrones_Suitability", "\"Suitability\" IN ('Suitable', 'SuitableWithSplit', 'Unsuitable')");
+
+                            t.HasCheckConstraint("CK_PreMissionAssessmentDrones_TechnicalEligibilityStatus", "\"TechnicalEligibilityStatus\" IN ('Unknown', 'Eligible', 'Ineligible', 'RequiresInspection')");
+
+                            t.HasCheckConstraint("CK_PreMissionAssessmentDrones_TechnicalHealth", "\"TechnicalHealth\" IN ('Unknown', 'Healthy', 'Warning', 'Critical')");
+                        });
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.PreMissionAssessmentPersonnel", b =>
@@ -1965,7 +2001,12 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.HasIndex("AssessmentId", "UserId")
                         .IsUnique();
 
-                    b.ToTable("PreMissionAssessmentPersonnel", (string)null);
+                    b.ToTable("PreMissionAssessmentPersonnel", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PreMissionAssessmentPersonnel_AvailabilityStatus", "\"AvailabilityStatus\" IN ('Unknown', 'Available', 'Conflict', 'Unavailable')");
+
+                            t.HasCheckConstraint("CK_PreMissionAssessmentPersonnel_EligibilityStatus", "\"EligibilityStatus\" IN ('Unknown', 'Eligible', 'Ineligible', 'RequiresInspection')");
+                        });
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.PreMissionAssessmentTower", b =>
@@ -2224,6 +2265,8 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
 
                     b.ToTable("Reports", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Reports_Status", "\"Status\" IN ('Draft', 'Pending', 'Approved')");
+
                             t.HasCheckConstraint("CK_Reports_Type", "\"Type\" IN ('Defect', 'Periodic', 'Thermal', 'Corridor', 'MissionAudit', 'ClosedTicket')");
                         });
                 });
@@ -2466,7 +2509,10 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.HasIndex("Key")
                         .IsUnique();
 
-                    b.ToTable("SystemSettings", (string)null);
+                    b.ToTable("SystemSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SystemSettings_DataType", "\"DataType\" IN ('String', 'Int', 'Double')");
+                        });
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.Tower", b =>
@@ -2766,7 +2812,14 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.HasIndex("UavCode")
                         .IsUnique();
 
-                    b.ToTable("UAVs", (string)null);
+                    b.ToTable("UAVs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UAVs_FlightStatus", "\"FlightStatus\" IN ('Idle', 'Flying', 'Maintenance', 'Offline', 'Online')");
+
+                            t.HasCheckConstraint("CK_UAVs_OperationalStatus", "\"OperationalStatus\" IN ('Available', 'Reserved', 'InUse', 'Maintenance', 'Unavailable', 'Lost')");
+
+                            t.HasCheckConstraint("CK_UAVs_TechnicalHealth", "\"TechnicalHealth\" IN ('Unknown', 'Healthy', 'Warning', 'Critical')");
+                        });
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.User", b =>
@@ -2822,7 +2875,10 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("\"Phone\" <> ''");
 
-                    b.ToTable("Users", (string)null);
+                    b.ToTable("Users", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Users_Status", "\"Status\" IN ('Pending', 'Active', 'Inactive', 'Suspended')");
+                        });
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.UserGeographicScope", b =>

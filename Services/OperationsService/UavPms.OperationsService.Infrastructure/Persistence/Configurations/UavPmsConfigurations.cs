@@ -977,10 +977,8 @@ public class ReportConfiguration : IEntityTypeConfiguration<Report>
 {
     public void Configure(EntityTypeBuilder<Report> builder)
     {
-        // CK_Reports_Type từng được thêm tay trên prod với 4 loại cũ → Complete Mission (MissionAudit) lỗi 500.
-        // Sinh danh sách từ enum để ràng buộc luôn khớp code.
-        var reportTypes = string.Join(", ", Enum.GetNames<ReportType>().Select(name => $"'{name}'"));
-        builder.ToTable("Reports", t => t.HasCheckConstraint("CK_Reports_Type", $"\"Type\" IN ({reportTypes})"));
+        // CK_Reports_Type/CK_Reports_Status: xem EnumCheckConstraints.
+        builder.ToTable("Reports");
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Code).HasMaxLength(50).IsRequired();
         builder.HasIndex(e => e.Code).IsUnique();

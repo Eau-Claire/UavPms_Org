@@ -73,6 +73,7 @@ public class ApplicationDbContext : DbContext
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
         Configurations.ErdColumnLengths.Apply(modelBuilder);
         Configurations.StorageKeyColumns.Apply(modelBuilder);
+        Configurations.EnumCheckConstraints.Apply(modelBuilder);
 
         // Apply Global Soft Delete Query Filter for BaseEntity descendants
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
