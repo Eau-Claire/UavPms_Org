@@ -113,15 +113,21 @@ public class Be229MaintenanceProofAfterOnlyTests
 
         var regionId = Guid.NewGuid();
         var tower = new Tower { Id = Guid.NewGuid(), RegionId = regionId, TowerCode = "T-229" };
-        var anomaly = new DetectedAnomaly { Id = Guid.NewGuid(), TowerId = tower.Id, BoundingBox = "{}", ValidationStatus = DetectedAnomaly.StatusConfirmed };
+        var media = new InspectionMedia { Id = Guid.NewGuid(), MissionId = Guid.NewGuid(), MediaType = "Image", FileUrl = "uav-media/d.jpg", ValidationStatus = "PendingReview" };
+        var category = new DefectCategory { Id = 229, CategoryCode = "BIRD_NEST", CategoryName = "Tổ chim", SeverityWeight = 2 };
+        var manager = new User { Id = Guid.NewGuid(), FullName = "Manager", Status = "Active" };
+        var anomaly = new DetectedAnomaly
+        {
+            Id = Guid.NewGuid(), MediaId = media.Id, TowerId = tower.Id, CategoryId = category.Id, BoundingBox = "{}", ValidationStatus = DetectedAnomaly.StatusConfirmed
+        };
         var ticket = new MaintenanceTicket
         {
-            Id = Guid.NewGuid(), TicketCode = "TK-229", AnomalyId = anomaly.Id, ManagerId = Guid.NewGuid(),
+            Id = Guid.NewGuid(), TicketCode = "TK-229", AnomalyId = anomaly.Id, ManagerId = manager.Id,
             TechnicianId = technicianId, Status = status, Description = "Sửa sứ", StartedAt = DateTime.UtcNow.AddHours(-1)
         };
         db.Users.Add(new User { Id = technicianId, FullName = "Technician", Status = "Active" });
         db.UserGeographicScopes.Add(new UserGeographicScope { Id = Guid.NewGuid(), UserId = technicianId, RegionId = regionId });
-        db.AddRange(tower, anomaly, ticket);
+        db.AddRange(tower, media, category, manager, anomaly, ticket);
         if (existingProofType != null)
             db.MaintenanceProofs.Add(new MaintenanceProof { TicketId = ticket.Id, UploadedBy = technicianId, ProofType = existingProofType, FileUrl = "proof.jpg", TechnicianNotes = "" });
         await db.SaveChangesAsync();

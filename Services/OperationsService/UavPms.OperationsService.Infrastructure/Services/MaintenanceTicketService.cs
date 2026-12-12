@@ -503,16 +503,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             throw new BusinessRuleException($"Cannot transition ticket directly from {ticket.Status} to PendingVerification");
         }
 
-        // BE-REQ-204 (supersede FR-014): bắt buộc >= 1 ảnh Before và >= 1 ảnh After trong MaintenanceProofs.
-        var proofTypes = await _db.MaintenanceProofs
-            .Where(p => p.TicketId == ticket.Id && !p.IsDeleted)
-            .Select(p => p.ProofType)
-            .Distinct()
-            .ToListAsync(ct);
-        if (!proofTypes.Contains(MaintenanceProof.ProofTypeBefore) || !proofTypes.Contains(MaintenanceProof.ProofTypeAfter))
-        {
-            throw new BusinessRuleException("REPAIR_PROOF_BEFORE_AFTER_REQUIRED", "Both before-repair and after-repair photos are required before verification.");
-        }
+        // BE-REQ-229: chỉ cần >= 1 ảnh After (bỏ yêu cầu ảnh Before của BE-REQ-204).
+        await EnsureAfterProofAsync(ticket.Id, ct);
 
         var now = DateTime.UtcNow;
         ticket.RootCause = MaintenanceTicketV3Rules.ValidateRootCause(request.RootCause);
@@ -610,7 +602,8 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             Id = Guid.NewGuid(),
             TicketId = ticket.Id,
             UploadedBy = _currentUser.UserId != Guid.Empty ? _currentUser.UserId : ticket.TechnicianId ?? ticket.ManagerId,
-            ProofType = NormalizeProofType(proofType),
+            // BE-REQ-229: mọi minh chứng là ảnh sau sửa chữa; proofType của client cũ bị bỏ qua.
+            ProofType = MaintenanceProof.ProofTypeAfter,
             FileUrl = fileUrl,
             TechnicianNotes = technicianNotes ?? "",
             UploadedAt = DateTime.UtcNow,
@@ -657,15 +650,7 @@ public class MaintenanceTicketService : IMaintenanceTicketService
 
         var verificationNotes = MaintenanceTicketV3Rules.ValidateVerificationNotes(request?.VerificationNotes);
 
-        var proofTypes = await _db.MaintenanceProofs
-            .Where(p => p.TicketId == ticketId && !p.IsDeleted)
-            .Select(p => p.ProofType)
-            .Distinct()
-            .ToListAsync(ct);
-        if (!proofTypes.Contains(MaintenanceProof.ProofTypeBefore) || !proofTypes.Contains(MaintenanceProof.ProofTypeAfter))
-        {
-            throw new BusinessRuleException("REPAIR_PROOF_BEFORE_AFTER_REQUIRED", "Both before-repair and after-repair photos are required before closing a ticket.");
-        }
+        await EnsureAfterProofAsync(ticketId, ct);
 
         var oldStatus = ticket.Status.ToString();
         ticket.VerificationNotes = verificationNotes;
@@ -1049,15 +1034,14 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         }
     }
 
-    /// <summary>Loại minh chứng hợp lệ: Before / After (không gửi thì After để tương thích client cũ).</summary>
-    private static string NormalizeProofType(string? proofType)
+    /// <summary>Nghiệm thu / đóng phiếu cần ít nhất 1 ảnh sau sửa chữa chưa xóa (BE-REQ-229).</summary>
+    private async Task EnsureAfterProofAsync(Guid ticketId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(proofType))
-            return MaintenanceProof.ProofTypeAfter;
-        if (string.Equals(proofType.Trim(), MaintenanceProof.ProofTypeBefore, StringComparison.OrdinalIgnoreCase))
-            return MaintenanceProof.ProofTypeBefore;
-        if (string.Equals(proofType.Trim(), MaintenanceProof.ProofTypeAfter, StringComparison.OrdinalIgnoreCase))
-            return MaintenanceProof.ProofTypeAfter;
-        throw new BusinessRuleException("INVALID_PROOF_TYPE", "proofType must be Before or After.");
+        var hasAfter = await _db.MaintenanceProofs.AnyAsync(
+            p => p.TicketId == ticketId && !p.IsDeleted && p.ProofType == MaintenanceProof.ProofTypeAfter, ct);
+        if (!hasAfter)
+        {
+            throw new BusinessRuleException("REPAIR_PROOF_AFTER_REQUIRED", "At least one after-repair photo is required.");
+        }
     }
 }

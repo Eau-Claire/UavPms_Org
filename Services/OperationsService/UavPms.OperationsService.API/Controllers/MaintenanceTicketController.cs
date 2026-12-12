@@ -119,7 +119,7 @@ public class MaintenanceTicketController : ControllerBase
         // No [FromForm] on IFormFile: Swashbuckle rejects it and the whole swagger.json fails (500).
         IFormFile file,
         [FromForm] string? technicianNotes,
-        // Before | After (BE-REQ-204 bắt buộc đủ cả Before và After khi gửi nghiệm thu).
+        // BE-REQ-229: trường cũ, bị bỏ qua — minh chứng luôn lưu là After.
         [FromForm] string? proofType,
         CancellationToken ct)
     {

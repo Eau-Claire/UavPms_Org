@@ -4486,7 +4486,9 @@
                     "type": "string"
                   },
                   "proofType": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Deprecated (BE-REQ-229): ignored; proofs are always stored as After.",
+                    "deprecated": true
                   }
                 }
               },
