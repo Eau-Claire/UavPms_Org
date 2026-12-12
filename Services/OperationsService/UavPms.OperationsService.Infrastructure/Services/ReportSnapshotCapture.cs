@@ -124,7 +124,7 @@ internal static class ReportSnapshotCapture
     private static Task<string?> UserNameAsync(ApplicationDbContext db, Guid? id, CancellationToken ct) =>
         db.Set<User>().Where(u => u.Id == id).Select(u => (string?)u.FullName).SingleOrDefaultAsync(ct);
     private static string DateTimeText(DateTime? utc) => utc.HasValue
-        ? utc.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) : "Chưa ghi nhận";
+        ? VietnamTime.Format(utc.Value) : "Chưa ghi nhận";
     private static string MediaText(string value) => value switch
     {
         "Queued" => "Chờ phân tích", "Processing" => "Đang phân tích", "Completed" => "Đã phân tích",

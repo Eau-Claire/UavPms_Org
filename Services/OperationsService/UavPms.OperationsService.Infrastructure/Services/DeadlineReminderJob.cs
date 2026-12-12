@@ -301,7 +301,7 @@ public sealed class DeadlineReminderJob : BackgroundService
                 ticket.DueReminderNotifiedAt ??= now;
                 sent += NotifyTicketParties(db, ticket, NotificationTypes.MaintenanceOverdue,
                     $"[QUÁ HẠN] Phiếu bảo trì {ticket.TicketCode}",
-                    $"Phiếu bảo trì {ticket.TicketCode} đã quá hạn xử lý ({due:yyyy-MM-dd HH:mm} UTC).", now);
+                    $"Phiếu bảo trì {ticket.TicketCode} đã quá hạn xử lý ({VietnamTime.Format(due)}).", now);
                 continue;
             }
 
@@ -311,7 +311,7 @@ public sealed class DeadlineReminderJob : BackgroundService
             ticket.DueReminderNotifiedAt = now;
             sent += NotifyTicketParties(db, ticket, NotificationTypes.WithUrgency(NotificationTypes.MaintenanceDueSoon, isEmergency),
                 $"[SẮP ĐẾN HẠN] Phiếu bảo trì {ticket.TicketCode}",
-                $"Phiếu bảo trì {ticket.TicketCode} sẽ đến hạn lúc {due:yyyy-MM-dd HH:mm} UTC.", now);
+                $"Phiếu bảo trì {ticket.TicketCode} sẽ đến hạn lúc {VietnamTime.Format(due)}.", now);
         }
         return sent;
     }

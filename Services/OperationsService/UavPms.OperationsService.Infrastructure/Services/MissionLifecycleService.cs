@@ -513,7 +513,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
             var tolerance = await MissionResourceGuard.GetIntSettingAsync(_db, SettingKeys.MissionStartToleranceMinutes, MissionResourceGuard.DefaultStartToleranceMinutes, ct);
             var earliest = m.PlannedStart.Value.AddMinutes(-tolerance);
             if (DateTime.UtcNow < earliest)
-                throw new BusinessRuleException("MISSION_START_TOO_EARLY", $"The mission can start from {earliest:yyyy-MM-dd HH:mm} UTC.");
+                throw new BusinessRuleException("MISSION_START_TOO_EARLY", $"The mission can start from {VietnamTime.Format(earliest)} (giờ Việt Nam).");
         }
 
         // BR-12/BR-38: the UAV must still be usable and not flying another mission.
@@ -1577,7 +1577,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
                     var ticket = new MaintenanceTicket
                     {
                         Id = Guid.NewGuid(),
-                        TicketCode = $"TKT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
+                        TicketCode = $"TKT-{VietnamTime.FromUtc(now):yyyyMMdd}-{RandomNumberGenerator.GetInt32(1000, 10000)}",
                         AnomalyId = anomaly.Id,
                         MissionId = mission.Id,
                         ProjectId = mission.ProjectId,
@@ -2356,7 +2356,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
     {
         var roleText = !string.IsNullOrWhiteSpace(role) ? $"vai trò {role}" : "nhiệm vụ";
         var deadlineText = m.ConfirmationDeadline.HasValue 
-            ? $" Hạn chót xác nhận: {m.ConfirmationDeadline.Value:dd/MM/yyyy HH:mm} (UTC)." 
+            ? $" Hạn chót xác nhận: {VietnamTime.Format(m.ConfirmationDeadline.Value)}." 
             : string.Empty;
         var instructionsText = !string.IsNullOrWhiteSpace(m.ManagerInstructions)
             ? $" Lời dặn: \"{m.ManagerInstructions}\""

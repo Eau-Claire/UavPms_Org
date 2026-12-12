@@ -113,9 +113,11 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         }
 
         // 6. Generate TicketCode
-        var today = DateTime.UtcNow.Date;
-        var countToday = await _db.MaintenanceTickets.CountAsync(t => t.CreatedAt >= today, ct);
-        var ticketCode = $"TCK-{DateTime.UtcNow:yyyyMMdd}-{(countToday + 1):D3}";
+        // Đếm theo ngày Việt Nam (00:00 giờ VN = 17:00 UTC hôm trước) để số thứ tự khớp ngày trong mã.
+        var vnToday = VietnamTime.Now.Date;
+        var dayStartUtc = DateTime.SpecifyKind(vnToday - VietnamTime.Offset, DateTimeKind.Utc);
+        var countToday = await _db.MaintenanceTickets.CountAsync(t => t.CreatedAt >= dayStartUtc, ct);
+        var ticketCode = $"TCK-{vnToday:yyyyMMdd}-{(countToday + 1):D3}";
 
         var managerId = _currentUser.UserId != Guid.Empty ? _currentUser.UserId : (tech?.CreatedBy ?? Guid.Empty);
         var now = DateTime.UtcNow;

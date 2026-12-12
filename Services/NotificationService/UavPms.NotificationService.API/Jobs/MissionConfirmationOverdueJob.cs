@@ -1,3 +1,4 @@
+using UavPms.Shared.Contracts.Constants;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -99,7 +100,7 @@ public class MissionConfirmationOverdueJob
                         ReferenceType = "Mission",
                         ReferenceId = mission.Id,
                         Title = $"[MF02] Nhiệm vụ {mission.MissionCode} quá hạn tiếp nhận",
-                        Body = $"Còn thành viên chưa xác nhận tiếp nhận nhiệm vụ '{mission.Title}' trước thời hạn ({mission.ConfirmationDeadline:yyyy-MM-dd HH:mm} UTC).",
+                        Body = $"Còn thành viên chưa xác nhận tiếp nhận nhiệm vụ '{mission.Title}' trước thời hạn ({VietnamTime.Format(mission.ConfirmationDeadline)}).",
                         SentAt = now
                     };
                     db.Notifications.Add(notification);
@@ -116,7 +117,7 @@ public class MissionConfirmationOverdueJob
                         ReferenceType = "Mission",
                         ReferenceId = mission.Id,
                         Title = $"[MF02] Bạn chưa xác nhận nhiệm vụ {mission.MissionCode}",
-                        Body = $"Nhiệm vụ '{mission.Title}' đã quá hạn xác nhận ({mission.ConfirmationDeadline:yyyy-MM-dd HH:mm} UTC). Vui lòng nhận hoặc xin hoãn.",
+                        Body = $"Nhiệm vụ '{mission.Title}' đã quá hạn xác nhận ({VietnamTime.Format(mission.ConfirmationDeadline)}). Vui lòng nhận hoặc xin hoãn.",
                         SentAt = now
                     };
                     db.Notifications.Add(notification);
@@ -128,7 +129,7 @@ public class MissionConfirmationOverdueJob
                     Id = Guid.NewGuid(),
                     MissionId = mission.Id,
                     Type = "OVERDUE",
-                    Content = $"Nhiệm vụ đã quá hạn xác nhận tiếp nhận lúc {mission.ConfirmationDeadline:yyyy-MM-dd HH:mm:ss} UTC.",
+                    Content = $"Nhiệm vụ đã quá hạn xác nhận tiếp nhận lúc {VietnamTime.Format(mission.ConfirmationDeadline)}.",
                     CreatedAt = now
                 };
                 db.MissionCommunicationLogs.Add(commLog);

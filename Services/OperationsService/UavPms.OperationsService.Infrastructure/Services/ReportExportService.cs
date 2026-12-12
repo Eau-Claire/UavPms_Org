@@ -1,3 +1,4 @@
+using UavPms.Shared.Contracts.Constants;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -175,7 +176,7 @@ public class ReportExportService : IReportExportService
                         row.ConstantItem(150).AlignRight().Column(metaCol =>
                         {
                             metaCol.Item().Text($"Mã BC: {snapshot.Code}").Bold().FontSize(9);
-                            metaCol.Item().Text($"Ngày tạo: {snapshot.CreatedAt:dd/MM/yyyy}").FontSize(8).FontColor(Colors.Grey.Darken1);
+                            metaCol.Item().Text($"Ngày tạo: {VietnamTime.Format(snapshot.CreatedAt, "dd/MM/yyyy")}").FontSize(8).FontColor(Colors.Grey.Darken1);
                         });
                     });
 
@@ -269,7 +270,7 @@ public class ReportExportService : IReportExportService
                                 table.Cell().Padding(3).Text(m.MissionCode);
                                 table.Cell().Padding(3).Text(m.Title);
                                 table.Cell().Padding(3).Text(m.Status);
-                                table.Cell().Padding(3).Text(m.PlannedStart?.ToString("dd/MM/yyyy HH:mm") ?? "Chưa ghi nhận");
+                                table.Cell().Padding(3).Text(VietnamTime.Format(m.PlannedStart) ?? "Chưa ghi nhận");
                             }
                         });
                     }
@@ -313,7 +314,7 @@ public class ReportExportService : IReportExportService
                                 table.Cell().Padding(3).Text(a.MissionCode);
                                 table.Cell().Padding(3).Text($"{a.ConfidenceScore * 100:0.0}%");
                                 table.Cell().Padding(3).Text(string.IsNullOrWhiteSpace(a.ValidationStatus) ? "Chờ xác nhận" : a.ValidationStatus);
-                                table.Cell().Padding(3).Text(a.CreatedAt.ToString("dd/MM/yyyy"));
+                                table.Cell().Padding(3).Text(VietnamTime.Format(a.CreatedAt, "dd/MM/yyyy"));
                             }
                         });
                     }
@@ -324,7 +325,7 @@ public class ReportExportService : IReportExportService
                     col.Item().LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten3);
                     col.Item().PaddingTop(3).Row(row =>
                     {
-                        row.RelativeItem().Text($"Xuất bản từ UAV-PMS lúc {DateTime.UtcNow:dd/MM/yyyy HH:mm:ss} UTC").FontSize(8).FontColor(Colors.Grey.Darken1);
+                        row.RelativeItem().Text($"Xuất bản từ UAV-PMS lúc {VietnamTime.Format(DateTime.UtcNow, "dd/MM/yyyy HH:mm:ss")}").FontSize(8).FontColor(Colors.Grey.Darken1);
                         row.RelativeItem().AlignRight().Text(x =>
                         {
                             x.Span("Trang ");
@@ -369,7 +370,7 @@ public class ReportExportService : IReportExportService
         wsOverview.Cells["A10"].Value = "Người phê duyệt:";
         wsOverview.Cells["B10"].Value = snapshot.ApprovedByName ?? "Chưa phê duyệt";
         wsOverview.Cells["A11"].Value = "Ngày tạo:";
-        wsOverview.Cells["B11"].Value = snapshot.CreatedAt.ToString("dd/MM/yyyy HH:mm");
+        wsOverview.Cells["B11"].Value = VietnamTime.Format(snapshot.CreatedAt);
         wsOverview.Cells["A12"].Value = "Tổng số khuyết tật:";
         wsOverview.Cells["B12"].Value = snapshot.TotalAnomalies;
         wsOverview.Cells["A13"].Value = "Mô tả:";
@@ -402,7 +403,7 @@ public class ReportExportService : IReportExportService
                 wsMissions.Cells[mRow, 2].Value = m.MissionCode;
                 wsMissions.Cells[mRow, 3].Value = m.Title;
                 wsMissions.Cells[mRow, 4].Value = m.Status;
-                wsMissions.Cells[mRow, 5].Value = m.PlannedStart?.ToString("dd/MM/yyyy HH:mm") ?? "Chưa ghi nhận";
+                wsMissions.Cells[mRow, 5].Value = VietnamTime.Format(m.PlannedStart) ?? "Chưa ghi nhận";
                 mRow++;
             }
         }
@@ -430,7 +431,7 @@ public class ReportExportService : IReportExportService
                 wsAnomalies.Cells[aRow, 3].Value = a.MissionCode;
                 wsAnomalies.Cells[aRow, 4].Value = a.ConfidenceScore * 100;
                 wsAnomalies.Cells[aRow, 5].Value = string.IsNullOrWhiteSpace(a.ValidationStatus) ? "Chờ xác nhận" : a.ValidationStatus;
-                wsAnomalies.Cells[aRow, 6].Value = a.CreatedAt.ToString("dd/MM/yyyy HH:mm");
+                wsAnomalies.Cells[aRow, 6].Value = VietnamTime.Format(a.CreatedAt);
                 wsAnomalies.Cells[aRow, 7].Value = a.AnalystNotes ?? string.Empty;
                 aRow++;
             }

@@ -1002,7 +1002,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
     {
         var mission = new Mission
         {
-            MissionCode = $"MS-{DateTime.UtcNow:yyyyMMddHHmmssfff}-{RandomNumberGenerator.GetInt32(100, 1000)}",
+            MissionCode = $"MS-{VietnamTime.Now:yyyyMMddHHmmssfff}-{RandomNumberGenerator.GetInt32(100, 1000)}",
             Title = request.Title,
             Description = request.Description ?? string.Empty,
             ManagerId = _current.UserId,
@@ -1569,7 +1569,7 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
     {
         var roleText = !string.IsNullOrWhiteSpace(role) ? $"vai trò {role}" : "nhiệm vụ";
         var deadlineText = m.ConfirmationDeadline.HasValue 
-            ? $" Hạn chót xác nhận: {m.ConfirmationDeadline.Value:dd/MM/yyyy HH:mm}." 
+            ? $" Hạn chót xác nhận: {VietnamTime.Format(m.ConfirmationDeadline.Value)}." 
             : string.Empty;
         var instructionsText = !string.IsNullOrWhiteSpace(m.ManagerInstructions)
             ? $" Lời dặn: \"{m.ManagerInstructions}\""

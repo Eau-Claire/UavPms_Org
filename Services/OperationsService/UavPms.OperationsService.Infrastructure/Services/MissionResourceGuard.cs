@@ -58,7 +58,7 @@ internal static class MissionResourceGuard
             .Select(m => m.MissionCode)
             .FirstOrDefaultAsync(ct);
         throw new BusinessRuleException("RESOURCE_BOOKING_CONFLICT",
-            $"{resource} is booked in mission {code ?? booking.MissionId.ToString()} ({booking.StartAt:yyyy-MM-dd HH:mm} - {booking.EndAt:yyyy-MM-dd HH:mm} UTC).");
+            $"{resource} is booked in mission {code ?? booking.MissionId.ToString()} ({VietnamTime.Format(booking.StartAt)} - {VietnamTime.Format(booking.EndAt)}).");
     }
 
     /// <summary>

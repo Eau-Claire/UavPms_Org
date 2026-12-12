@@ -1,3 +1,4 @@
+using UavPms.Shared.Contracts.Constants;
 using System.Globalization;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -66,8 +67,7 @@ internal static class ReportV3Pdf
         {
             column.Spacing(6);
             // Biên bản nội bộ: bỏ tên hệ thống + quốc hiệu/tiêu ngữ, chỉ giữ ngày lập, tiêu đề và số hiệu.
-            var date = snapshot.SealedAt.AddHours(7)
-                .ToString("'ngày' dd 'tháng' MM 'năm' yyyy", CultureInfo.InvariantCulture);
+            var date = VietnamTime.Format(snapshot.SealedAt, "'ngày' dd 'tháng' MM 'năm' yyyy");
             column.Item().AlignRight().Text(date).Italic();
             column.Item().PaddingTop(4).AlignCenter().Text(ticket ? TicketTitle : MissionTitle).FontSize(14).Bold();
             column.Item().AlignCenter().Text($"Số: {Value(snapshot.Code)} · Bản {snapshot.Version}");
