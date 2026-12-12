@@ -51,6 +51,15 @@ public sealed class SystemSettingDefaultsSeeder : IHostedService
             Description = "Phần trăm pin dự phòng khi ước tính chuyến bay MF01",
             Category = "Mission",
             DataType = "Double"
+        },
+        // #200: thời lượng mặc định khi mission thiếu PlannedEnd, trước đây cộng 2 giờ cứng trong code.
+        new SystemSetting
+        {
+            Key = SettingKeys.ScheduleDefaultPlannedDurationHours,
+            Value = MissionResourceGuard.DefaultSchedulePlannedDurationHours.ToString(CultureInfo.InvariantCulture),
+            Description = "Thời lượng mặc định (giờ) của nhiệm vụ khi có giờ bắt đầu nhưng thiếu giờ kết thúc",
+            Category = "Mission",
+            DataType = "Int"
         }
     };
 

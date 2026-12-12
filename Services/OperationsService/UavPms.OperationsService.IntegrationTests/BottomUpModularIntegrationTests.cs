@@ -173,6 +173,8 @@ public class BottomUpModularIntegrationTests
         // shared PostGIS container are already expired at plannedStart, isolating this test's UAV completely.
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
+            // #200: PUT chỉ sửa khóa đã có; khóa MF01 do seeder tạo lúc app khởi động nên chạy seeder như prod.
+            await SystemSettingDefaultsSeeder.AddMissingAsync(db, default);
             var settingService = new SystemSettingService(db, NullLogger<SystemSettingService>.Instance);
             await settingService.UpdateAsync(SettingKeys.AssessmentValidityHours, "168");
             await settingService.UpdateAsync(SettingKeys.DroneInspectionValidityDays, "45");
