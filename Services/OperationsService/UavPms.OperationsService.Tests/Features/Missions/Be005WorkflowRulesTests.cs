@@ -177,11 +177,7 @@ public class Be005WorkflowRulesTests
             ExecutionMethod = "PowerCut",
             ActualCompletedAt = DateTime.UtcNow
         };
-        var onlyAfter = () => technicianService.UpdateTicketStatusAsync(ticket.Id, submitRequest);
-        await onlyAfter.Should().ThrowAsync<BusinessRuleException>().WithMessage("*REPAIR_PROOF_BEFORE_AFTER_REQUIRED*");
-
-        db.MaintenanceProofs.Add(new MaintenanceProof { TicketId = ticket.Id, UploadedBy = technicianId, ProofType = MaintenanceProof.ProofTypeBefore, FileUrl = "before.jpg", TechnicianNotes = "" });
-        await db.SaveChangesAsync();
+        // BE-REQ-229: chỉ cần ảnh After để gửi nghiệm thu.
         (await technicianService.UpdateTicketStatusAsync(ticket.Id, submitRequest)).Status.Should().Be("PendingVerification");
 
         var admin = User(Guid.NewGuid(), UserRoles.SystemAdmin);

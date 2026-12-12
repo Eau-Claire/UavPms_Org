@@ -4,7 +4,6 @@ using UavPms.NotificationService.Domain.Entities;
 using UavPms.NotificationService.Domain.Interfaces.Services;
 using UavPms.NotificationService.API.Hubs;
 using UavPms.NotificationService.Infrastructure.Messaging;
-using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
 using AIAnalysisStatusChangedEvent = UavPms.NotificationService.Domain.Contracts.AIAnalysisStatusChangedEvent;
 

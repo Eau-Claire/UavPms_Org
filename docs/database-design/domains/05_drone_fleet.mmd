@@ -1,0 +1,67 @@
+---
+title: Drone fleet and technical readiness
+---
+erDiagram
+    UAVs {
+        uuid Id PK
+        uuid AssignedRegionId FK "-> Regions, nullable"
+        float BatteryLevel
+        text CameraPayloadInfo
+        text Category
+        point CurrentLocation
+        float FlightEnduranceMinutes
+        text FlightStatus
+        timestamptz LastMaintenanceAt "nullable"
+        uuid LastTechnicalInspectionId FK "nullable"
+        text Model
+        text Name
+        float OperationalRangeKm
+        text OperationalStatus
+        text SerialNumber
+        text TechnicalHealth
+        text UavCode
+    }
+    DroneTechnicalInspections {
+        uuid Id PK
+        timestamptz CompletedAt "nullable"
+        uuid DroneId FK
+        text Health
+        text Notes
+        text PolicyVersion
+        text RawSnapshot
+        text SourceType
+        text SourceVersion
+        timestamptz StartedAt
+        text Status
+        uuid TechnicianId FK "-> Users, nullable"
+        timestamptz ValidUntil "nullable"
+    }
+    DroneTechnicalMetrics {
+        uuid Id PK
+        bool BoolValue "nullable"
+        uuid InspectionId FK
+        bool IsRequired
+        text Metadata
+        text MetricCode
+        decimal NumericValue "nullable"
+        bool Passed
+        text Severity
+        text Subsystem
+        text Unit
+        text ValueText
+    }
+    DroneFlightControllers {
+        uuid Id PK
+        text BoardIdentifier
+        uuid DroneId FK
+        text FirmwareName
+        text FirmwareVersion
+        text FlightControllerUid
+        timestamptz LastSeenAt "nullable"
+        timestamptz PairedAt
+        timestamptz UnpairedAt "nullable"
+    }
+    UAVs ||--o{ DroneFlightControllers : "DroneId"
+    UAVs ||--o{ DroneTechnicalInspections : "DroneId"
+    DroneTechnicalInspections ||--o{ DroneTechnicalMetrics : "InspectionId"
+    DroneTechnicalInspections |o--o{ UAVs : "LastTechnicalInspectionId"

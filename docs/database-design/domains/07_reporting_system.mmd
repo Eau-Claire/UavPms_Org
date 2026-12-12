@@ -1,0 +1,70 @@
+---
+title: Reporting, notifications and system
+---
+erDiagram
+    Reports {
+        uuid Id PK
+        timestamptz ApprovedAt "nullable"
+        uuid ApprovedById FK "-> Users, nullable"
+        text Code
+        uuid CreatedBy FK "-> Users, nullable"
+        timestamptz DateFrom "nullable"
+        timestamptz DateTo "nullable"
+        text Description
+        uuid RegionId FK "-> Regions, nullable"
+        text RejectionReason
+        text Snapshot
+        text Status
+        text Title
+        text Type
+    }
+    ReportMissions {
+        uuid ReportId PK,FK
+        uuid MissionId PK,FK
+        timestamptz AddedAt
+    }
+    Notifications {
+        uuid Id PK
+        text Body
+        timestamptz PushedAt "nullable"
+        timestamptz ReadAt "nullable"
+        uuid ReferenceId "nullable"
+        text ReferenceType
+        timestamptz SentAt
+        text Title
+        text Type
+        uuid UserId FK "-> Users"
+    }
+    AuditLogs {
+        uuid Id PK
+        text ActionType
+        text IpAddress
+        text NewValues
+        text OldValues
+        uuid RecordId
+        text TableName
+        text UserAgent
+        uuid UserId FK "-> Users, nullable"
+    }
+    SystemSettings {
+        uuid Id PK
+        text Category
+        text DataType
+        text Description
+        text Key
+        text Value
+    }
+    OutboxMessages {
+        uuid Id PK
+        int Attempts
+        text LastError
+        text MessageType
+        timestamptz OccurredAt
+        text Payload
+        timestamptz PublishedAt "nullable"
+    }
+    Missions {
+        uuid Id PK
+    }
+    Missions ||--o{ ReportMissions : "MissionId"
+    Reports ||--o{ ReportMissions : "ReportId"

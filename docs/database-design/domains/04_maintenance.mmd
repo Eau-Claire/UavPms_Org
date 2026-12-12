@@ -1,0 +1,44 @@
+---
+title: Maintenance
+---
+erDiagram
+    MaintenanceTickets {
+        uuid Id PK
+        uuid AnomalyId FK
+        timestamptz AssignedAt "nullable"
+        text Description
+        timestamptz DueDate "nullable"
+        uuid ManagerId FK "-> Users"
+        text Priority
+        timestamptz ResolvedAt "nullable"
+        timestamptz StartedAt "nullable"
+        text Status
+        uuid TechnicianId FK "-> Users, nullable"
+        text TicketCode
+    }
+    MaintenanceProofs {
+        uuid Id PK
+        text FileUrl
+        text ProofType
+        text TechnicianNotes
+        uuid TicketId FK
+        timestamptz UploadedAt
+        uuid UploadedBy FK "-> Users"
+    }
+    MaterialLogs {
+        uuid Id PK
+        text ComponentCode
+        text ComponentName
+        text FieldObservations
+        timestamptz LoggedAt
+        uuid LoggedBy FK "-> Users"
+        int QuantityUsed
+        uuid TicketId FK
+        text Unit
+    }
+    DetectedAnomalies {
+        uuid Id PK
+    }
+    MaintenanceTickets ||--o{ MaintenanceProofs : "TicketId"
+    DetectedAnomalies ||--o{ MaintenanceTickets : "AnomalyId"
+    MaintenanceTickets ||--o{ MaterialLogs : "TicketId"

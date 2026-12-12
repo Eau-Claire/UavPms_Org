@@ -31,14 +31,13 @@ public class DefectImageAsBeforeProofTests
         ActualCompletedAt = DateTime.UtcNow
     };
 
+    // BE-REQ-229: không còn đòi ảnh Before; chỉ cần ảnh After.
     [Fact]
-    public async Task TicketFromDefectWithImage_StillNeedsExplicitBeforeProof()
+    public async Task TicketFromDefectWithImage_AfterProofIsEnough()
     {
         var (db, service, ticketId) = await SeedAsync(defectImageUrl: "uav-media/defect.jpg", withAfterProof: true);
 
-        var act = () => service.UpdateTicketStatusAsync(ticketId, ValidSubmitRequest());
-
-        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*REPAIR_PROOF_BEFORE_AFTER_REQUIRED*");
+        (await service.UpdateTicketStatusAsync(ticketId, ValidSubmitRequest())).Status.Should().Be("PendingVerification");
         await db.DisposeAsync();
     }
 
@@ -49,18 +48,16 @@ public class DefectImageAsBeforeProofTests
 
         var act = () => service.UpdateTicketStatusAsync(ticketId, ValidSubmitRequest());
 
-        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*REPAIR_PROOF_BEFORE_AFTER_REQUIRED*");
+        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*REPAIR_PROOF_AFTER_REQUIRED*");
         await db.DisposeAsync();
     }
 
     [Fact]
-    public async Task DefectWithoutImage_StillNeedsBeforeProof()
+    public async Task DefectWithoutImage_AfterProofIsEnough()
     {
         var (db, service, ticketId) = await SeedAsync(defectImageUrl: "", withAfterProof: true);
 
-        var act = () => service.UpdateTicketStatusAsync(ticketId, ValidSubmitRequest());
-
-        await act.Should().ThrowAsync<BusinessRuleException>().WithMessage("*REPAIR_PROOF_BEFORE_AFTER_REQUIRED*");
+        (await service.UpdateTicketStatusAsync(ticketId, ValidSubmitRequest())).Status.Should().Be("PendingVerification");
         await db.DisposeAsync();
     }
 

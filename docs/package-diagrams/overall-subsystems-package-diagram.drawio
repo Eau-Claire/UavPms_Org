@@ -1,0 +1,179 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="overall-subsystems" name="Overall Sub-systems Package Diagram">
+    <mxGraphModel dx="1400" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1260" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        
+        <mxCell id="sys" value="&lt;b&gt;UAV-PMS — Layered Application (Overall Sub-systems)&lt;/b&gt;" style="shape=folder;tabWidth=170;tabHeight=18;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=18;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1240" height="970" as="geometry" />
+        </mxCell>
+
+        
+        <mxCell id="users" value="&lt;b&gt;Users&lt;/b&gt;&lt;br&gt;SystemAdmin · Manager&lt;br&gt;Inspector · Analyst · Technician" style="shape=folder;tabWidth=30;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=14;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="20" y="80" width="150" height="75" as="geometry" />
+        </mxCell>
+
+        
+        <mxCell id="pres" value="&lt;b&gt;Presentation Layer&lt;/b&gt; (Angular SPA)" style="shape=folder;tabWidth=60;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=14;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="200" y="50" width="330" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="pres_ui" value="&lt;b&gt;User Interface&lt;/b&gt;&lt;br&gt;pages · components&lt;br&gt;map · dashboards" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="215" y="90" width="145" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="pres_logic" value="&lt;b&gt;Presentation Logic&lt;/b&gt;&lt;br&gt;API services · guards&lt;br&gt;interceptors · SignalR client" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="370" y="90" width="145" height="85" as="geometry" />
+        </mxCell>
+
+        
+        <mxCell id="svc" value="&lt;b&gt;Services Layer&lt;/b&gt; (Service Interfaces)" style="shape=folder;tabWidth=60;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=14;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="560" y="50" width="410" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="svc_gw" value="&lt;b&gt;API Gateway&lt;/b&gt;&lt;br&gt;Ocelot routing&lt;br&gt;CORS · merged Swagger" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="575" y="90" width="120" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="svc_api" value="&lt;b&gt;REST Controllers&lt;/b&gt;&lt;br&gt;&lt;b&gt;&amp; SignalR Hubs&lt;/b&gt;&lt;br&gt;Notification · Telemetry" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="705" y="90" width="125" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="svc_msg" value="&lt;b&gt;Message Consumers&lt;/b&gt;&lt;br&gt;RabbitMQ events&lt;br&gt;MQTT telemetry" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="840" y="90" width="120" height="85" as="geometry" />
+        </mxCell>
+
+        
+        <mxCell id="extsys" value="&lt;b&gt;External Systems&lt;/b&gt;&lt;br&gt;UAV telemetry (MQTT broker)&lt;br&gt;Modal GPU detector (HTTPS)" style="shape=folder;tabWidth=30;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=14;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1020" y="80" width="150" height="75" as="geometry" />
+        </mxCell>
+
+        
+        <mxCell id="biz" value="&lt;b&gt;Business Layer&lt;/b&gt; (Application + Domain of each sub-system)" style="shape=folder;tabWidth=90;tabHeight=16;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=16;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="200" y="250" width="770" height="340" as="geometry" />
+        </mxCell>
+        <mxCell id="biz_facade" value="&lt;b&gt;Application Facade&lt;/b&gt;&lt;br&gt;MediatR commands / queries&lt;br&gt;validation · logging behaviors" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="480" y="285" width="210" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="biz_identity" value="&lt;b&gt;Identity&lt;/b&gt;&lt;br&gt;auth · JWT · OTP&lt;br&gt;users · RBAC · sessions" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="215" y="395" width="175" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="biz_ops" value="&lt;b&gt;Operations&lt;/b&gt;&lt;br&gt;assets · missions · telemetry&lt;br&gt;alerts · tickets · reports" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="402" y="395" width="175" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="biz_ai" value="&lt;b&gt;AI Inspection&lt;/b&gt;&lt;br&gt;media · AI run worker&lt;br&gt;detection review · local severity evaluation" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="589" y="395" width="175" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="biz_noti" value="&lt;b&gt;Notification&lt;/b&gt;&lt;br&gt;in-app · email&lt;br&gt;realtime push · jobs" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="776" y="395" width="175" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="biz_domain" value="&lt;b&gt;Business Entities (Domain)&lt;/b&gt;&lt;br&gt;entities · enums · value objects · repository &amp; service interfaces" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="215" y="515" width="736" height="60" as="geometry" />
+        </mxCell>
+
+        
+        <mxCell id="data" value="&lt;b&gt;Data Layer&lt;/b&gt; (Infrastructure)" style="shape=folder;tabWidth=90;tabHeight=16;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=16;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="200" y="640" width="770" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="data_access" value="&lt;b&gt;Data Access&lt;/b&gt;&lt;br&gt;EF Core DbContext · Npgsql / PostGIS&lt;br&gt;repositories · migrations" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="240" y="680" width="260" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="data_agents" value="&lt;b&gt;Service Agents&lt;/b&gt;&lt;br&gt;S3 file storage · Redis cache / OTP&lt;br&gt;RabbitMQ publisher + outbox · email sender" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="620" y="680" width="300" height="95" as="geometry" />
+        </mxCell>
+
+        
+        <mxCell id="sources" value="&lt;b&gt;Data Sources&lt;/b&gt;&lt;br&gt;PostgreSQL + PostGIS&lt;br&gt;Redis · MinIO (S3)" style="shape=folder;tabWidth=30;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=14;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="285" y="855" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="extsvc" value="&lt;b&gt;External Services&lt;/b&gt;&lt;br&gt;RabbitMQ broker&lt;br&gt;Brevo email" style="shape=folder;tabWidth=30;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=14;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="670" y="855" width="200" height="80" as="geometry" />
+        </mxCell>
+
+        
+        <mxCell id="cc" value="&lt;b&gt;Cross Cutting&lt;/b&gt;" style="shape=folder;tabWidth=40;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=14;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1020" y="250" width="200" height="550" as="geometry" />
+        </mxCell>
+        <mxCell id="cc_sec" value="&lt;b&gt;Security&lt;/b&gt;&lt;br&gt;JWT bearer · RBAC policies&lt;br&gt;geographic scope filter" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1035" y="290" width="170" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="cc_ops" value="&lt;b&gt;Operational Management&lt;/b&gt;&lt;br&gt;Serilog logging · Prometheus metrics (AI)&lt;br&gt;global exception handler&lt;br&gt;Hangfire jobs" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1035" y="410" width="170" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="cc_comm" value="&lt;b&gt;Communication&lt;/b&gt;&lt;br&gt;RabbitMQ events · SignalR&lt;br&gt;MQTT client" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1035" y="545" width="170" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="cc_shared" value="&lt;b&gt;Shared Contracts&lt;/b&gt;&lt;br&gt;UavPms.Shared.Contracts&lt;br&gt;events · constants · settings" style="shape=folder;tabWidth=25;tabHeight=12;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#7FD0F4;strokeColor=#000000;verticalAlign=top;spacingTop=12;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1035" y="665" width="170" height="95" as="geometry" />
+        </mxCell>
+
+        
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="users" target="pres">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="pres" target="svc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="extsys" target="svc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="svc" target="biz">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="765" y="190" as="sourcePoint" />
+            <Array as="points"><mxPoint x="765" y="220" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="biz_facade" target="biz_identity">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="302" y="320" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;exitX=0.25;exitY=1;" edge="1" parent="1" source="biz_facade" target="biz_ops">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;exitX=0.75;exitY=1;" edge="1" parent="1" source="biz_facade" target="biz_ai">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="biz_facade" target="biz_noti">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="863" y="320" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="biz_identity" target="biz_domain">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="biz_ops" target="biz_domain">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="biz_ai" target="biz_domain">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="biz_noti" target="biz_domain">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" value="«use» (implements interfaces)" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;fontSize=10;labelBackgroundColor=#7FD0F4;" edge="1" parent="1" source="data" target="biz_domain">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="data_access" target="sources">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="data_agents" target="sources">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="660" y="830" /><mxPoint x="420" y="830" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e16" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="data_agents" target="extsvc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="svc" target="cc">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="995" y="160" /><mxPoint x="995" y="220" /><mxPoint x="1120" y="220" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="biz" target="cc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endSize=10;strokeColor=#000000;" edge="1" parent="1" source="data" target="cc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

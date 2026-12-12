@@ -1,0 +1,69 @@
+---
+title: Mission execution
+---
+erDiagram
+    MissionCheckIns {
+        uuid Id PK
+        geometry CheckInLocation
+        timestamptz CheckedInAt
+        uuid MissionId FK
+        text Status
+        uuid UserId FK "-> Users"
+    }
+    MissionFlightLogs {
+        uuid Id PK
+        text ConnectionStatus
+        int FlightDurationSeconds
+        text GpsTrack
+        float MaxAltitudeM
+        float MinBatteryRecorded
+        uuid MissionId FK
+        timestamptz RecordedAt
+    }
+    MissionCommunicationLogs {
+        uuid Id PK
+        text Content
+        uuid MissionId FK
+        uuid SenderId FK "-> Users, nullable"
+        text Type
+    }
+    DroneHandovers {
+        uuid Id PK
+        text Condition
+        uuid DroneId FK
+        uuid HandedOverBy FK "-> Users"
+        text InitialChecklist
+        uuid MissionId FK
+        timestamptz ReceivedAt
+        uuid ReceivedBy FK "-> Users"
+        text ReturnChecklist
+        timestamptz ReturnedAt "nullable"
+        text Status
+    }
+    IncidentReports {
+        uuid Id PK
+        text Description
+        text IncidentType
+        uuid MissionId FK
+        timestamptz ReportedAt
+        uuid ReportedBy FK "-> Users"
+        text Severity
+        text Status
+        uuid TowerId FK "nullable"
+    }
+    Missions {
+        uuid Id PK
+    }
+    UAVs {
+        uuid Id PK
+    }
+    Towers {
+        uuid Id PK
+    }
+    UAVs ||--o{ DroneHandovers : "DroneId"
+    Missions ||--o{ DroneHandovers : "MissionId"
+    Missions ||--o{ IncidentReports : "MissionId"
+    Towers |o--o{ IncidentReports : "TowerId"
+    Missions ||--o{ MissionCheckIns : "MissionId"
+    Missions ||--o{ MissionCommunicationLogs : "MissionId"
+    Missions ||--o{ MissionFlightLogs : "MissionId"

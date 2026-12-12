@@ -352,13 +352,8 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
         var firstStartedAt = (await startResp.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("data").GetProperty("actualStartedAt").GetDateTime();
 
-        // Tải ảnh After trước -> UploadProof trả đúng proofType = After
-        var afterResp = await techClient.PostAsync($"/api/v1/maintenance/tickets/{w.OpenTicketId}/proof", BuildProofForm("After"));
-        afterResp.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await afterResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("proofType").GetString().Should().Be("After");
-
-        // Bỏ fallback ảnh defect: chưa có ảnh Before rõ ràng -> 400 REPAIR_PROOF_BEFORE_AFTER_REQUIRED
-        var noBeforeSubmit = await techClient.PutAsJsonAsync($"/api/v1/maintenance/tickets/{w.OpenTicketId}/status", new
+        // BE-REQ-229: chưa có ảnh After -> 400 REPAIR_PROOF_AFTER_REQUIRED
+        var noProofSubmit = await techClient.PutAsJsonAsync($"/api/v1/maintenance/tickets/{w.OpenTicketId}/status", new
         {
             status = "PendingVerification",
             rootCause = "Sứ cách điện nứt do phóng điện bề mặt lâu ngày",
@@ -366,14 +361,19 @@ public sealed class Be204MaintenanceV3Gate5Tests : IDisposable
             executionMethod = "PowerCut",
             actualCompletedAt = DateTime.UtcNow.AddSeconds(-2)
         });
-        noBeforeSubmit.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await noBeforeSubmit.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString()
-            .Should().Be("REPAIR_PROOF_BEFORE_AFTER_REQUIRED");
+        noProofSubmit.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await noProofSubmit.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString()
+            .Should().Be("REPAIR_PROOF_AFTER_REQUIRED");
 
-        // Tải ảnh Before -> UploadProof trả đúng proofType = Before
+        // Tải ảnh -> UploadProof luôn lưu After
+        var afterResp = await techClient.PostAsync($"/api/v1/maintenance/tickets/{w.OpenTicketId}/proof", BuildProofForm("After"));
+        afterResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await afterResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("proofType").GetString().Should().Be("After");
+
+        // FE cũ gửi proofType = Before -> vẫn lưu After (trường bị bỏ qua)
         var beforeResp = await techClient.PostAsync($"/api/v1/maintenance/tickets/{w.OpenTicketId}/proof", BuildProofForm("Before"));
         beforeResp.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await beforeResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("proofType").GetString().Should().Be("Before");
+        (await beforeResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("proofType").GetString().Should().Be("After");
 
         // Sai ExecutionMethod / ActualCompletedAt trước StartedAt / tương lai / RootCause ngắn -> 400
         (await techClient.PutAsJsonAsync($"/api/v1/maintenance/tickets/{w.OpenTicketId}/status", new

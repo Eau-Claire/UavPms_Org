@@ -1,0 +1,151 @@
+---
+title: Mission planning (MF01 assessment -> mission)
+---
+erDiagram
+    PreMissionAssessments {
+        uuid Id PK
+        text EvaluationPolicyVersion
+        text Findings
+        text IdempotencyKey
+        uuid ManagerId FK "-> Users"
+        text OverallTechnicalHealth
+        timestamptz PlannedEnd
+        timestamptz PlannedStart
+        geometry ProposedBoundary
+        uuid RegionId FK "-> Regions"
+        text SiteFeasibilityStatus
+        text Status
+        timestamptz ValidUntil "nullable"
+    }
+    PreMissionAssessmentTowers {
+        uuid Id PK
+        uuid AssessmentId FK
+        int Sequence
+        uuid TowerId FK
+    }
+    PreMissionAssessmentDrones {
+        uuid Id PK
+        uuid AssessmentId FK
+        float CoverageDistanceKm
+        uuid DroneId FK
+        int EstimatedFlightsNeeded
+        text OperationalAvailabilityStatus
+        text ReasonCode
+        timestamptz SnapshotAt
+        text Suitability
+        text SuitabilityReason
+        text TechnicalEligibilityStatus
+        text TechnicalHealth
+        uuid TechnicalInspectionId FK "nullable"
+    }
+    PreMissionAssessmentPersonnel {
+        uuid Id PK
+        uuid AssessmentId FK
+        text AvailabilityStatus
+        text EligibilityStatus
+        text Findings
+        text ReasonCode
+        timestamptz SnapshotAt
+        uuid UserId FK "-> Users"
+    }
+    Missions {
+        uuid Id PK
+        timestamptz AcceptedAt "nullable"
+        geometry Boundary
+        timestamptz ConfirmationDeadline "nullable"
+        text Description
+        timestamptz EndedAt "nullable"
+        text IdempotencyKey
+        bool IsImmediate
+        uuid ManagerId FK "-> Users"
+        text ManagerInstructions
+        text MissionCode
+        text MissionType
+        text Objective
+        timestamptz OverdueNotifiedAt "nullable"
+        timestamptz PlannedEnd "nullable"
+        timestamptz PlannedStart "nullable"
+        text PostponeReason
+        timestamptz PostponedAt "nullable"
+        uuid PreMissionAssessmentId FK "nullable"
+        int Priority
+        uuid RegionId FK "-> Regions, nullable"
+        uuid ScheduleId FK "nullable"
+        timestamptz StartedAt "nullable"
+        text Status
+        text Title
+        text TriggerReason
+        uuid UavId FK "nullable"
+    }
+    MissionTargets {
+        uuid Id PK
+        text InspectionStatus
+        uuid MissionId FK
+        text Notes
+        int Sequence
+        uuid TowerId FK
+    }
+    MissionAssignments {
+        uuid Id PK
+        timestamptz AssignedAt
+        uuid AssignedById FK "-> Users"
+        text AssignmentRole
+        timestamptz EndedAt "nullable"
+        bool IsRequired
+        uuid MissionId FK
+        timestamptz RespondedAt "nullable"
+        text ResponseReason
+        text ResponseStatus
+        text Status
+        uuid UserId FK "-> Users"
+    }
+    MissionPriorityDefects {
+        uuid MissionId PK,FK
+        int CategoryId PK,FK
+    }
+    InspectionSchedules {
+        uuid Id PK
+        bool IsActive
+        text Name
+        timeonly PlannedTime
+        text RecurrenceRule
+        uuid RegionId FK "-> Regions"
+    }
+    ResourceBookings {
+        uuid Id PK
+        uuid DroneId FK "nullable"
+        timestamptz EndAt
+        uuid MissionId FK
+        timestamptz StartAt
+        text Status
+        uuid UserId FK "-> Users, nullable"
+    }
+    Towers {
+        uuid Id PK
+    }
+    UAVs {
+        uuid Id PK
+    }
+    DroneTechnicalInspections {
+        uuid Id PK
+    }
+    DefectCategories {
+        int Id PK
+        int Id PK
+    }
+    Missions ||--o{ MissionAssignments : "MissionId"
+    DefectCategories ||--o{ MissionPriorityDefects : "CategoryId"
+    Missions ||--o{ MissionPriorityDefects : "MissionId"
+    Missions ||--o{ MissionTargets : "MissionId"
+    Towers ||--o{ MissionTargets : "TowerId"
+    PreMissionAssessments |o--o{ Missions : "PreMissionAssessmentId"
+    InspectionSchedules |o--o{ Missions : "ScheduleId"
+    UAVs |o--o{ Missions : "UavId"
+    PreMissionAssessments ||--o{ PreMissionAssessmentDrones : "AssessmentId"
+    UAVs ||--o{ PreMissionAssessmentDrones : "DroneId"
+    DroneTechnicalInspections |o--o{ PreMissionAssessmentDrones : "TechnicalInspectionId"
+    PreMissionAssessments ||--o{ PreMissionAssessmentPersonnel : "AssessmentId"
+    PreMissionAssessments ||--o{ PreMissionAssessmentTowers : "AssessmentId"
+    Towers ||--o{ PreMissionAssessmentTowers : "TowerId"
+    UAVs |o--o{ ResourceBookings : "DroneId"
+    Missions ||--o{ ResourceBookings : "MissionId"

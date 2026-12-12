@@ -1,0 +1,68 @@
+---
+title: Identity, access and geography
+---
+erDiagram
+    Users {
+        uuid Id PK
+        text Email
+        text FullName
+        bool IsEmailVerified
+        text Phone
+        text Status
+    }
+    Roles {
+        int Id PK
+        int Id PK
+        text Description
+        text RoleName
+    }
+    UserRoles {
+        uuid UserId PK,FK
+        int RoleId PK,FK
+        timestamptz AssignedAt
+    }
+    RefreshTokens {
+        uuid Id PK
+        text DeviceInfo
+        timestamptz ExpiresAt
+        timestamptz RevokedAt "nullable"
+        text TokenHash
+        uuid UserId FK
+    }
+    TrustedDevices {
+        uuid Id PK
+        text DeviceTokenHash
+        timestamptz ExpiresAt
+        timestamptz LastUsedAt
+        text UserAgent
+        uuid UserId FK
+    }
+    UserGeographicScopes {
+        uuid Id PK
+        uuid RegionId FK
+        uuid UserId FK
+    }
+    Regions {
+        uuid Id PK
+        text Code
+        geometry Geom
+        text Name
+        uuid ParentId FK "nullable"
+        text Type
+    }
+    Towers {
+        uuid Id PK
+        text Address
+        geometry Geom
+        text PoleType
+        uuid RegionId FK
+        text TowerCode
+    }
+    Users ||--o{ RefreshTokens : "UserId"
+    Regions |o--o{ Regions : "ParentId"
+    Regions ||--o{ Towers : "RegionId"
+    Users ||--o{ TrustedDevices : "UserId"
+    Regions ||--o{ UserGeographicScopes : "RegionId"
+    Users ||--o{ UserGeographicScopes : "UserId"
+    Roles ||--o{ UserRoles : "RoleId"
+    Users ||--o{ UserRoles : "UserId"

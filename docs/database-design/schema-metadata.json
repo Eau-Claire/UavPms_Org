@@ -1,0 +1,4783 @@
+{
+  "tables": {
+    "AIAnalysisRequests": {
+      "table": "AIAnalysisRequests",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AnalysisType": {
+          "name": "AnalysisType",
+          "type": "integer",
+          "nullable": false
+        },
+        "AssetId": {
+          "name": "AssetId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "BatchId": {
+          "name": "BatchId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "CompletedAt": {
+          "name": "CompletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "FileUrl": {
+          "name": "FileUrl",
+          "type": "text",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MediaId": {
+          "name": "MediaId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "MediaType": {
+          "name": "MediaType",
+          "type": "text",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "ModelName": {
+          "name": "ModelName",
+          "type": "character varying(100)",
+          "nullable": false
+        },
+        "Notes": {
+          "name": "Notes",
+          "type": "text",
+          "nullable": true
+        },
+        "Result": {
+          "name": "Result",
+          "type": "text",
+          "nullable": true
+        },
+        "SourceEventId": {
+          "name": "SourceEventId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Status": {
+          "name": "Status",
+          "type": "integer",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UploadedBy": {
+          "name": "UploadedBy",
+          "type": "uuid",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "AlertEscalations": {
+      "table": "AlertEscalations",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AlertId": {
+          "name": "AlertId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "EscalatedAt": {
+          "name": "EscalatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "EscalatedBy": {
+          "name": "EscalatedBy",
+          "type": "uuid",
+          "nullable": false
+        },
+        "EscalatedTo": {
+          "name": "EscalatedTo",
+          "type": "uuid",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "Reason": {
+          "name": "Reason",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "AssetComponents": {
+      "table": "AssetComponents",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssetCode": {
+          "name": "ComponentCode",
+          "type": "text",
+          "nullable": false
+        },
+        "AssetType": {
+          "name": "ComponentType",
+          "type": "text",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "CurrentHealthScore": {
+          "name": "CurrentHealthScore",
+          "type": "double precision",
+          "nullable": false
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "LastInspectedAt": {
+          "name": "LastInspectedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Location": {
+          "name": "Location",
+          "type": "geometry(Point,4326)",
+          "nullable": true
+        },
+        "ManagementUnitId": {
+          "name": "ManagementUnitId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "PowerLineId": {
+          "name": "PowerLineId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "RiskLevel": {
+          "name": "RiskLevel",
+          "type": "text",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "TowerId": {
+          "name": "TowerId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "AssetHealthHistories": {
+      "table": "AssetHealthHistories",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "ActiveDefectsCount": {
+          "name": "ActiveDefectsCount",
+          "type": "integer",
+          "nullable": false
+        },
+        "AssetId": {
+          "name": "AssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CalculatedAt": {
+          "name": "CalculatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CalculationLog": {
+          "name": "CalculationLog",
+          "type": "jsonb",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "HealthScore": {
+          "name": "HealthScore",
+          "type": "double precision",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "RiskLevel": {
+          "name": "RiskLevel",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "AuditLogs": {
+      "table": "AuditLogs",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "ActionType": {
+          "name": "ActionType",
+          "type": "text",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "IpAddress": {
+          "name": "IpAddress",
+          "type": "text",
+          "nullable": false
+        },
+        "NewValues": {
+          "name": "NewValues",
+          "type": "jsonb",
+          "nullable": false
+        },
+        "OldValues": {
+          "name": "OldValues",
+          "type": "jsonb",
+          "nullable": false
+        },
+        "RecordId": {
+          "name": "RecordId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "TableName": {
+          "name": "TableName",
+          "type": "text",
+          "nullable": false
+        },
+        "UserAgent": {
+          "name": "UserAgent",
+          "type": "text",
+          "nullable": false
+        },
+        "UserId": {
+          "name": "UserId",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "DefectCategories": {
+      "table": "DefectCategories",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "int",
+          "nullable": false
+        },
+        "CategoryCode": {
+          "name": "CategoryCode",
+          "type": "text",
+          "nullable": false
+        },
+        "CategoryName": {
+          "name": "CategoryName",
+          "type": "text",
+          "nullable": false
+        },
+        "Description": {
+          "name": "Description",
+          "type": "text",
+          "nullable": false
+        },
+        "IsEmergencyClass": {
+          "name": "IsEmergencyClass",
+          "type": "boolean",
+          "nullable": false
+        },
+        "SeverityWeight": {
+          "name": "SeverityWeight",
+          "type": "double precision",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "DetectedAnomalies": {
+      "table": "DetectedAnomalies",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AiDetectionId": {
+          "name": "AiDetectionId",
+          "type": "character varying(128)",
+          "nullable": true
+        },
+        "AiSource": {
+          "name": "AiSource",
+          "type": "text",
+          "nullable": false
+        },
+        "AnalystId": {
+          "name": "AnalystId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "AnalystNotes": {
+          "name": "AnalystNotes",
+          "type": "text",
+          "nullable": false
+        },
+        "AssetId": {
+          "name": "AssetId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "BoundingBox": {
+          "name": "BoundingBox",
+          "type": "jsonb",
+          "nullable": false
+        },
+        "CategoryId": {
+          "name": "CategoryId",
+          "type": "integer",
+          "nullable": false
+        },
+        "ConfidenceScore": {
+          "name": "ConfidenceScore",
+          "type": "double precision",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "CropUrl": {
+          "name": "CropUrl",
+          "type": "character varying(2048)",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "FrameIndex": {
+          "name": "FrameIndex",
+          "type": "integer",
+          "nullable": true
+        },
+        "Gps": {
+          "name": "Gps",
+          "type": "jsonb",
+          "nullable": true
+        },
+        "ImageUrl": {
+          "name": "ImageUrl",
+          "type": "character varying(2048)",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MediaId": {
+          "name": "MediaId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Timestamp": {
+          "name": "Timestamp",
+          "type": "double precision",
+          "nullable": true
+        },
+        "TowerId": {
+          "name": "TowerId",
+          "type": "character varying(128)",
+          "nullable": true
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "ValidatedAt": {
+          "name": "ValidatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "ValidationStatus": {
+          "name": "ValidationStatus",
+          "type": "text",
+          "nullable": false
+        },
+        "VideoDuration": {
+          "name": "VideoDuration",
+          "type": "double precision",
+          "nullable": true
+        },
+        "VideoFps": {
+          "name": "VideoFps",
+          "type": "double precision",
+          "nullable": true
+        },
+        "VideoHeight": {
+          "name": "VideoHeight",
+          "type": "integer",
+          "nullable": true
+        },
+        "VideoWidth": {
+          "name": "VideoWidth",
+          "type": "integer",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "DroneHandovers": {
+      "table": "DroneHandovers",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Condition": {
+          "name": "Condition",
+          "type": "character varying(500)",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "DroneId": {
+          "name": "DroneId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "HandedOverBy": {
+          "name": "HandedOverBy",
+          "type": "uuid",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "ReceivedAt": {
+          "name": "ReceivedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "ReceivedBy": {
+          "name": "ReceivedBy",
+          "type": "uuid",
+          "nullable": false
+        },
+        "ReturnedAt": {
+          "name": "ReturnedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "DroneTechnicalInspections": {
+      "table": "DroneTechnicalInspections",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CompletedAt": {
+          "name": "CompletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "DroneId": {
+          "name": "DroneId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Health": {
+          "name": "Health",
+          "type": "text",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "Notes": {
+          "name": "Notes",
+          "type": "text",
+          "nullable": true
+        },
+        "PolicyVersion": {
+          "name": "PolicyVersion",
+          "type": "text",
+          "nullable": true
+        },
+        "RawSnapshot": {
+          "name": "RawSnapshot",
+          "type": "jsonb",
+          "nullable": false
+        },
+        "SourceType": {
+          "name": "SourceType",
+          "type": "text",
+          "nullable": false
+        },
+        "SourceVersion": {
+          "name": "SourceVersion",
+          "type": "text",
+          "nullable": false
+        },
+        "StartedAt": {
+          "name": "StartedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "TechnicianUserId": {
+          "name": "TechnicianUserId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "ValidUntil": {
+          "name": "ValidUntil",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Version": {
+          "name": "Version",
+          "type": "bigint",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "DroneTechnicalMetrics": {
+      "table": "DroneTechnicalMetrics",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "BoolValue": {
+          "name": "BoolValue",
+          "type": "boolean",
+          "nullable": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Critical": {
+          "name": "Critical",
+          "type": "boolean",
+          "nullable": false
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "InspectionId": {
+          "name": "InspectionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "IsRequired": {
+          "name": "IsRequired",
+          "type": "boolean",
+          "nullable": false
+        },
+        "Metadata": {
+          "name": "Metadata",
+          "type": "jsonb",
+          "nullable": true
+        },
+        "MetricCode": {
+          "name": "MetricCode",
+          "type": "character varying(100)",
+          "nullable": false
+        },
+        "NumericValue": {
+          "name": "NumericValue",
+          "type": "numeric",
+          "nullable": true
+        },
+        "Passed": {
+          "name": "Passed",
+          "type": "boolean",
+          "nullable": false
+        },
+        "Severity": {
+          "name": "Severity",
+          "type": "text",
+          "nullable": false
+        },
+        "Subsystem": {
+          "name": "Subsystem",
+          "type": "character varying(100)",
+          "nullable": false
+        },
+        "Unit": {
+          "name": "Unit",
+          "type": "text",
+          "nullable": true
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "ValueText": {
+          "name": "ValueText",
+          "type": "text",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "EmergencyAlerts": {
+      "table": "EmergencyAlerts",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AnomalyId": {
+          "name": "AnomalyId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssetId": {
+          "name": "AssetId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "DeliveryLatencySeconds": {
+          "name": "DeliveryLatencySeconds",
+          "type": "integer",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Notes": {
+          "name": "Notes",
+          "type": "text",
+          "nullable": true
+        },
+        "Priority": {
+          "name": "Priority",
+          "type": "text",
+          "nullable": false
+        },
+        "ReceivedAt": {
+          "name": "ReceivedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "ResolvedAt": {
+          "name": "ResolvedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "ReviewedByUserId": {
+          "name": "ReviewedByUserId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "TriggeredAt": {
+          "name": "TriggeredAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "IncidentReports": {
+      "table": "IncidentReports",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssetId": {
+          "name": "AssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Description": {
+          "name": "Description",
+          "type": "text",
+          "nullable": false
+        },
+        "FileUrl": {
+          "name": "FileUrl",
+          "type": "text",
+          "nullable": false
+        },
+        "IncidentType": {
+          "name": "IncidentType",
+          "type": "text",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "ReportedAt": {
+          "name": "ReportedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "ReportedBy": {
+          "name": "ReportedBy",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Severity": {
+          "name": "Severity",
+          "type": "text",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "InspectionMedia": {
+      "table": "InspectionMedia",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AiSource": {
+          "name": "AiSource",
+          "type": "text",
+          "nullable": false
+        },
+        "AssetId": {
+          "name": "AssetId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "CaptureLocation": {
+          "name": "CaptureLocation",
+          "type": "geometry",
+          "nullable": true
+        },
+        "CapturedAt": {
+          "name": "CapturedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "FileUrl": {
+          "name": "FileUrl",
+          "type": "text",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MediaType": {
+          "name": "MediaType",
+          "type": "text",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "TowerId": {
+          "name": "TowerId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UploadedBy": {
+          "name": "UploadedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "ValidationStatus": {
+          "name": "ValidationStatus",
+          "type": "text",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "InspectionSchedules": {
+      "table": "InspectionSchedules",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "CreatedByUserId": {
+          "name": "CreatedByUserId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsActive": {
+          "name": "IsActive",
+          "type": "boolean",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "Name": {
+          "name": "Name",
+          "type": "character varying(256)",
+          "nullable": false
+        },
+        "PlannedTime": {
+          "name": "PlannedTime",
+          "type": "time without time zone",
+          "nullable": false
+        },
+        "RecurrenceRule": {
+          "name": "RecurrenceRule",
+          "type": "character varying(512)",
+          "nullable": false
+        },
+        "RegionId": {
+          "name": "RegionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "LineSegments": {
+      "table": "LineSegments",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "FromAssetId": {
+          "name": "FromAssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Geometry": {
+          "name": "Geometry",
+          "type": "geometry(Geometry,4326)",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "PowerLineId": {
+          "name": "PowerLineId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Sequence": {
+          "name": "Sequence",
+          "type": "integer",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "ToAssetId": {
+          "name": "ToAssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "MaintenanceProofs": {
+      "table": "MaintenanceProofs",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AfterRepairImageUrl": {
+          "name": "AfterRepairImageUrl",
+          "type": "text",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "FileUrl": {
+          "name": "FileUrl",
+          "type": "text",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "TechnicianNotes": {
+          "name": "TechnicianNotes",
+          "type": "text",
+          "nullable": false
+        },
+        "TicketId": {
+          "name": "TicketId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UploadedAt": {
+          "name": "UploadedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "UploadedBy": {
+          "name": "UploadedBy",
+          "type": "uuid",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "MaintenanceTickets": {
+      "table": "MaintenanceTickets",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AnomalyId": {
+          "name": "AnomalyId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssetId": {
+          "name": "AssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssignedAt": {
+          "name": "AssignedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Description": {
+          "name": "Description",
+          "type": "text",
+          "nullable": false
+        },
+        "DueDate": {
+          "name": "DueDate",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "ManagerId": {
+          "name": "ManagerId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Priority": {
+          "name": "Priority",
+          "type": "text",
+          "nullable": false
+        },
+        "ResolvedAt": {
+          "name": "ResolvedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "StartedAt": {
+          "name": "StartedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "TechnicianId": {
+          "name": "TechnicianId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "TicketCode": {
+          "name": "TicketCode",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "ManagementUnits": {
+      "table": "ManagementUnits",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Code": {
+          "name": "Code",
+          "type": "text",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "Name": {
+          "name": "Name",
+          "type": "text",
+          "nullable": false
+        },
+        "ParentId": {
+          "name": "ParentId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "Type": {
+          "name": "Type",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "MaterialLogs": {
+      "table": "MaterialLogs",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "ComponentCode": {
+          "name": "ComponentCode",
+          "type": "text",
+          "nullable": false
+        },
+        "ComponentName": {
+          "name": "ComponentName",
+          "type": "text",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "FieldObservations": {
+          "name": "FieldObservations",
+          "type": "text",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "LoggedAt": {
+          "name": "LoggedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "LoggedBy": {
+          "name": "LoggedBy",
+          "type": "uuid",
+          "nullable": false
+        },
+        "QuantityUsed": {
+          "name": "QuantityUsed",
+          "type": "integer",
+          "nullable": false
+        },
+        "TicketId": {
+          "name": "TicketId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Unit": {
+          "name": "Unit",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Missions": {
+      "table": "Missions",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AcceptedAt": {
+          "name": "AcceptedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Boundary": {
+          "name": "Boundary",
+          "type": "geometry(Geometry,4326)",
+          "nullable": true
+        },
+        "ConfirmationDeadline": {
+          "name": "ConfirmationDeadline",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Description": {
+          "name": "Description",
+          "type": "text",
+          "nullable": false
+        },
+        "EmergencyReason": {
+          "name": "EmergencyReason",
+          "type": "text",
+          "nullable": true
+        },
+        "EndedAt": {
+          "name": "EndedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IdempotencyKey": {
+          "name": "IdempotencyKey",
+          "type": "text",
+          "nullable": true
+        },
+        "InspectorId": {
+          "name": "InspectorId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "IsImmediate": {
+          "name": "IsImmediate",
+          "type": "boolean",
+          "nullable": false
+        },
+        "IsOverdueNotified": {
+          "name": "IsOverdueNotified",
+          "type": "boolean",
+          "nullable": false
+        },
+        "ManagerId": {
+          "name": "ManagerId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "ManagerInstructions": {
+          "name": "ManagerInstructions",
+          "type": "text",
+          "nullable": true
+        },
+        "MissionCode": {
+          "name": "MissionCode",
+          "type": "text",
+          "nullable": false
+        },
+        "MissionType": {
+          "name": "MissionType",
+          "type": "text",
+          "nullable": false
+        },
+        "Objective": {
+          "name": "Objective",
+          "type": "text",
+          "nullable": false
+        },
+        "PlannedEnd": {
+          "name": "PlannedEnd",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "PlannedStart": {
+          "name": "PlannedStart",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "PostponeReason": {
+          "name": "PostponeReason",
+          "type": "text",
+          "nullable": true
+        },
+        "PostponedAt": {
+          "name": "PostponedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "PreMissionAssessmentId": {
+          "name": "PreMissionAssessmentId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Priority": {
+          "name": "Priority",
+          "type": "integer",
+          "nullable": false
+        },
+        "PriorityDefectsJson": {
+          "name": "PriorityDefectsJson",
+          "type": "text",
+          "nullable": false
+        },
+        "RegionId": {
+          "name": "RegionId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "ScheduleId": {
+          "name": "ScheduleId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "ScheduledStartAt": {
+          "name": "ScheduledStartAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "StartedAt": {
+          "name": "StartedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "Title": {
+          "name": "Title",
+          "type": "character varying(256)",
+          "nullable": false
+        },
+        "TriggerReason": {
+          "name": "TriggerReason",
+          "type": "text",
+          "nullable": true
+        },
+        "UavId": {
+          "name": "UavId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Version": {
+          "name": "Version",
+          "type": "bigint",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "MissionAssignments": {
+      "table": "MissionAssignments",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssignedAt": {
+          "name": "AssignedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "AssignedByUserId": {
+          "name": "AssignedByUserId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssignmentRole": {
+          "name": "AssignmentRole",
+          "type": "character varying(100)",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "EndedAt": {
+          "name": "EndedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "IsRequired": {
+          "name": "IsRequired",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "RespondedAt": {
+          "name": "RespondedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "ResponseReason": {
+          "name": "ResponseReason",
+          "type": "text",
+          "nullable": true
+        },
+        "ResponseStatus": {
+          "name": "ResponseStatus",
+          "type": "text",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UserId": {
+          "name": "UserId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Version": {
+          "name": "Version",
+          "type": "bigint",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "MissionCheckIns": {
+      "table": "MissionCheckIns",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CheckedInAt": {
+          "name": "CheckedInAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UserId": {
+          "name": "UserId",
+          "type": "uuid",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "MissionCommunicationLogs": {
+      "table": "MissionCommunicationLogs",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Content": {
+          "name": "Content",
+          "type": "text",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "SenderId": {
+          "name": "SenderId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "SenderName": {
+          "name": "SenderName",
+          "type": "character varying(255)",
+          "nullable": false
+        },
+        "SenderRole": {
+          "name": "SenderRole",
+          "type": "character varying(50)",
+          "nullable": false
+        },
+        "Type": {
+          "name": "Type",
+          "type": "character varying(50)",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "MissionFlightLogs": {
+      "table": "MissionFlightLogs",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "ConnectionStatus": {
+          "name": "ConnectionStatus",
+          "type": "text",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "FlightDurationSeconds": {
+          "name": "FlightDurationSeconds",
+          "type": "integer",
+          "nullable": false
+        },
+        "GpsTrack": {
+          "name": "GpsTrack",
+          "type": "jsonb",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MaxAltitudeM": {
+          "name": "MaxAltitudeM",
+          "type": "double precision",
+          "nullable": false
+        },
+        "MinBatteryRecorded": {
+          "name": "MinBatteryRecorded",
+          "type": "double precision",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "RecordedAt": {
+          "name": "RecordedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "MissionTargets": {
+      "table": "MissionTargets",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssetId": {
+          "name": "AssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "InspectionStatus": {
+          "name": "InspectionStatus",
+          "type": "text",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Notes": {
+          "name": "Notes",
+          "type": "text",
+          "nullable": true
+        },
+        "Sequence": {
+          "name": "Sequence",
+          "type": "integer",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "MissionTargetLines": {
+      "table": "MissionTargetLines",
+      "props": {
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "LineAssetId": {
+          "name": "LineAssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "MissionId",
+        "LineAssetId"
+      ]
+    },
+    "Notifications": {
+      "table": "Notifications",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Body": {
+          "name": "Body",
+          "type": "text",
+          "nullable": false
+        },
+        "IsPushed": {
+          "name": "IsPushed",
+          "type": "boolean",
+          "nullable": false
+        },
+        "IsRead": {
+          "name": "IsRead",
+          "type": "boolean",
+          "nullable": false
+        },
+        "PushedAt": {
+          "name": "PushedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "ReadAt": {
+          "name": "ReadAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "ReferenceId": {
+          "name": "ReferenceId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "ReferenceType": {
+          "name": "ReferenceType",
+          "type": "text",
+          "nullable": false
+        },
+        "SentAt": {
+          "name": "SentAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "Title": {
+          "name": "Title",
+          "type": "text",
+          "nullable": false
+        },
+        "Type": {
+          "name": "Type",
+          "type": "text",
+          "nullable": false
+        },
+        "UserId": {
+          "name": "UserId",
+          "type": "uuid",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "PreMissionAssessments": {
+      "table": "PreMissionAssessments",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "ConsumedByMissionId": {
+          "name": "ConsumedByMissionId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "EvaluationPolicyVersion": {
+          "name": "EvaluationPolicyVersion",
+          "type": "text",
+          "nullable": true
+        },
+        "Findings": {
+          "name": "Findings",
+          "type": "jsonb",
+          "nullable": false
+        },
+        "IdempotencyKey": {
+          "name": "IdempotencyKey",
+          "type": "text",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "ManagerId": {
+          "name": "ManagerId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "OverallTechnicalHealth": {
+          "name": "OverallTechnicalHealth",
+          "type": "text",
+          "nullable": false
+        },
+        "PlannedEnd": {
+          "name": "PlannedEnd",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "PlannedStart": {
+          "name": "PlannedStart",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "ProposedBoundary": {
+          "name": "ProposedBoundary",
+          "type": "geometry(Geometry,4326)",
+          "nullable": true
+        },
+        "RegionId": {
+          "name": "RegionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "SiteFeasibilityStatus": {
+          "name": "SiteFeasibilityStatus",
+          "type": "text",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "ValidUntil": {
+          "name": "ValidUntil",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Version": {
+          "name": "Version",
+          "type": "bigint",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "PreMissionAssessmentAssets": {
+      "table": "PreMissionAssessmentAssets",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssessmentId": {
+          "name": "AssessmentId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssetId": {
+          "name": "AssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "Sequence": {
+          "name": "Sequence",
+          "type": "integer",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "PreMissionAssessmentDrones": {
+      "table": "PreMissionAssessmentDrones",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssessmentId": {
+          "name": "AssessmentId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "DroneId": {
+          "name": "DroneId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "IsEligible": {
+          "name": "IsEligible",
+          "type": "boolean",
+          "nullable": false
+        },
+        "OperationalAvailabilityStatus": {
+          "name": "OperationalAvailabilityStatus",
+          "type": "text",
+          "nullable": false
+        },
+        "ReasonCode": {
+          "name": "ReasonCode",
+          "type": "text",
+          "nullable": true
+        },
+        "SnapshotAt": {
+          "name": "SnapshotAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "TechnicalEligibilityStatus": {
+          "name": "TechnicalEligibilityStatus",
+          "type": "text",
+          "nullable": false
+        },
+        "TechnicalHealth": {
+          "name": "TechnicalHealth",
+          "type": "text",
+          "nullable": false
+        },
+        "TechnicalInspectionId": {
+          "name": "TechnicalInspectionId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Suitability": {
+          "name": "Suitability",
+          "type": "text",
+          "nullable": false
+        },
+        "EstimatedFlightsNeeded": {
+          "name": "EstimatedFlightsNeeded",
+          "type": "integer",
+          "nullable": false
+        },
+        "CoverageDistanceKm": {
+          "name": "CoverageDistanceKm",
+          "type": "double precision",
+          "nullable": false
+        },
+        "SuitabilityReason": {
+          "name": "SuitabilityReason",
+          "type": "text",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "PreMissionAssessmentPersonnel": {
+      "table": "PreMissionAssessmentPersonnel",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssessmentId": {
+          "name": "AssessmentId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AvailabilityStatus": {
+          "name": "AvailabilityStatus",
+          "type": "text",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "EligibilityStatus": {
+          "name": "EligibilityStatus",
+          "type": "text",
+          "nullable": false
+        },
+        "Findings": {
+          "name": "Findings",
+          "type": "jsonb",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "IsEligible": {
+          "name": "IsEligible",
+          "type": "boolean",
+          "nullable": false
+        },
+        "ReasonCode": {
+          "name": "ReasonCode",
+          "type": "text",
+          "nullable": true
+        },
+        "SnapshotAt": {
+          "name": "SnapshotAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UserId": {
+          "name": "UserId",
+          "type": "uuid",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "RefreshTokens": {
+      "table": "RefreshTokens",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "DeviceInfo": {
+          "name": "DeviceInfo",
+          "type": "text",
+          "nullable": true
+        },
+        "ExpiresAt": {
+          "name": "ExpiresAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "RevokedAt": {
+          "name": "RevokedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "TokenHash": {
+          "name": "TokenHash",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UserId": {
+          "name": "UserId",
+          "type": "uuid",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Regions": {
+      "table": "Regions",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Code": {
+          "name": "Code",
+          "type": "text",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Geom": {
+          "name": "Geom",
+          "type": "geometry(Geometry,4326)",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "ParentId": {
+          "name": "ParentId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "RegionName": {
+          "name": "RegionName",
+          "type": "text",
+          "nullable": false
+        },
+        "Type": {
+          "name": "Type",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Reports": {
+      "table": "Reports",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "ApprovedAt": {
+          "name": "ApprovedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "ApprovedById": {
+          "name": "ApprovedById",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Code": {
+          "name": "Code",
+          "type": "character varying(50)",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DateFrom": {
+          "name": "DateFrom",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "DateTo": {
+          "name": "DateTo",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "DefectCount": {
+          "name": "DefectCount",
+          "type": "integer",
+          "nullable": false
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Description": {
+          "name": "Description",
+          "type": "text",
+          "nullable": true
+        },
+        "ExcelFileSize": {
+          "name": "ExcelFileSize",
+          "type": "bigint",
+          "nullable": true
+        },
+        "ExcelFileUrl": {
+          "name": "ExcelFileUrl",
+          "type": "text",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "PdfFileSize": {
+          "name": "PdfFileSize",
+          "type": "bigint",
+          "nullable": true
+        },
+        "PdfFileUrl": {
+          "name": "PdfFileUrl",
+          "type": "text",
+          "nullable": true
+        },
+        "RejectionReason": {
+          "name": "RejectionReason",
+          "type": "text",
+          "nullable": true
+        },
+        "Status": {
+          "name": "Status",
+          "type": "character varying(50)",
+          "nullable": false
+        },
+        "SubstationId": {
+          "name": "SubstationId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Title": {
+          "name": "Title",
+          "type": "character varying(255)",
+          "nullable": false
+        },
+        "TransmissionLineId": {
+          "name": "TransmissionLineId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Type": {
+          "name": "Type",
+          "type": "character varying(50)",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "ReportMissions": {
+      "table": "ReportMissions",
+      "props": {
+        "ReportId": {
+          "name": "ReportId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "AssignedAt": {
+          "name": "AssignedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "ReportId",
+        "MissionId"
+      ]
+    },
+    "ResourceBookings": {
+      "table": "ResourceBookings",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "DroneId": {
+          "name": "DroneId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "EndAt": {
+          "name": "EndAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "MissionId": {
+          "name": "MissionId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "StartAt": {
+          "name": "StartAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UserId": {
+          "name": "UserId",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Roles": {
+      "table": "Roles",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "int",
+          "nullable": false
+        },
+        "Description": {
+          "name": "Description",
+          "type": "text",
+          "nullable": false
+        },
+        "RoleName": {
+          "name": "RoleName",
+          "type": "text",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Substations": {
+      "table": "Substations",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Geom": {
+          "name": "Geom",
+          "type": "geometry",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "RegionAssetId": {
+          "name": "RegionAssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "SubstationName": {
+          "name": "SubstationName",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "VoltageLevel": {
+          "name": "VoltageLevel",
+          "type": "text",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "SystemSettings": {
+      "table": "SystemSettings",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Category": {
+          "name": "Category",
+          "type": "character varying(50)",
+          "nullable": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DataType": {
+          "name": "DataType",
+          "type": "character varying(20)",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Description": {
+          "name": "Description",
+          "type": "character varying(500)",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "Key": {
+          "name": "Key",
+          "type": "character varying(100)",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Value": {
+          "name": "Value",
+          "type": "character varying(2000)",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Towers": {
+      "table": "Towers",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Geom": {
+          "name": "Geom",
+          "type": "geometry",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "LineAssetId": {
+          "name": "LineAssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "TowerCode": {
+          "name": "TowerCode",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "TransmissionLines": {
+      "table": "TransmissionLines",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Code": {
+          "name": "Code",
+          "type": "text",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Geom": {
+          "name": "Geom",
+          "type": "geometry(Geometry,4326)",
+          "nullable": true
+        },
+        "IsCriticalEdge": {
+          "name": "IsCriticalEdge",
+          "type": "boolean",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "LineName": {
+          "name": "LineName",
+          "type": "text",
+          "nullable": false
+        },
+        "ManagementUnitId": {
+          "name": "ManagementUnitId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "SubstationAssetId": {
+          "name": "SubstationAssetId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "VoltageLevel": {
+          "name": "VoltageLevel",
+          "type": "text",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "TrustedDevices": {
+      "table": "TrustedDevices",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "DeviceTokenHash": {
+          "name": "DeviceTokenHash",
+          "type": "text",
+          "nullable": false
+        },
+        "ExpiresAt": {
+          "name": "ExpiresAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "LastUsedAt": {
+          "name": "LastUsedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UserAgent": {
+          "name": "UserAgent",
+          "type": "text",
+          "nullable": true
+        },
+        "UserId": {
+          "name": "UserId",
+          "type": "uuid",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "UAVs": {
+      "table": "UAVs",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "BatteryLevel": {
+          "name": "BatteryLevel",
+          "type": "double precision",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "CurrentLocation": {
+          "name": "CurrentLocation",
+          "type": "geometry",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "LastMaintenanceAt": {
+          "name": "LastMaintenanceAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "LastTechnicalInspectionId": {
+          "name": "LastTechnicalInspectionId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Model": {
+          "name": "Model",
+          "type": "text",
+          "nullable": false
+        },
+        "OperationalStatus": {
+          "name": "OperationalStatus",
+          "type": "text",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "TechnicalHealth": {
+          "name": "TechnicalHealth",
+          "type": "text",
+          "nullable": false
+        },
+        "TechnicalHealthUpdatedAt": {
+          "name": "TechnicalHealthUpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UavCode": {
+          "name": "UavCode",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "Version": {
+          "name": "Version",
+          "type": "bigint",
+          "nullable": false
+        },
+        "Name": {
+          "name": "Name",
+          "type": "character varying(256)",
+          "nullable": false
+        },
+        "Category": {
+          "name": "Category",
+          "type": "character varying(100)",
+          "nullable": false
+        },
+        "SerialNumber": {
+          "name": "SerialNumber",
+          "type": "character varying(256)",
+          "nullable": false
+        },
+        "AssignedRegionId": {
+          "name": "AssignedRegionId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "AssignedRegionName": {
+          "name": "AssignedRegionName",
+          "type": "character varying(256)",
+          "nullable": true
+        },
+        "FlightEnduranceMinutes": {
+          "name": "FlightEnduranceMinutes",
+          "type": "double precision",
+          "nullable": false
+        },
+        "OperationalRangeKm": {
+          "name": "OperationalRangeKm",
+          "type": "double precision",
+          "nullable": false
+        },
+        "CameraPayloadInfo": {
+          "name": "CameraPayloadInfo",
+          "type": "character varying(512)",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Users": {
+      "table": "Users",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "Email": {
+          "name": "Email",
+          "type": "text",
+          "nullable": false
+        },
+        "FullName": {
+          "name": "FullName",
+          "type": "text",
+          "nullable": false
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "IsEmailVerified": {
+          "name": "IsEmailVerified",
+          "type": "boolean",
+          "nullable": false
+        },
+        "Phone": {
+          "name": "Phone",
+          "type": "text",
+          "nullable": false
+        },
+        "Status": {
+          "name": "Status",
+          "type": "text",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "UserGeographicScopes": {
+      "table": "UserGeographicScopes",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "ManagementUnitId": {
+          "name": "ManagementUnitId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "RegionId": {
+          "name": "RegionId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "SubstationId": {
+          "name": "SubstationId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "TransmissionLineId": {
+          "name": "TransmissionLineId",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UserId": {
+          "name": "UserId",
+          "type": "uuid",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "UserRoles": {
+      "table": "UserRoles",
+      "props": {
+        "UserId": {
+          "name": "UserId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "RoleId": {
+          "name": "RoleId",
+          "type": "integer",
+          "nullable": false
+        },
+        "AssignedAt": {
+          "name": "AssignedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      },
+      "pk": [
+        "UserId",
+        "RoleId"
+      ]
+    },
+    "OutboxMessages": {
+      "table": "OutboxMessages",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "Attempts": {
+          "name": "Attempts",
+          "type": "integer",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "LastError": {
+          "name": "LastError",
+          "type": "text",
+          "nullable": true
+        },
+        "MessageType": {
+          "name": "MessageType",
+          "type": "character varying(256)",
+          "nullable": false
+        },
+        "OccurredAt": {
+          "name": "OccurredAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "Payload": {
+          "name": "Payload",
+          "type": "jsonb",
+          "nullable": false
+        },
+        "PublishedAt": {
+          "name": "PublishedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "DroneFlightControllers": {
+      "table": "DroneFlightControllers",
+      "props": {
+        "Id": {
+          "name": "Id",
+          "type": "uuid",
+          "nullable": false
+        },
+        "DroneId": {
+          "name": "DroneId",
+          "type": "uuid",
+          "nullable": false
+        },
+        "FlightControllerUid": {
+          "name": "FlightControllerUid",
+          "type": "character varying(128)",
+          "nullable": false
+        },
+        "BoardIdentifier": {
+          "name": "BoardIdentifier",
+          "type": "character varying(100)",
+          "nullable": true
+        },
+        "FirmwareName": {
+          "name": "FirmwareName",
+          "type": "character varying(100)",
+          "nullable": true
+        },
+        "FirmwareVersion": {
+          "name": "FirmwareVersion",
+          "type": "character varying(100)",
+          "nullable": true
+        },
+        "PairedAt": {
+          "name": "PairedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "UnpairedAt": {
+          "name": "UnpairedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "LastSeenAt": {
+          "name": "LastSeenAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "IsActive": {
+          "name": "IsActive",
+          "type": "boolean",
+          "nullable": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        "CreatedBy": {
+          "name": "CreatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "UpdatedBy": {
+          "name": "UpdatedBy",
+          "type": "uuid",
+          "nullable": true
+        },
+        "IsDeleted": {
+          "name": "IsDeleted",
+          "type": "boolean",
+          "nullable": false
+        },
+        "DeletedAt": {
+          "name": "DeletedAt",
+          "type": "timestamp with time zone",
+          "nullable": true
+        }
+      },
+      "pk": [
+        "Id"
+      ]
+    }
+  },
+  "relationships": [
+    {
+      "child": "AIAnalysisRequests",
+      "parent": "AssetComponents",
+      "keys": [
+        "AssetId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "AIAnalysisRequests",
+      "parent": "InspectionMedia",
+      "keys": [
+        "MediaId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "AIAnalysisRequests",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "AIAnalysisRequests",
+      "parent": "Users",
+      "keys": [
+        "UploadedBy"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "AlertEscalations",
+      "parent": "EmergencyAlerts",
+      "keys": [
+        "AlertId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "AlertEscalations",
+      "parent": "Users",
+      "keys": [
+        "EscalatedBy"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "AlertEscalations",
+      "parent": "Users",
+      "keys": [
+        "EscalatedTo"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "AssetComponents",
+      "parent": "ManagementUnits",
+      "keys": [
+        "ManagementUnitId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "AssetComponents",
+      "parent": "TransmissionLines",
+      "keys": [
+        "PowerLineId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "AssetComponents",
+      "parent": "Towers",
+      "keys": [
+        "TowerId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "AssetHealthHistories",
+      "parent": "AssetComponents",
+      "keys": [
+        "AssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "AuditLogs",
+      "parent": "Users",
+      "keys": [
+        "UserId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "DetectedAnomalies",
+      "parent": "Users",
+      "keys": [
+        "AnalystId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "DetectedAnomalies",
+      "parent": "AssetComponents",
+      "keys": [
+        "AssetId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "DetectedAnomalies",
+      "parent": "DefectCategories",
+      "keys": [
+        "CategoryId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "DetectedAnomalies",
+      "parent": "InspectionMedia",
+      "keys": [
+        "MediaId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "DroneHandovers",
+      "parent": "UAVs",
+      "keys": [
+        "DroneId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "DroneHandovers",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "DroneTechnicalInspections",
+      "parent": "UAVs",
+      "keys": [
+        "DroneId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "DroneTechnicalInspections",
+      "parent": "Users",
+      "keys": [
+        "TechnicianUserId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "DroneTechnicalMetrics",
+      "parent": "DroneTechnicalInspections",
+      "keys": [
+        "InspectionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "EmergencyAlerts",
+      "parent": "DetectedAnomalies",
+      "keys": [
+        "AnomalyId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "EmergencyAlerts",
+      "parent": "AssetComponents",
+      "keys": [
+        "AssetId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "EmergencyAlerts",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "EmergencyAlerts",
+      "parent": "Users",
+      "keys": [
+        "ReviewedByUserId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "SetNull"
+    },
+    {
+      "child": "IncidentReports",
+      "parent": "AssetComponents",
+      "keys": [
+        "AssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "IncidentReports",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "IncidentReports",
+      "parent": "Users",
+      "keys": [
+        "ReportedBy"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "InspectionMedia",
+      "parent": "AssetComponents",
+      "keys": [
+        "AssetId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "InspectionMedia",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "InspectionMedia",
+      "parent": "Towers",
+      "keys": [
+        "TowerId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "InspectionMedia",
+      "parent": "Users",
+      "keys": [
+        "UploadedBy"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "InspectionSchedules",
+      "parent": "Regions",
+      "keys": [
+        "RegionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "LineSegments",
+      "parent": "AssetComponents",
+      "keys": [
+        "FromAssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "LineSegments",
+      "parent": "TransmissionLines",
+      "keys": [
+        "PowerLineId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "LineSegments",
+      "parent": "AssetComponents",
+      "keys": [
+        "ToAssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MaintenanceProofs",
+      "parent": "MaintenanceTickets",
+      "keys": [
+        "TicketId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "MaintenanceProofs",
+      "parent": "Users",
+      "keys": [
+        "UploadedBy"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MaintenanceTickets",
+      "parent": "DetectedAnomalies",
+      "keys": [
+        "AnomalyId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MaintenanceTickets",
+      "parent": "AssetComponents",
+      "keys": [
+        "AssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MaintenanceTickets",
+      "parent": "Users",
+      "keys": [
+        "ManagerId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MaintenanceTickets",
+      "parent": "Users",
+      "keys": [
+        "TechnicianId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "ManagementUnits",
+      "parent": "ManagementUnits",
+      "keys": [
+        "ParentId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MaterialLogs",
+      "parent": "Users",
+      "keys": [
+        "LoggedBy"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MaterialLogs",
+      "parent": "MaintenanceTickets",
+      "keys": [
+        "TicketId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "Missions",
+      "parent": "Users",
+      "keys": [
+        "InspectorId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Missions",
+      "parent": "Users",
+      "keys": [
+        "ManagerId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Missions",
+      "parent": "PreMissionAssessments",
+      "keys": [
+        "PreMissionAssessmentId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Missions",
+      "parent": "Regions",
+      "keys": [
+        "RegionId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Missions",
+      "parent": "InspectionSchedules",
+      "keys": [
+        "ScheduleId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Missions",
+      "parent": "UAVs",
+      "keys": [
+        "UavId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MissionAssignments",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "MissionAssignments",
+      "parent": "Users",
+      "keys": [
+        "UserId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MissionCheckIns",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "MissionCheckIns",
+      "parent": "Users",
+      "keys": [
+        "UserId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MissionCommunicationLogs",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "MissionCommunicationLogs",
+      "parent": "Users",
+      "keys": [
+        "SenderId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MissionFlightLogs",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "MissionTargets",
+      "parent": "AssetComponents",
+      "keys": [
+        "AssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MissionTargets",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "MissionTargetLines",
+      "parent": "TransmissionLines",
+      "keys": [
+        "LineAssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "MissionTargetLines",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "Notifications",
+      "parent": "Users",
+      "keys": [
+        "UserId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "PreMissionAssessments",
+      "parent": "Users",
+      "keys": [
+        "ManagerId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "PreMissionAssessments",
+      "parent": "Regions",
+      "keys": [
+        "RegionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "PreMissionAssessmentAssets",
+      "parent": "PreMissionAssessments",
+      "keys": [
+        "AssessmentId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "PreMissionAssessmentAssets",
+      "parent": "AssetComponents",
+      "keys": [
+        "AssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "PreMissionAssessmentDrones",
+      "parent": "PreMissionAssessments",
+      "keys": [
+        "AssessmentId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "PreMissionAssessmentDrones",
+      "parent": "UAVs",
+      "keys": [
+        "DroneId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "PreMissionAssessmentDrones",
+      "parent": "DroneTechnicalInspections",
+      "keys": [
+        "TechnicalInspectionId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "PreMissionAssessmentPersonnel",
+      "parent": "PreMissionAssessments",
+      "keys": [
+        "AssessmentId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "PreMissionAssessmentPersonnel",
+      "parent": "Users",
+      "keys": [
+        "UserId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "RefreshTokens",
+      "parent": "Users",
+      "keys": [
+        "UserId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "Regions",
+      "parent": "Regions",
+      "keys": [
+        "ParentId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Reports",
+      "parent": "Users",
+      "keys": [
+        "ApprovedById"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Reports",
+      "parent": "Users",
+      "keys": [
+        "CreatedBy"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Reports",
+      "parent": "Substations",
+      "keys": [
+        "SubstationId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Reports",
+      "parent": "TransmissionLines",
+      "keys": [
+        "TransmissionLineId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "ReportMissions",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "ReportMissions",
+      "parent": "Reports",
+      "keys": [
+        "ReportId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "ResourceBookings",
+      "parent": "UAVs",
+      "keys": [
+        "DroneId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "ResourceBookings",
+      "parent": "Missions",
+      "keys": [
+        "MissionId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "ResourceBookings",
+      "parent": "Users",
+      "keys": [
+        "UserId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Substations",
+      "parent": "Regions",
+      "keys": [
+        "RegionAssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "Towers",
+      "parent": "TransmissionLines",
+      "keys": [
+        "LineAssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "TransmissionLines",
+      "parent": "ManagementUnits",
+      "keys": [
+        "ManagementUnitId"
+      ],
+      "required": false,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "TransmissionLines",
+      "parent": "Substations",
+      "keys": [
+        "SubstationAssetId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Restrict"
+    },
+    {
+      "child": "TrustedDevices",
+      "parent": "Users",
+      "keys": [
+        "UserId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "UserGeographicScopes",
+      "parent": "Users",
+      "keys": [
+        "UserId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "UserRoles",
+      "parent": "Roles",
+      "keys": [
+        "RoleId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "UserRoles",
+      "parent": "Users",
+      "keys": [
+        "UserId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    },
+    {
+      "child": "DroneFlightControllers",
+      "parent": "UAVs",
+      "keys": [
+        "DroneId"
+      ],
+      "required": true,
+      "unique": false,
+      "delete": "Cascade"
+    }
+  ]
+}

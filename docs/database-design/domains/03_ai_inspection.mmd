@@ -1,0 +1,106 @@
+---
+title: AI inspection and defects
+---
+erDiagram
+    InspectionMedia {
+        uuid Id PK
+        geometry CaptureLocation
+        timestamptz CapturedAt
+        text Checksum
+        float DurationSeconds "nullable"
+        bigint FileSizeBytes "nullable"
+        text FileUrl
+        float Fps "nullable"
+        int HeightPx "nullable"
+        text MediaType
+        uuid MissionId FK
+        uuid TowerId FK "nullable"
+        uuid UploadedBy FK "-> Users, nullable"
+        text ValidationStatus
+        int WidthPx "nullable"
+    }
+    AIAnalysisRuns {
+        uuid Id PK
+        text AnalysisType
+        uuid BatchId "nullable"
+        timestamptz CompletedAt "nullable"
+        text ErrorMessage
+        text ExecutionLocation
+        uuid MediaId FK
+        text ModelName
+        text ModelVersion
+        uuid RequestedBy FK "-> Users, nullable"
+        uuid SourceEventId "nullable"
+        timestamptz StartedAt "nullable"
+        text Status
+        uuid UavId FK "nullable"
+    }
+    DetectedAnomalies {
+        uuid Id PK
+        text AiDetectionId
+        uuid AnalysisRunId FK "nullable"
+        text AnalystFeedback
+        uuid AnalystId FK "-> Users, nullable"
+        text AnalystNotes
+        text BoundingBox
+        int CategoryId FK
+        float ConfidenceScore
+        text CropUrl
+        int FrameIndex "nullable"
+        float FrameTimeSeconds "nullable"
+        text ImageUrl
+        point Location
+        uuid MediaId FK
+        uuid SupersededById FK "nullable"
+        uuid TowerId FK "nullable"
+        timestamptz ValidatedAt "nullable"
+        text ValidationStatus
+    }
+    DefectCategories {
+        int Id PK
+        int Id PK
+        text CategoryCode
+        text CategoryName
+        text Description
+        bool IsEmergencyClass
+        float SeverityWeight
+    }
+    EmergencyAlerts {
+        uuid Id PK
+        uuid AnomalyId FK
+        text Notes
+        text Priority
+        timestamptz ReceivedAt "nullable"
+        timestamptz ResolvedAt "nullable"
+        uuid ReviewedById FK "-> Users, nullable"
+        text Status
+        timestamptz TriggeredAt
+    }
+    AlertEscalations {
+        uuid Id PK
+        uuid AlertId FK
+        timestamptz EscalatedAt
+        uuid EscalatedBy FK "-> Users"
+        uuid EscalatedTo FK "-> Users"
+        text Reason
+    }
+    Missions {
+        uuid Id PK
+    }
+    Towers {
+        uuid Id PK
+    }
+    UAVs {
+        uuid Id PK
+    }
+    InspectionMedia ||--o{ AIAnalysisRuns : "MediaId"
+    UAVs |o--o{ AIAnalysisRuns : "UavId"
+    EmergencyAlerts ||--o{ AlertEscalations : "AlertId"
+    AIAnalysisRuns |o--o{ DetectedAnomalies : "AnalysisRunId+MediaId"
+    DefectCategories ||--o{ DetectedAnomalies : "CategoryId"
+    InspectionMedia ||--o{ DetectedAnomalies : "MediaId"
+    DetectedAnomalies |o--o{ DetectedAnomalies : "SupersededById"
+    Towers |o--o{ DetectedAnomalies : "TowerId"
+    DetectedAnomalies ||--o{ EmergencyAlerts : "AnomalyId"
+    Missions ||--o{ InspectionMedia : "MissionId"
+    Towers |o--o{ InspectionMedia : "TowerId"
