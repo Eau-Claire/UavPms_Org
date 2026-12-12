@@ -18,8 +18,9 @@ internal static class ReportV3Pdf
     private const string TicketInfo = "Thông tin phiếu";
     private const string Participants = "Thành viên";
     private const string TicketPeople = "Người thực hiện và nghiệm thu";
-    private const string Targets = "Cột điện và kết quả kiểm tra";
-    private const string AssignedRoute = ProjectMissionProgressCutover.AssignedRouteSection;
+    // Snapshot cũ (trước BE-REQ-224) lưu "tuyến / cột: kết quả"; chỉ còn đọc để dựng lại PDF, không hiện kết quả.
+    private const string LegacyTargets = "Cột điện và kết quả kiểm tra";
+    private const string AssignedRoute = MissionProgressAudit.AssignedRouteSection;
     private const string Spans = "Khoảng cột";
     private const string Defects = "Khuyết tật đã xác nhận";
     private const string Evidence = "Minh chứng";
@@ -95,14 +96,9 @@ internal static class ReportV3Pdf
 
     private static (string, string)[] MissionSummary(ReportV3Snapshot snapshot)
     {
-        if (snapshot.Sections.ContainsKey(AssignedRoute))
-            return [("Khiếm khuyết", Number(snapshot.TotalAnomalies))];
-
-        var targets = Rows(snapshot, Targets);
-        var checkedCount = targets.Count(row => Split(row, ": ").Detail == "Đã kiểm tra");
+        // BE-REQ-228: không có tiến độ từng cột nên tóm tắt chỉ còn số cột được giao và số khiếm khuyết.
         return [
-            ("Tổng cột kiểm tra", CountText(snapshot, Targets, targets.Length)),
-            ("Đã kiểm tra", CountText(snapshot, Targets, checkedCount)),
+            ("Số cột được giao", Number(RouteRows(snapshot).Length)),
             ("Khiếm khuyết", Number(snapshot.TotalAnomalies))
         ];
     }
@@ -125,15 +121,11 @@ internal static class ReportV3Pdf
         AddInformation(body, "Thông tin chung", Rows(snapshot, MissionInfo),
             ["Mã nhiệm vụ", "Tên nhiệm vụ", "Khu vực", "Đợt kiểm tra", "Quản lý phụ trách", "Kế hoạch", "Thực tế"]);
         AddTable(body, "Thành viên đội bay", "Vai trò", "Họ và tên", Rows(snapshot, Participants).Select(row => Split(row, ": ")));
-        var hasAssignedRoute = snapshot.Sections.ContainsKey(AssignedRoute);
-        if (hasAssignedRoute)
-            AddTable(body, AssignedRoute, "Tuyến / Vị trí cột", null, Rows(snapshot, AssignedRoute).Select(row => (Value(row), Missing)));
-        else
-            AddTable(body, Targets, "Tuyến / Vị trí cột", "Kết quả", Rows(snapshot, Targets).Select(row => Split(row, ": ", fromEnd: true)), centerDetail: true, detailShare: 0.34f);
+        AddTable(body, AssignedRoute, "Tuyến / Vị trí cột", null, RouteRows(snapshot).Select(row => (Value(row), Missing)));
         AddTable(body, Spans, "Mã khoảng cột", null, Rows(snapshot, Spans).Select(row => (Value(row), Missing)));
         AddTable(body, Defects, "Loại khiếm khuyết", "Tài sản / Mã khiếm khuyết", Rows(snapshot, Defects).Select(row => Split(row, " | ")), detailShare: 0.6f);
         AddTable(body, Evidence, "Mã tư liệu", "Phân tích / Thẩm định", Rows(snapshot, Evidence).Select(row => Split(row, " | ")), detailShare: 0.4f);
-        return [MissionInfo, Participants, hasAssignedRoute ? AssignedRoute : Targets, Spans, Defects, Evidence];
+        return [MissionInfo, Participants, AssignedRoute, LegacyTargets, Spans, Defects, Evidence];
     }
 
     private static string[] TicketBody(ColumnDescriptor body, ReportV3Snapshot snapshot)
@@ -285,10 +277,13 @@ internal static class ReportV3Pdf
         return Value(value);
     }
 
-    private static string CountText(ReportV3Snapshot snapshot, string section, int count) =>
-        snapshot.Sections.ContainsKey(section) ? Number(count) : Missing;
-
     private static string Number(int count) => count.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Tuyến/cột được giao; snapshot cũ bỏ phần ": kết quả" ở cuối dòng (HC-02 chỉ đổi cách trình bày).</summary>
+    private static string?[] RouteRows(ReportV3Snapshot snapshot) =>
+        snapshot.Sections.ContainsKey(AssignedRoute)
+            ? Rows(snapshot, AssignedRoute)
+            : Rows(snapshot, LegacyTargets).Select(row => Split(row, ": ", fromEnd: true).Label).ToArray();
 
     private static string?[] Rows(ReportV3Snapshot snapshot, string section) =>
         snapshot.Sections.GetValueOrDefault(section) ?? [];

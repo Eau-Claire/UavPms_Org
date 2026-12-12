@@ -8,7 +8,6 @@ public class UpdateMissionCommandValidator : AbstractValidator<UpdateMissionComm
     {
         RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.Title).NotEmpty().MaximumLength(256);
-        RuleFor(x => x.RouteData).NotEmpty();
         RuleFor(x => x.AssignedToUserId).NotEmpty();
         RuleFor(x => x.DroneCode).NotEmpty();
         RuleFor(x => x.Status)

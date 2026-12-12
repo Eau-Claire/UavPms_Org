@@ -17,9 +17,4 @@ public class NotificationFormatter
         
         return result;
     }
-
-    public static string BuildEmergencyAlertTitle(string anomalyType, string priority)
-    {
-        return $"[CẢNH BÁO KHẨN CẤP: {priority?.ToUpperInvariant()}] Phát hiện sự cố {priority}";
-    }
 }

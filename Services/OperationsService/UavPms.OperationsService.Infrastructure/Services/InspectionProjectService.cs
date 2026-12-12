@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using UavPms.OperationsService.Application.Common.DTOs;
 using UavPms.OperationsService.Application.Common.Exceptions;
 using UavPms.OperationsService.Application.Common.Interfaces;
@@ -26,20 +25,17 @@ public sealed class InspectionProjectService : IInspectionProjectService
     private readonly ICurrentUserServices _current;
     private readonly GeographicAccessFilter _accessFilter;
     private readonly IRegionScopeAuthorizer _regionScope;
-    private readonly DateTime? _missionProgressCutover;
 
     public InspectionProjectService(
         ApplicationDbContext db,
         ICurrentUserServices current,
         GeographicAccessFilter accessFilter,
-        IRegionScopeAuthorizer regionScope,
-        IConfiguration? configuration = null)
+        IRegionScopeAuthorizer regionScope)
     {
         _db = db;
         _current = current;
         _accessFilter = accessFilter;
         _regionScope = regionScope;
-        _missionProgressCutover = ProjectMissionProgressCutover.Read(configuration);
     }
 
     public async Task<PaginatedProjectsResponse> GetPagedAsync(
@@ -250,18 +246,13 @@ public sealed class InspectionProjectService : IInspectionProjectService
         await EnsureNoActiveDispatchedMissionsAsync(project.Id, ct);
 
         var missionProgress = await ReadMissionProgressAsync(project, ct);
-        if (missionProgress is { Drafts: > 0 })
+        if (missionProgress.Drafts > 0)
             throw new BusinessRuleException(ConflictErrorCodes.InvalidProjectState, "Cần xử lý hết nhiệm vụ nháp trước khi đóng đợt.");
-        if (missionProgress is { Completed: 0 })
+        if (missionProgress.Completed == 0)
             throw new BusinessRuleException(ConflictErrorCodes.InvalidProjectState, "Đợt chưa có nhiệm vụ hoàn thành. Dùng Hủy đợt nếu đủ điều kiện.");
 
-        var scopeTowers = await LoadScopeTowersAsync(project, ct);
-        var inspected = await LoadInspectedTowersAsync(project.Id, ct);
-        var inspectedCount = scopeTowers.Count(t => inspected.ContainsKey(t.Id));
-
-        var requiresReason = missionProgress?.RequiresReason
-            ?? ProjectRules.IsEarlyCloseReasonRequired(inspectedCount, scopeTowers.Count);
-        var validateReason = requiresReason || (missionProgress is not null && !string.IsNullOrWhiteSpace(earlyCloseReason));
+        // Lý do bắt buộc khi có nhiệm vụ bị hủy làm giảm phạm vi; người dùng tự nhập thì vẫn kiểm độ dài.
+        var validateReason = missionProgress.RequiresReason || !string.IsNullOrWhiteSpace(earlyCloseReason);
         if (validateReason && !ProjectRules.IsValidEarlyCloseReason(earlyCloseReason))
         {
             throw new BusinessRuleException(
@@ -275,14 +266,10 @@ public sealed class InspectionProjectService : IInspectionProjectService
         project.ClosedById = _current.UserId;
         project.Version++;
 
-        if (missionProgress is null)
-            Audit(project.Id, "PROJECT_COMPLETED", new { inspectedCount, Total = scopeTowers.Count, project.EarlyCloseReason });
-        else
-            Audit(project.Id, "PROJECT_COMPLETED", new
-            {
-                ProgressBasis = "mission", missionProgress.Completed, missionProgress.Eligible,
-                missionProgress.Cancelled, project.EarlyCloseReason
-            });
+        Audit(project.Id, "PROJECT_COMPLETED", new
+        {
+            missionProgress.Completed, missionProgress.Eligible, missionProgress.Cancelled, project.EarlyCloseReason
+        });
         await SaveTranslatingConstraintsAsync(ct);
 
         return await BuildProjectDtoAsync(project, ct);
@@ -430,30 +417,13 @@ public sealed class InspectionProjectService : IInspectionProjectService
             .ToListAsync(ct);
     }
 
-    /// <summary>
-    /// Cột đã kiểm = mục tiêu của nhiệm vụ Completed thuộc dự án (BE-REQ-224 FR-003, BE-REQ-226 FR-007), kèm EndedAt mới nhất.
-    /// Mục tiêu từng ghi Skipped (lịch sử trước BE-REQ-216) không được tính là đã kiểm để không suy diễn kết quả.
-    /// </summary>
-    private async Task<Dictionary<Guid, DateTime?>> LoadInspectedTowersAsync(Guid projectId, CancellationToken ct)
-    {
-        var rows = await _db.MissionTargets.AsNoTracking()
-            .Where(mt => mt.InspectionStatus != MissionTargetInspectionStatus.Skipped
-                && mt.Mission != null && !mt.Mission.IsDeleted
-                && mt.Mission.ProjectId == projectId
-                && mt.Mission.Status == MissionStatus.Completed)
-            .Select(mt => new { mt.TowerId, mt.Mission!.EndedAt })
-            .ToListAsync(ct);
-
-        return rows
-            .GroupBy(r => r.TowerId)
-            .ToDictionary(g => g.Key, g => g.Max(r => r.EndedAt));
-    }
+    /// <summary>Phạm vi dự án = số cột đang hoạt động của tuyến (BE-REQ-228 FR-003: không còn tiến độ từng cột).</summary>
+    private Task<int> CountLineTowersAsync(InspectionProject project, CancellationToken ct) =>
+        _db.Towers.AsNoTracking().CountAsync(t => t.TransmissionLineId == project.TransmissionLineId && t.IsActive, ct);
 
     private async Task<InspectionProjectDto> BuildProjectDtoAsync(InspectionProject project, CancellationToken ct)
     {
-        var scopeTowers = await LoadScopeTowersAsync(project, ct);
-        var inspected = await LoadInspectedTowersAsync(project.Id, ct);
-        var inspectedCount = scopeTowers.Count(t => inspected.ContainsKey(t.Id));
+        var towerCount = await CountLineTowersAsync(project, ct);
         var missionProgress = await ReadMissionProgressAsync(project, ct);
         var activeMissionCount = await _db.Missions.AsNoTracking()
             .CountAsync(m => m.ProjectId == project.Id
@@ -479,29 +449,24 @@ public sealed class InspectionProjectService : IInspectionProjectService
             project.EarlyCloseReason,
             project.ClosedAt.HasValue ? DateTime.SpecifyKind(project.ClosedAt.Value, DateTimeKind.Utc) : null,
             project.ClosedById,
-            scopeTowers.Count,
-            inspectedCount,
-            ProjectRules.CalculateProgressPercent(inspectedCount, scopeTowers.Count),
+            towerCount,
             activeMissionCount,
             DateTime.SpecifyKind(project.CreatedAt, DateTimeKind.Utc),
             project.UpdatedAt.HasValue ? DateTime.SpecifyKind(project.UpdatedAt.Value, DateTimeKind.Utc) : null)
         {
-            ProgressBasis = missionProgress is null ? "tower" : "mission",
-            CompletedMissionCount = missionProgress?.Completed,
-            EligibleMissionCount = missionProgress?.Eligible,
-            DraftMissionCount = missionProgress?.Drafts,
-            CancelledMissionCount = missionProgress?.Cancelled,
-            MissionProgressPercent = missionProgress?.Percent,
-            CanComplete = missionProgress is null ? null : CanComplete(project, missionProgress, activeMissionCount),
-            RequiresScopeReductionReason = missionProgress?.RequiresReason
+            CompletedMissionCount = missionProgress.Completed,
+            EligibleMissionCount = missionProgress.Eligible,
+            DraftMissionCount = missionProgress.Drafts,
+            CancelledMissionCount = missionProgress.Cancelled,
+            MissionProgressPercent = missionProgress.Percent,
+            CanComplete = CanComplete(project, missionProgress, activeMissionCount),
+            RequiresScopeReductionReason = missionProgress.RequiresReason
         };
     }
 
     private async Task<InspectionProjectDetailDto> BuildProjectDetailDtoAsync(InspectionProject project, CancellationToken ct)
     {
         var scopeTowers = await LoadScopeTowersAsync(project, ct);
-        var inspected = await LoadInspectedTowersAsync(project.Id, ct);
-        var inspectedCount = scopeTowers.Count(t => inspected.ContainsKey(t.Id));
         var missionProgress = await ReadMissionProgressAsync(project, ct);
         var missions = await _db.Missions.AsNoTracking()
             .Where(m => m.ProjectId == project.Id)
@@ -528,9 +493,7 @@ public sealed class InspectionProjectService : IInspectionProjectService
             t.LineId,
             t.LineCode,
             t.SequenceOrder,
-            t.TowerType,
-            inspected.ContainsKey(t.Id),
-            ToUtc(inspected.GetValueOrDefault(t.Id)))).ToList();
+            t.TowerType)).ToList();
 
         return new InspectionProjectDetailDto(
             project.Id,
@@ -551,30 +514,24 @@ public sealed class InspectionProjectService : IInspectionProjectService
             project.ClosedAt.HasValue ? DateTime.SpecifyKind(project.ClosedAt.Value, DateTimeKind.Utc) : null,
             project.ClosedById,
             scopeTowers.Count,
-            inspectedCount,
-            ProjectRules.CalculateProgressPercent(inspectedCount, scopeTowers.Count),
             activeMissionCount,
             DateTime.SpecifyKind(project.CreatedAt, DateTimeKind.Utc),
             project.UpdatedAt.HasValue ? DateTime.SpecifyKind(project.UpdatedAt.Value, DateTimeKind.Utc) : null,
             towers,
             missions)
         {
-            ProgressBasis = missionProgress is null ? "tower" : "mission",
-            CompletedMissionCount = missionProgress?.Completed,
-            EligibleMissionCount = missionProgress?.Eligible,
-            DraftMissionCount = missionProgress?.Drafts,
-            CancelledMissionCount = missionProgress?.Cancelled,
-            MissionProgressPercent = missionProgress?.Percent,
-            CanComplete = missionProgress is null ? null : CanComplete(project, missionProgress, activeMissionCount),
-            RequiresScopeReductionReason = missionProgress?.RequiresReason
+            CompletedMissionCount = missionProgress.Completed,
+            EligibleMissionCount = missionProgress.Eligible,
+            DraftMissionCount = missionProgress.Drafts,
+            CancelledMissionCount = missionProgress.Cancelled,
+            MissionProgressPercent = missionProgress.Percent,
+            CanComplete = CanComplete(project, missionProgress, activeMissionCount),
+            RequiresScopeReductionReason = missionProgress.RequiresReason
         };
     }
 
-    private async Task<MissionProgress?> ReadMissionProgressAsync(InspectionProject project, CancellationToken ct)
+    private async Task<MissionProgress> ReadMissionProgressAsync(InspectionProject project, CancellationToken ct)
     {
-        if (!ProjectMissionProgressCutover.UsesMissionProgress(_missionProgressCutover, project))
-            return null;
-
         var missions = await _db.Missions.AsNoTracking().Where(m => m.ProjectId == project.Id)
             .Select(m => new { m.Id, m.Status }).ToListAsync(ct);
         var completed = missions.Count(m => m.Status == MissionStatus.Completed);
@@ -589,10 +546,10 @@ public sealed class InspectionProjectService : IInspectionProjectService
     {
         var evidence = await _db.AuditLogs.AsNoTracking()
             .Where(a => a.TableName == "Missions" &&
-                (a.ActionType == ProjectMissionProgressCutover.CancelledAudit || a.ActionType == "Modified")
+                (a.ActionType == MissionProgressAudit.CancelledAudit || a.ActionType == "Modified")
                 && cancelled.Contains(a.RecordId))
             .Select(a => new { a.RecordId, a.ActionType, a.OldValues, a.NewValues }).ToListAsync(ct);
-        var draftCancellations = evidence.Where(a => a.ActionType == ProjectMissionProgressCutover.CancelledAudit
+        var draftCancellations = evidence.Where(a => a.ActionType == MissionProgressAudit.CancelledAudit
                 ? IsProvenDraftCancellation(a.NewValues)
                 : AuditHasStatus(a.OldValues, MissionStatus.Draft) && AuditHasStatus(a.NewValues, MissionStatus.Cancelled))
             .Select(a => a.RecordId).ToHashSet();
@@ -616,7 +573,7 @@ public sealed class InspectionProjectService : IInspectionProjectService
             return false;
         using var audit = JsonDocument.Parse(values);
         return audit.RootElement.ValueKind == JsonValueKind.Object
-            && audit.RootElement.TryGetProperty(ProjectMissionProgressCutover.PreviousStatus, out var status)
+            && audit.RootElement.TryGetProperty(MissionProgressAudit.PreviousStatus, out var status)
             && status.ValueKind == JsonValueKind.String
             && status.GetString() == nameof(MissionStatus.Draft);
     }
@@ -629,9 +586,6 @@ public sealed class InspectionProjectService : IInspectionProjectService
     {
         public double? Percent => Eligible == 0 ? null : ProjectRules.CalculateProgressPercent(Completed, Eligible);
     }
-
-    private static DateTime? ToUtc(DateTime? value) =>
-        value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
 
     private void Audit(Guid projectId, string actionType, object newValues)
     {

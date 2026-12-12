@@ -66,7 +66,6 @@ public class MissionAiDetectionDto
     public string AnalystNotes { get; set; } = string.Empty;
     public string? AnalystFeedback { get; set; }
     public string? MaintenanceTaskId { get; set; }
-    public string? EmergencyAlertId { get; set; }
     public MissionAiBoundingBoxDto? BoundingBox { get; set; }
     public string RawBoundingBox { get; set; } = string.Empty;
     public DateTime? ValidatedAt { get; set; }

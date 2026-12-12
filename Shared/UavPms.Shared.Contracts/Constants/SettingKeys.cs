@@ -15,7 +15,6 @@ public static class SettingKeys
     public const string AuthVerificationTokenExpiryMinutes = "Auth:VerificationTokenExpiryMinutes";
 
     // AI & Evaluation
-    public const string AiEmergencyConfidenceThreshold = "Ai:EmergencyConfidenceThreshold";
     public const string AiCriticalScoreThreshold = "Ai:CriticalScoreThreshold";
     public const string AiHighScoreThreshold = "Ai:HighScoreThreshold";
     public const string AiMediumScoreThreshold = "Ai:MediumScoreThreshold";

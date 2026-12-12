@@ -28,7 +28,6 @@ public class ConfigureSwaggerOptions : IConfigureOptions<SwaggerGenOptions>
             }
         }
         
-        options.SchemaFilter<TargetProgressRequestSchema>();
 
         // Định nghĩa Schema bảo mật Bearer Token cho Swagger
         options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -56,20 +55,6 @@ public class ConfigureSwaggerOptions : IConfigureOptions<SwaggerGenOptions>
                 System.Array.Empty<string>()
             }
         });
-    }
-
-    public sealed class TargetProgressRequestSchema : ISchemaFilter
-    {
-        public void Apply(OpenApiSchema schema, SchemaFilterContext context)
-        {
-            if (context.Type != typeof(RecordTargetProgressRequest))
-                return;
-
-            var status = schema.Properties["status"];
-            status.Enum = [new OpenApiString(nameof(MissionTargetInspectionStatus.Inspected))];
-            status.Description = "Compatibility write before the mission-progress cutover. After cutover, tower writes return 409 INVALID_TARGET_STATUS. Skipped always returns 409.";
-            schema.Properties["skipReason"].Description = "Legacy field, ignored.";
-        }
     }
 
     private static OpenApiInfo CreateInfoForApiVersion(ApiVersionDescription description)

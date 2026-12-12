@@ -1157,67 +1157,6 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         });
                 });
 
-            modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.MaterialLog", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ComponentCode")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("ComponentName")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("FieldObservations")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTime>("LoggedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("LoggedBy")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("QuantityUsed")
-                        .HasColumnType("integer");
-
-                    b.Property<Guid>("TicketId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Unit")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("LoggedBy");
-
-                    b.HasIndex("TicketId");
-
-                    b.ToTable("MaterialLogs", (string)null);
-                });
-
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.Mission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1315,9 +1254,6 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Property<Guid?>("RegionId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("ScheduleId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTime?>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1363,8 +1299,6 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         .HasFilter("\"PreMissionAssessmentId\" IS NOT NULL AND NOT \"IsDeleted\"");
 
                     b.HasIndex("RegionId");
-
-                    b.HasIndex("ScheduleId");
 
                     b.HasIndex("UavId");
 
@@ -1664,19 +1598,11 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("InspectionStatus")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
                     b.Property<Guid>("MissionId")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("Notes")
-                        .HasColumnType("text");
 
                     b.Property<int>("Sequence")
                         .HasColumnType("integer");
@@ -1697,10 +1623,7 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.HasIndex("MissionId", "TowerId")
                         .IsUnique();
 
-                    b.ToTable("MissionTargets", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_MissionTargets_InspectionStatus", "\"InspectionStatus\" IN ('Pending', 'InProgress', 'Inspected', 'Skipped')");
-                        });
+                    b.ToTable("MissionTargets", (string)null);
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.Notification", b =>
@@ -3341,25 +3264,6 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                     b.Navigation("Ticket");
                 });
 
-            modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.MaterialLog", b =>
-                {
-                    b.HasOne("UavPms.OperationsService.Domain.Entities.User", "Logger")
-                        .WithMany()
-                        .HasForeignKey("LoggedBy")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("UavPms.OperationsService.Domain.Entities.MaintenanceTicket", "Ticket")
-                        .WithMany("MaterialLogs")
-                        .HasForeignKey("TicketId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Logger");
-
-                    b.Navigation("Ticket");
-                });
-
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.Mission", b =>
                 {
                     b.HasOne("UavPms.OperationsService.Domain.Entities.User", "Manager")
@@ -3867,8 +3771,6 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.MaintenanceTicket", b =>
                 {
                     b.Navigation("MaintenanceProofs");
-
-                    b.Navigation("MaterialLogs");
 
                     b.Navigation("Reworks");
                 });

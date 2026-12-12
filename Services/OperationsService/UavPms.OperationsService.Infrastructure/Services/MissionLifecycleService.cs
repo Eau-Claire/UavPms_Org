@@ -28,20 +28,17 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
     private readonly ICurrentUserServices _current;
     private readonly IMissionRealtimeNotifier? _notifier;
     private readonly IMediaUrlSigner _urlSigner;
-    private readonly DateTime? _missionProgressCutover;
 
     public MissionLifecycleService(
         ApplicationDbContext db,
         ICurrentUserServices current,
         IMissionRealtimeNotifier? notifier = null,
-        IMediaUrlSigner? urlSigner = null,
-        IConfiguration? configuration = null)
+        IMediaUrlSigner? urlSigner = null)
     {
         _db = db;
         _current = current;
         _notifier = notifier;
         _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
-        _missionProgressCutover = ProjectMissionProgressCutover.Read(configuration);
     }
 
     private async Task<Guid?> ResolveUserIdAsync(Guid? id, CancellationToken ct)
@@ -569,80 +566,6 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         }
     }
 
-    /// <summary>BE-REQ-216: giữ Inspected cho client cũ, không cho ghi hoặc ghi đè Skipped lịch sử.</summary>
-    public async Task<MissionTargetProgressDto> RecordTargetProgressAsync(Guid missionId, Guid towerId, string status, string? skipReason, CancellationToken ct)
-    {
-        var mission = await AccessibleMission(missionId, ct, graph: true, forWrite: true);
-        if (mission.Status != MissionStatus.InProgress)
-            throw new BusinessRuleException("INVALID_MISSION_STATE", $"Chỉ ghi tiến độ cột khi nhiệm vụ đang bay (hiện tại: {mission.Status}).");
-        EnsureAssignedInspectorOrAdmin(mission);
-
-        var target = mission.MissionTargets.SingleOrDefault(t => t.TowerId == towerId && !t.IsDeleted)
-            ?? throw new NotFoundException("MissionTarget", towerId);
-
-        const MissionTargetInspectionStatus newStatus = MissionTargetInspectionStatus.Inspected;
-        if (!string.Equals(status?.Trim(), nameof(MissionTargetInspectionStatus.Inspected), StringComparison.OrdinalIgnoreCase))
-            throw new BusinessRuleException(ConflictErrorCodes.InvalidTargetStatus, "Chỉ hỗ trợ ghi trạng thái 'Inspected'.");
-        if (ProjectMissionProgressCutover.IsActive(_missionProgressCutover))
-            throw new BusinessRuleException(ConflictErrorCodes.InvalidTargetStatus, "Tiến độ được ghi theo nhiệm vụ, không cập nhật từng cột.");
-        if (target.InspectionStatus == MissionTargetInspectionStatus.Skipped)
-            throw new BusinessRuleException(ConflictErrorCodes.InvalidTargetStatus, "Không được sửa bản ghi bỏ qua đã lưu trước đây.");
-
-        var oldValues = JsonSerializer.Serialize(new { TowerId = towerId, InspectionStatus = target.InspectionStatus.ToString(), SkipReason = target.Notes }, AuditJson);
-        target.InspectionStatus = newStatus;
-        target.Notes = null;
-        var newValues = JsonSerializer.Serialize(new { TowerId = towerId, InspectionStatus = newStatus.ToString(), SkipReason = target.Notes }, AuditJson);
-        Audit(mission.Id, "TARGET_INSPECTED", oldValues, newValues);
-
-        var towerCode = await _db.Towers.AsNoTracking().Where(t => t.Id == towerId).Select(t => t.TowerCode).FirstOrDefaultAsync(ct)
-            ?? $"#{target.Sequence}";
-        await SaveConcurrency(ct);
-
-        if (_notifier != null)
-        {
-            await _notifier.NotifyAsync(new MissionLifecycleEventDto
-            {
-                MissionId = mission.Id.ToString(),
-                Type = "TARGET_PROGRESS",
-                Status = mission.Status.ToString(),
-                Message = $"Cột {towerCode}: {newStatus}",
-                Reason = target.Notes,
-                ActorRole = MissionAssignment.InspectorRole,
-                ActorId = _current.UserId.ToString(),
-                ActorName = _current.Username ?? "Inspector",
-                ManagerId = mission.ManagerId.ToString(),
-                Timestamp = DateTime.UtcNow
-            }, ct);
-        }
-
-        var activeTargets = mission.MissionTargets.Where(t => !t.IsDeleted).ToList();
-        return new MissionTargetProgressDto
-        {
-            MissionId = mission.Id.ToString(),
-            TowerId = towerId.ToString(),
-            Sequence = target.Sequence,
-            Status = newStatus.ToString(),
-            SkipReason = target.Notes,
-            InspectedCount = activeTargets.Count(t => t.InspectionStatus == MissionTargetInspectionStatus.Inspected),
-            SkippedCount = activeTargets.Count(t => t.InspectionStatus == MissionTargetInspectionStatus.Skipped),
-            TotalTargets = activeTargets.Count
-        };
-    }
-
-    /// <summary>UC-MF03-04: chỉ Inspector được giao đã Accept (người bay) hoặc SystemAdmin ghi tiến độ cột.</summary>
-    private void EnsureAssignedInspectorOrAdmin(Mission m)
-    {
-        if (IsGlobal)
-            return;
-
-        var uid = _current.UserId;
-        var isAssignedInspector = RegionScope.HasRole(_current, UserRoles.Inspector) && m.ActiveAssignments().Any(a =>
-            a.UserId == uid && a.HasRole(MissionAssignment.InspectorRole) && a.ResponseStatus == MissionAssignmentResponse.Accepted);
-        if (!isAssignedInspector)
-            throw new ForbiddenException("TARGET_PROGRESS_INSPECTOR_ONLY");
-    }
-
-
     public async Task CompleteAsync(Guid missionId, CancellationToken ct)
     {
         var m = await AccessibleMission(missionId, ct, graph: true, forWrite: true, missingIsNotFound: true);
@@ -678,11 +601,8 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         await MissionResourceGuard.ReleaseUavAsync(_db, m.UavId, m.Id, ct);
         await MissionResourceGuard.EndActiveBookingsAsync(_db, m.Id, ResourceBookingStatus.Released, ct);
 
-        var captureAssignedRoute = ProjectMissionProgressCutover.IsActive(_missionProgressCutover);
-        if (!captureAssignedRoute)
-            RecordCompletedTargets(m);
-
-        await ReportSnapshotCapture.CaptureMissionAsync(_db, m, _current.UserId, ct, assignedRoute: captureAssignedRoute);
+        // BE-REQ-228: không ghi trạng thái từng cột; biên bản chỉ liệt kê tuyến/cột được giao.
+        await ReportSnapshotCapture.CaptureMissionAsync(_db, m, _current.UserId, ct);
         Audit(m.Id, "MISSION_COMPLETED");
         await SaveConcurrency(ct);
 
@@ -702,15 +622,6 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
             };
             await _notifier.NotifyAsync(eventDto, ct);
         }
-    }
-
-    private static void RecordCompletedTargets(Mission mission)
-    {
-        // Skipped lịch sử vẫn giữ lý do; tiến độ cột của dự án đọc từ mục tiêu nhiệm vụ Completed (BE-REQ-226 FR-007).
-        var completed = mission.MissionTargets
-            .Where(t => !t.IsDeleted && t.InspectionStatus != MissionTargetInspectionStatus.Skipped);
-        foreach (var target in completed)
-            target.InspectionStatus = MissionTargetInspectionStatus.Inspected;
     }
 
     public async Task<Mission> ConfirmMissionAsync(Guid missionId, string? reason, CancellationToken ct)
@@ -1137,9 +1048,9 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
 
         var cancellation = JsonSerializer.Serialize(new Dictionary<string, string>
         {
-            [ProjectMissionProgressCutover.PreviousStatus] = previousStatus.ToString()
+            [MissionProgressAudit.PreviousStatus] = previousStatus.ToString()
         }, AuditJson);
-        Audit(mission.Id, ProjectMissionProgressCutover.CancelledAudit, newValues: cancellation);
+        Audit(mission.Id, MissionProgressAudit.CancelledAudit, newValues: cancellation);
         if (!wasDraft)
             NotifyOnce(MemberIds(mission), mission, "MISSION_CANCELLED");
 

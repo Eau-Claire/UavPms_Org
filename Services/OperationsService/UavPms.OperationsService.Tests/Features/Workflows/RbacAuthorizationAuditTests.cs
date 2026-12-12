@@ -108,9 +108,8 @@ public class RbacAuthorizationAuditTests
         apiAssembly.GetType("UavPms.OperationsService.API.Controllers.AlertsController").Should().BeNull();
         apiAssembly.GetType("UavPms.OperationsService.API.Controllers.InspectionSchedulesController").Should().BeNull();
 
-        // SRS UC-MF03-04: tiến độ từng cột chỉ Inspector được giao và SystemAdmin.
-        GetRoles(typeof(MissionController), nameof(MissionController.RecordTargetProgress))
-            .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Inspector });
+        // BE-REQ-228 FR-001: không còn route ghi tiến độ từng cột.
+        typeof(MissionController).GetMethod("RecordTargetProgress").Should().BeNull();
 
         GetRoles(typeof(MaintenanceTicketController), nameof(MaintenanceTicketController.UpdateStatus))
             .Should().BeEquivalentTo(new[] { UserRoles.SystemAdmin, UserRoles.Manager, UserRoles.Technician });

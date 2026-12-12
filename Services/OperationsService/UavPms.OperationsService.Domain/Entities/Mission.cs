@@ -24,7 +24,6 @@ public class Mission : BaseEntity
     public string Description { get; set; } = string.Empty;
     public Guid? ProjectId { get; set; }
     public Guid? RegionId { get; set; }
-    public Guid? ScheduleId { get; set; }
     public MissionType MissionType { get; set; } = MissionType.AdHoc;
     public string? TriggerReason { get; set; }
     public DateTime? PlannedStart { get; set; }

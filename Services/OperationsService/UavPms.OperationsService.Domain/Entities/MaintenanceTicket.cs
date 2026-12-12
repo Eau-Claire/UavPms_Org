@@ -38,7 +38,6 @@ public class MaintenanceTicket : BaseEntity
     public virtual User? Technician { get; set; }
 
     public virtual ICollection<MaintenanceProof> MaintenanceProofs { get; set; } = new List<MaintenanceProof>();
-    public virtual ICollection<MaterialLog> MaterialLogs { get; set; } = new List<MaterialLog>();
     public virtual ICollection<MaintenanceTicketRework> Reworks { get; set; } = new List<MaintenanceTicketRework>();
     
     #region Rich Domain Methods

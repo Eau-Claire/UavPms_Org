@@ -22,8 +22,7 @@ public sealed class LocalInspectionEvaluationClient(
         var result = DetectionEvaluationEngine.Evaluate(
             request.CategoryCode, request.Confidence, request.IsEmergencyClass, thresholds);
         return new DetectionEvaluationResult(
-            result.Severity.ToString(), result.RiskLevel.ToString(), result.PriorityScore,
-            result.RequiresImmediateAlert, result.Reason);
+            result.Severity.ToString(), result.RiskLevel.ToString(), result.PriorityScore, result.Reason);
     }
 
     private async Task<EvaluationThresholdOptions> ResolveThresholdsAsync(CancellationToken cancellationToken)
@@ -34,7 +33,6 @@ public sealed class LocalInspectionEvaluationClient(
         var settings = await systemSettingService.GetAiEvaluationSettingsAsync(cancellationToken);
         var candidate = new EvaluationThresholdOptions
         {
-            EmergencyConfidenceThreshold = settings.EmergencyConfidenceThreshold,
             CriticalScoreThreshold = settings.CriticalScoreThreshold,
             HighScoreThreshold = settings.HighScoreThreshold,
             MediumScoreThreshold = settings.MediumScoreThreshold,

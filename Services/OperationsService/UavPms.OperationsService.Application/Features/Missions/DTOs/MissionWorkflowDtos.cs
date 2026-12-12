@@ -48,21 +48,6 @@ public record ReviewDetectionRequest(
     Guid? TowerId = null,
     Guid? SpanId = null);
 
-/// <summary>BE-REQ-216: chỉ chấp nhận Inspected. SkipReason giữ để tương thích DTO cũ.</summary>
-public record RecordTargetProgressRequest(string Status, string? SkipReason = null);
-
-public class MissionTargetProgressDto
-{
-    public string MissionId { get; set; } = string.Empty;
-    public string TowerId { get; set; } = string.Empty;
-    public int Sequence { get; set; }
-    public string Status { get; set; } = string.Empty;
-    public string? SkipReason { get; set; }
-    public int InspectedCount { get; set; }
-    public int SkippedCount { get; set; }
-    public int TotalTargets { get; set; }
-}
-
 public class ReviewDetectionResultDto
 {
     public string DetectionId { get; set; } = string.Empty;
@@ -70,7 +55,6 @@ public class ReviewDetectionResultDto
     public string Status { get; set; } = string.Empty;
     public string? ReviewNotes { get; set; }
     public string? MaintenanceTaskId { get; set; }
-    public string? EmergencyAlertId { get; set; }
     public double? NewAssetHealthScore { get; set; }
     public DateTime ReviewedAt { get; set; }
 }

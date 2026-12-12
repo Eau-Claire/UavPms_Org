@@ -13,7 +13,7 @@ internal static class ReportSnapshotCapture
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     internal static async Task<Report?> CaptureMissionAsync(ApplicationDbContext db, Mission mission, Guid actor,
-        CancellationToken ct, int version = 1, bool assignedRoute = false)
+        CancellationToken ct, int version = 1)
     {
         if (mission.MissionCode.StartsWith(MissionCodes.StandalonePrefix, StringComparison.OrdinalIgnoreCase))
             return null;
@@ -27,10 +27,8 @@ internal static class ReportSnapshotCapture
             .Select(a => new { a.AssignmentRole, a.User!.FullName }).ToListAsync(ct);
         var targets = await db.Set<MissionTarget>().AsNoTracking()
             .Where(t => t.MissionId == mission.Id && !t.IsDeleted).OrderBy(t => t.Sequence)
-            .Select(t => new { t.Id, t.Tower!.TowerCode, Line = t.Tower.TransmissionLine == null ? null : t.Tower.TransmissionLine.LineCode, t.InspectionStatus })
+            .Select(t => new { t.Id, t.Tower!.TowerCode, Line = t.Tower.TransmissionLine == null ? null : t.Tower.TransmissionLine.LineCode })
             .ToListAsync(ct);
-        // Lần Complete chưa SaveChanges: dùng trạng thái tracked để snapshot được ghi cùng giao dịch.
-        var trackedTargetStatuses = mission.MissionTargets.ToDictionary(t => t.Id, t => t.InspectionStatus);
         // BE-REQ-226: không còn snapshot span theo nhiệm vụ; lấy span có cả hai đầu là cột mục tiêu tại thời điểm chụp.
         var targetTowerIds = db.Set<MissionTarget>().Where(t => t.MissionId == mission.Id && !t.IsDeleted).Select(t => t.TowerId);
         var spans = await db.Spans.AsNoTracking()
@@ -58,12 +56,9 @@ internal static class ReportSnapshotCapture
             ["Khuyết tật đã xác nhận"] = defects.Select(x => $"{x.Name} | {x.Tower ?? x.Span ?? "Chưa ghi nhận tài sản"} | Mã lỗi: {x.Id}").ToArray(),
             ["Minh chứng"] = media.Select(x => $"{x.Id} | AI: {MediaText(x.AiProcessingStatus)} | Thẩm định: {MediaText(x.ReviewStatus)}").ToArray()
         };
-        if (assignedRoute)
-            sections[ProjectMissionProgressCutover.AssignedRouteSection] = targets
-                .Select(x => string.IsNullOrWhiteSpace(x.Line) ? x.TowerCode : $"{x.Line} / {x.TowerCode}").ToArray();
-        else
-            sections["Cột điện và kết quả kiểm tra"] = targets
-                .Select(x => $"{x.Line} / {x.TowerCode}: {TargetText(trackedTargetStatuses.GetValueOrDefault(x.Id, x.InspectionStatus))}").ToArray();
+        // BE-REQ-228: không kiểm tra từng cột nên biên bản chỉ liệt kê tuyến/cột được giao, không kèm kết quả.
+        sections[MissionProgressAudit.AssignedRouteSection] = targets
+            .Select(x => string.IsNullOrWhiteSpace(x.Line) ? x.TowerCode : $"{x.Line} / {x.TowerCode}").ToArray();
 
         var report = AddReport(db, ReportType.MissionAudit, mission.Id, mission.RegionId, actor, date, defects.Count, sections, version);
         report.ReportMissions.Add(new ReportMission { MissionId = mission.Id, AddedAt = new DateTimeOffset(date) });
@@ -138,12 +133,6 @@ internal static class ReportSnapshotCapture
         MissionAssignment.AnalystRole => "Chuyên viên phân tích",
         MissionAssignment.TechnicianRole => "Kỹ thuật viên",
         _ => value
-    };
-    private static string TargetText(MissionTargetInspectionStatus status) => status switch
-    {
-        MissionTargetInspectionStatus.Inspected => "Đã kiểm tra",
-        MissionTargetInspectionStatus.Skipped => "Bỏ qua",
-        _ => "Chưa kiểm tra"
     };
 }
 

@@ -49,7 +49,6 @@ public class ReviewMissionAiDetectionCommandHandler
         IMissionAccessPolicy accessPolicy,
         IGenericRepository<OutboxMessage> outboxRepository,
         IEventPublisher eventPublisher,
-        IGenericRepository<EmergencyAlert>? alertRepository = null,
         IGenericRepository<MaintenanceTicket>? ticketRepository = null,
         IGenericRepository<Mission>? missionRepository = null,
         ISystemSettingService? systemSettingService = null,

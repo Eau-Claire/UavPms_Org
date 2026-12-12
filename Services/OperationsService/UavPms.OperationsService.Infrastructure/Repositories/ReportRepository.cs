@@ -18,11 +18,8 @@ namespace UavPms.OperationsService.Infrastructure.Repositories;
 
 public class ReportRepository : GenericRepository<Report>, IReportRepository
 {
-    private readonly DateTime? _missionProgressCutover;
-
-    public ReportRepository(ApplicationDbContext context, IConfiguration? configuration = null) : base(context)
+    public ReportRepository(ApplicationDbContext context) : base(context)
     {
-        _missionProgressCutover = ProjectMissionProgressCutover.Read(configuration);
     }
 
     /// <summary>
@@ -146,7 +143,7 @@ public class ReportRepository : GenericRepository<Report>, IReportRepository
             if (latest == null)
                 throw new BusinessRuleException(ConflictErrorCodes.ReportSourceUnavailable, "Nhiệm vụ chưa có biên bản phiên bản đầu.");
             var revision = await ReportSnapshotCapture.CaptureMissionAsync(_context, mission, current.UserId, ct,
-                latest.Value + 1, ProjectMissionProgressCutover.IsActive(_missionProgressCutover))
+                latest.Value + 1)
                 ?? throw new BusinessRuleException(ConflictErrorCodes.ReportSourceUnavailable, "Không lập được phiên bản biên bản mới.");
             await _context.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);

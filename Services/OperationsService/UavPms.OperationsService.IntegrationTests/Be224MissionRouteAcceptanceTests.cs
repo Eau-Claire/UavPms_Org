@@ -51,7 +51,7 @@ public sealed class Be224MissionRouteAcceptanceTests(PostgresFixture pg)
                 ["Jwt:Issuer"] = Be101ApiFactory.JwtIssuer,
                 ["Jwt:Audience"] = Be101ApiFactory.JwtAudience,
                 ["RunMigrations"] = "false",
-                ["InspectionProjects:MissionProgressCutoverUtc"] = DateTimeOffset.UtcNow.AddMinutes(-30).ToString("O")
+                ["InspectionProjects:MissionProgressCutoverUtc"] = DateTimeOffset.UtcNow.AddMinutes(-30).ToString("O") // BE-REQ-228: cấu hình cũ bị bỏ qua
             }));
             builder.ConfigureServices(services => services.RemoveAll<IHostedService>());
         });
@@ -59,16 +59,14 @@ public sealed class Be224MissionRouteAcceptanceTests(PostgresFixture pg)
         using var member = factory.CreateClient();
         member.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Be101World.Token(inspector, UserRoles.Inspector));
         using var write = await member.PutAsJsonAsync($"{missionUrl}/targets/{tower}/inspection", new { status = "Inspected" });
-        Assert.Equal(HttpStatusCode.Conflict, write.StatusCode);
-        Assert.Equal("INVALID_TARGET_STATUS", (await write.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
+        // BE-REQ-228 FR-001: route ghi tiến độ từng cột đã gỡ.
+        Assert.Contains(write.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
         Assert.False(await db.AuditLogs.AnyAsync(a => a.RecordId == mission.Id && a.ActionType == "TARGET_INSPECTED"));
         using var complete = await member.PostAsync($"{missionUrl}/complete", null);
         Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
         using var detail = await member.GetAsync(missionUrl);
         var data = (await detail.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
-        Assert.False(data.GetProperty("showsTowerProgress").GetBoolean());
-        Assert.Equal(MissionTargetInspectionStatus.Pending, await db.MissionTargets.AsNoTracking()
-            .Where(t => t.MissionId == mission.Id && t.TowerId == tower).Select(t => t.InspectionStatus).SingleAsync());
+        Assert.False(data.TryGetProperty("showsTowerProgress", out _));
 
         var report = await db.Reports.AsNoTracking().SingleAsync(r => r.SourceId == mission.Id);
         using var snapshot = JsonDocument.Parse(report.Snapshot!);

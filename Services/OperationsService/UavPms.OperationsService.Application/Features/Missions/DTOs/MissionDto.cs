@@ -7,7 +7,6 @@ public class MissionDto
     public Guid Id { get; set; }
     public string MissionCode { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
-    public string RouteData { get; set; } = string.Empty;
     public Guid AssignedToUserId { get; set; }
     public string AssignedToEmail { get; set; } = string.Empty;
     public string DroneCode { get; set; } = string.Empty;
@@ -20,11 +19,9 @@ public class MissionDto
     public string? ProjectName { get; set; }
     public Guid? RegionId { get; set; }
     public string? RegionName { get; set; }
-    public Guid? ScheduleId { get; set; }
     /// <summary>Hồ sơ tiền nhiệm vụ (MF01) sinh ra nhiệm vụ; null khi tạo tay hoặc đã gỡ lúc hủy nhiệm vụ.</summary>
     public Guid? PreMissionAssessmentId { get; set; }
     public string? PreMissionAssessmentCode { get; set; }
-    public string? ScheduleName { get; set; }
     public string MissionType { get; set; } = string.Empty;
     public string Priority { get; set; } = "Normal";
     public string Objective { get; set; } = "PeriodicInspection";
@@ -43,7 +40,6 @@ public class MissionDto
     public Guid? ManagerId { get; set; }
     public string ManagerEmail { get; set; } = string.Empty;
     public List<MissionTargetDto> Targets { get; set; } = new();
-    public bool ShowsTowerProgress { get; set; } = true;
     public string? AssignedToUsername { get; set; }
     public Guid? DroneId { get; set; }
     public DateTime? ConfirmationDeadline { get; set; }
@@ -59,7 +55,6 @@ public class MissionTargetDto
     public Guid TowerId { get; set; }
     public string TowerCode { get; set; } = string.Empty;
     public int Sequence { get; set; }
-    public string InspectionStatus { get; set; } = string.Empty;
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public Guid? RegionId { get; set; }

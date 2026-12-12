@@ -55,7 +55,6 @@ public class ProcessAiAnalysisResultCommandHandler
         IGenericRepository<OutboxMessage> outboxRepository,
         ILogger<ProcessAiAnalysisResultCommandHandler> logger,
         ISystemSettingService systemSettingService,
-        IGenericRepository<EmergencyAlert>? alertRepo = null,
         IMissionTowerLocator? towerLocator = null,
         IFrameGpsReader? frameGpsReader = null)
     {

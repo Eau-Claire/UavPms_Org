@@ -3,7 +3,7 @@ using UavPms.Shared.Contracts.Settings;
 
 namespace UavPms.OperationsService.Application.Features.Gis.Infrastructure;
 
-/// <summary>Bản đồ hạ tầng: khu vực → tuyến dây → cột điện &amp; khoảng cột, kèm bất thường và cảnh báo đang mở.</summary>
+/// <summary>Bản đồ hạ tầng: khu vực → tuyến dây → cột điện &amp; khoảng cột, kèm bất thường (cờ isEmergency theo loại lỗi).</summary>
 public record GisInfrastructureQuery(Guid? AdministrativeAreaId) : IRequest<GisInfrastructureResponse>;
 
 public record GisInfrastructureResponse(IReadOnlyList<GisTowerDto> Towers)
@@ -11,7 +11,6 @@ public record GisInfrastructureResponse(IReadOnlyList<GisTowerDto> Towers)
     public IReadOnlyList<GisLineDto> Lines { get; init; } = [];
     public IReadOnlyList<GisSpanDto> Spans { get; init; } = [];
     public IReadOnlyList<GisAnomalyDto> Anomalies { get; init; } = [];
-    public IReadOnlyList<GisAlertDto> Alerts { get; init; } = [];
 }
 
 public record GisTowerDto(
@@ -67,24 +66,6 @@ public record GisAnomalyDto(
     double AnchorLongitude = 0,
     bool IsEmergency = false);
 
-public record GisAlertDto(
-    Guid Id,
-    Guid AnomalyId,
-    Guid? TowerId,
-    string? TowerCode,
-    double Latitude,
-    double Longitude,
-    string Status,
-    string Priority,
-    string Title,
-    DateTime TriggeredAt,
-    string TargetAssetType = "Tower",
-    Guid? SpanId = null,
-    string? SpanCode = null,
-    Guid? TransmissionLineId = null,
-    double AnchorLatitude = 0,
-    double AnchorLongitude = 0,
-    bool IsEmergency = false);
 
 public interface IGisRepository
 {

@@ -17,7 +17,6 @@ public record TokenSettingsDto(
 );
 
 public record AiEvaluationSettingsDto(
-    double EmergencyConfidenceThreshold = 0.80,
     int CriticalScoreThreshold = 90,
     int HighScoreThreshold = 75,
     int MediumScoreThreshold = 50,

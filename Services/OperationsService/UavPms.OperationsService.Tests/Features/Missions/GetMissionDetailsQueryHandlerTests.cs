@@ -17,7 +17,7 @@ public class GetMissionDetailsQueryHandlerTests
         var tower = new Tower { Id = Guid.NewGuid(), RegionId = Guid.NewGuid(), TowerCode = "A-1", Geom = new Point(106.8, 10.84) { SRID = 4326 } };
         var mission = new Mission { Id = missionId, MissionTargets = new List<MissionTarget>
         {
-            new() { TowerId = tower.Id, Tower = tower, Sequence = 2, InspectionStatus = MissionTargetInspectionStatus.Pending }
+            new() { TowerId = tower.Id, Tower = tower, Sequence = 2 }
         }};
         var repository = new Mock<IMissionRepository>();
         repository.Setup(x => x.GetMissionDetailsByIdAsync(missionId)).ReturnsAsync(mission);

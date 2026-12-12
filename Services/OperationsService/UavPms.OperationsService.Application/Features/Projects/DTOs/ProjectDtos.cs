@@ -25,16 +25,16 @@ public record CompleteInspectionProjectRequest(string? EarlyCloseReason = null);
 
 public record CancelInspectionProjectRequest(string? Reason = null);
 
+/// <summary>BE-REQ-228 FR-003: tiến độ dự án chỉ theo nhiệm vụ; MissionProgressPercent null khi chưa có nhiệm vụ đủ điều kiện.</summary>
 public abstract record ProjectProgressDto
 {
-    public string ProgressBasis { get; init; } = "tower";
-    public int? CompletedMissionCount { get; init; }
-    public int? EligibleMissionCount { get; init; }
-    public int? CancelledMissionCount { get; init; }
-    public int? DraftMissionCount { get; init; }
+    public int CompletedMissionCount { get; init; }
+    public int EligibleMissionCount { get; init; }
+    public int CancelledMissionCount { get; init; }
+    public int DraftMissionCount { get; init; }
     public double? MissionProgressPercent { get; init; }
-    public bool? CanComplete { get; init; }
-    public bool? RequiresScopeReductionReason { get; init; }
+    public bool CanComplete { get; init; }
+    public bool RequiresScopeReductionReason { get; init; }
 }
 
 public record InspectionProjectDto(
@@ -55,9 +55,7 @@ public record InspectionProjectDto(
     string? EarlyCloseReason,
     DateTime? ClosedAt,
     Guid? ClosedById,
-    int TotalScopeTowerCount,
-    int InspectedTowerCount,
-    double ProgressPercent,
+    int TowerCount,
     int ActiveMissionCount,
     DateTime CreatedAt,
     DateTime? UpdatedAt) : ProjectProgressDto;
@@ -68,9 +66,7 @@ public record ProjectTowerDto(
     Guid? TransmissionLineId,
     string? TransmissionLineCode,
     int SequenceOrder,
-    string? TowerType,
-    bool IsInspected,
-    DateTime? LastConfirmedAt);
+    string? TowerType);
 
 public record ProjectMissionSummaryDto(
     Guid Id,
@@ -99,9 +95,7 @@ public record InspectionProjectDetailDto(
     string? EarlyCloseReason,
     DateTime? ClosedAt,
     Guid? ClosedById,
-    int TotalScopeTowerCount,
-    int InspectedTowerCount,
-    double ProgressPercent,
+    int TowerCount,
     int ActiveMissionCount,
     DateTime CreatedAt,
     DateTime? UpdatedAt,

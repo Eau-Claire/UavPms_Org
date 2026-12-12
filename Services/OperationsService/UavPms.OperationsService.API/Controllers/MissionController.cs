@@ -30,18 +30,15 @@ public class MissionController : ControllerBase
     private readonly ISender _mediator;
     private readonly IMissionLifecycleService? _lifecycle;
     private readonly IPreMissionAssessmentService? _assessments;
-    private readonly IConfiguration? _configuration;
 
     public MissionController(
         ISender mediator,
         IMissionLifecycleService? lifecycle = null,
-        IPreMissionAssessmentService? assessments = null,
-        IConfiguration? configuration = null)
+        IPreMissionAssessmentService? assessments = null)
     {
         _mediator = mediator;
         _lifecycle = lifecycle;
         _assessments = assessments;
-        _configuration = configuration;
     }
 
     /// <summary>Nội dung nhiệm vụ nháp (tạo từ hồ sơ tiền nhiệm vụ với saveAsDraft) để mở lại màn hình sửa.</summary>
@@ -140,21 +137,6 @@ public class MissionController : ControllerBase
 
         var checkIn = await _lifecycle!.CheckInAsync(id, request?.Latitude, request?.Longitude, ct);
         return Ok(new ApiResponse(true, "Checked in", MapCheckIn(checkIn)));
-    }
-
-    [HttpPut("{id:guid}/targets/{towerId:guid}/inspection")]
-    // BE-REQ-216: route tương thích chỉ nhận Inspected; FE mới không dùng để kết thúc chuyến.
-    [Authorize(Roles = UserRoles.AdminInspector)]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> RecordTargetProgress(Guid id, Guid towerId, [FromBody] RecordTargetProgressRequest request, CancellationToken ct)
-    {
-        var progress = await _lifecycle!.RecordTargetProgressAsync(id, towerId, request.Status, request.SkipReason, ct);
-        return Ok(new ApiResponse(true, "Target progress recorded", progress));
     }
 
     [HttpPost("{id:guid}/assignments/accept")]
@@ -445,7 +427,7 @@ public class MissionController : ControllerBase
         if (!TryValidateModel(request))
             return ValidationProblem(ModelState);
         var command = new UpdateMissionCommand(
-            id, request.Title, request.RouteData, request.AssignedToUserId, request.DroneCode, request.Status, request.Description);
+            id, request.Title, request.AssignedToUserId, request.DroneCode, request.Status, request.Description);
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(new ApiResponse(true, "Mission updated successfully", result));
     }
@@ -525,8 +507,6 @@ public class MissionController : ControllerBase
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(new GetMissionDetailsQuery(id), cancellationToken);
-        result.ShowsTowerProgress = ProjectMissionProgressCutover.ShowsTowerProgress(
-            _configuration, result.Status, result.ActualCompleted);
         return Ok(new ApiResponse<MissionDto>(true, "Mission details retrieved successfully", result));
     }
 
@@ -666,7 +646,6 @@ public record SendCommunicationRequest(string Message);
 
 public record UpdateMissionRequest(
     string Title,
-    string RouteData,
     Guid AssignedToUserId,
     string DroneCode,
     string Status,

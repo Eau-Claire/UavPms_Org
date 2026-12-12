@@ -21,17 +21,6 @@ x-service-environment: &service-environment
   AIService__ServiceKey: ${AIService_ServiceKey}
   InternalServices__SharedKey: ${INTERNAL_SERVICES_SHARED_KEY:-}
 
-  # Demo AI worker (no real model deployed yet): results go through the real callback path, so anomalies,
-  # alerts and notifications are stored for real. Defaults to false on production so it never competes with
-  # the real AI worker/bridge on ai.analysis.server.* queues.
-  MockAI__Enabled: ${MOCK_AI_ENABLED:-false}
-  MockAI__CategoryCode: ${MOCK_AI_CATEGORY_CODE:-}
-  MockAI__Confidence: ${MOCK_AI_CONFIDENCE:-}
-  MockAI__MaxDetections: ${MOCK_AI_MAX_DETECTIONS:-3}
-  MockAI__EmergencyRate: ${MOCK_AI_EMERGENCY_RATE:-0.2}
-  MockAI__ImageConcurrency: ${MOCK_AI_IMAGE_CONCURRENCY:-2}
-  MockAI__VideoConcurrency: ${MOCK_AI_VIDEO_CONCURRENCY:-1}
-
   # Media object storage (MinIO S3 API, not the 9001 console). Credentials live only in the server .env.
   Minio__Endpoint: ${MINIO_ENDPOINT:-}
   Minio__AccessKey: ${MINIO_ACCESS_KEY:-}

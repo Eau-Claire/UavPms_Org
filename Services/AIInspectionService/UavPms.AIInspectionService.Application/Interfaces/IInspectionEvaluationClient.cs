@@ -4,7 +4,6 @@ public record DetectionEvaluationResult(
     string Severity,
     string RiskLevel,
     int PriorityScore,
-    bool RequiresImmediateAlert,
     string Reason);
 
 public record DetectionEvaluationRequest(

@@ -19,7 +19,7 @@ public class DynamicThresholdTests
     [Fact]
     public async Task ThresholdsFromSystemSettings_OverrideStaticOptions()
     {
-        var response = await Evaluate(new AiEvaluationSettingsDto(0.8, 50, 40, 30, 45, 55));
+        var response = await Evaluate(new AiEvaluationSettingsDto(50, 40, 30, 45, 55));
 
         response.Severity.Should().Be("Critical");
         response.PriorityScore.Should().Be(52);
@@ -29,7 +29,7 @@ public class DynamicThresholdTests
     public async Task MissingOrInvalidThresholds_FallBackToStaticOptions()
     {
         (await Evaluate(null)).Severity.Should().Be("Medium");
-        (await Evaluate(new AiEvaluationSettingsDto(1.5, 50, 40, 30, 45, 55))).Severity.Should().Be("Medium");
+        (await Evaluate(new AiEvaluationSettingsDto(50, 40, 30, 150, 55))).Severity.Should().Be("Medium");
     }
 
     private static Task<DetectionEvaluationResult> Evaluate(AiEvaluationSettingsDto? thresholds)

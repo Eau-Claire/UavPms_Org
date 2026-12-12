@@ -47,7 +47,6 @@ public class ListMissionsQueryHandler : IRequestHandler<ListMissionsQuery, Pagin
             PreMissionAssessmentCode = mission.PreMissionAssessmentId is Guid assessmentId
                 ? AssessmentMappingExtensions.AssessmentCode(assessmentId)
                 : null,
-            RouteData = string.Empty,
             AssignedToUserId = mission.PrimaryInspectorId() ?? Guid.Empty,
             AssignedToEmail = mission.PrimaryInspector()?.Email ?? string.Empty,
             DroneCode = string.Empty,

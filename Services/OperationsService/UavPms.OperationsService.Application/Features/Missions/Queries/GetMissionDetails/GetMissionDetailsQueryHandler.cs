@@ -39,7 +39,6 @@ public class GetMissionDetailsQueryHandler : IRequestHandler<GetMissionDetailsQu
             PreMissionAssessmentCode = mission.PreMissionAssessmentId is Guid assessmentId
                 ? AssessmentMappingExtensions.AssessmentCode(assessmentId)
                 : null,
-            RouteData = string.Empty,
             AssignedToUserId = mission.PrimaryInspectorId() ?? Guid.Empty,
             AssignedToEmail = mission.PrimaryInspector()?.Email ?? string.Empty,
             DroneCode = mission.Uav?.UavCode ?? string.Empty,
@@ -52,8 +51,6 @@ public class GetMissionDetailsQueryHandler : IRequestHandler<GetMissionDetailsQu
             ProjectName = mission.Project?.Name,
             RegionId = mission.RegionId,
             RegionName = mission.Region?.Name,
-            ScheduleId = mission.ScheduleId,
-            ScheduleName = null, // Compatibility field; the legacy schedules table is retired.
             MissionType = mission.MissionType.ToString(),
             TriggerReason = mission.TriggerReason,
             PlannedStart = mission.PlannedStart,
@@ -80,7 +77,6 @@ public class GetMissionDetailsQueryHandler : IRequestHandler<GetMissionDetailsQu
                     TowerId = target.TowerId,
                     TowerCode = target.Tower?.TowerCode ?? string.Empty,
                     Sequence = target.Sequence,
-                    InspectionStatus = target.InspectionStatus.ToString(),
                     Latitude = target.Tower?.Geom?.Coordinate.Y,
                     Longitude = target.Tower?.Geom?.Coordinate.X,
                     RegionId = target.Tower?.RegionId

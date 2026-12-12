@@ -160,7 +160,7 @@ public class Phase4ResourceAndScopeTests
         var unitOfWork = new UnitOfWork(db);
         var handler = new UpdateMissionCommandHandler(missionRepo, userRepo.Object, uavRepo.Object, unitOfWork, user.Object);
 
-        var act = async () => await handler.Handle(new UpdateMissionCommand(mission.Id, "Updated Title", "Updated Route", Guid.NewGuid(), "UAV-1", "Draft", "Updated Desc"), CancellationToken.None);
+        var act = async () => await handler.Handle(new UpdateMissionCommand(mission.Id, "Updated Title", Guid.NewGuid(), "UAV-1", "Draft", "Updated Desc"), CancellationToken.None);
 
         await act.Should().ThrowAsync<ForbiddenException>()
             .WithMessage("REGION_MANAGEMENT_SCOPE_REQUIRED");
@@ -193,7 +193,7 @@ public class Phase4ResourceAndScopeTests
         var unitOfWork = new UnitOfWork(db);
         var handler = new UpdateMissionCommandHandler(missionRepo, userRepo.Object, uavRepo.Object, unitOfWork, user.Object);
 
-        var act = async () => await handler.Handle(new UpdateMissionCommand(mission.Id, "Updated Title", "Updated Route", Guid.NewGuid(), "UAV-1", "InProgress", "Updated Desc"), CancellationToken.None);
+        var act = async () => await handler.Handle(new UpdateMissionCommand(mission.Id, "Updated Title", Guid.NewGuid(), "UAV-1", "InProgress", "Updated Desc"), CancellationToken.None);
 
         await act.Should().ThrowAsync<BusinessRuleException>()
             .WithMessage("MISSION_IMMUTABLE_AFTER_START");

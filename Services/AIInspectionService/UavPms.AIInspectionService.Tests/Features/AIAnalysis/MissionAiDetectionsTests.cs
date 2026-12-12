@@ -272,7 +272,6 @@ public class MissionAiDetectionsTests
             AccessPolicyStub.AllowAll(),
             null!,
             null!,
-            null,
             ticketRepoMock.Object,
             missionRepoMock.Object);
 
@@ -289,7 +288,6 @@ public class MissionAiDetectionsTests
         confirmResult.ValidationStatus.Should().Be("Confirmed");
         confirmResult.TowerId.Should().Be(towerId);
         confirmResult.AnalystFeedback.Should().Be("{\"rootCause\":\"Flashover\"}");
-        confirmResult.EmergencyAlertId.Should().BeNull(); // FR-013: không sinh cảnh báo legacy
         confirmResult.MaintenanceTaskId.Should().NotBeNullOrEmpty();
 
         tickets.Should().ContainSingle(t =>
@@ -318,7 +316,6 @@ public class MissionAiDetectionsTests
         }, CancellationToken.None);
 
         rejected.ValidationStatus.Should().Be("Rejected");
-        rejected.EmergencyAlertId.Should().BeNull();
         tickets.Should().NotContain(t => t.AnomalyId == anomalyToReject.Id);
     }
 }

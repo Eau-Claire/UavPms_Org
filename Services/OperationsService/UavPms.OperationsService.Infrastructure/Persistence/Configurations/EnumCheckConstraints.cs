@@ -23,7 +23,6 @@ internal static class EnumCheckConstraints
         Check<MissionAssignment>(modelBuilder, "CK_MissionAssignments_ResponseStatus", In<MissionAssignmentResponse>("ResponseStatus"));
         Check<MissionAssignment>(modelBuilder, "CK_MissionAssignments_Status", In<MissionAssignmentStatus>("Status"));
         Check<MissionCheckIn>(modelBuilder, "CK_MissionCheckIns_Status", In<MissionCheckInStatus>("Status"));
-        Check<MissionTarget>(modelBuilder, "CK_MissionTargets_InspectionStatus", In<MissionTargetInspectionStatus>("InspectionStatus"));
         Check<Mission>(modelBuilder, "CK_Missions_MissionType", In<MissionType>("MissionType"));
         Check<Mission>(modelBuilder, "CK_Missions_Objective", In<InspectionObjective>("Objective"));
         Check<PreMissionAssessmentDrone>(modelBuilder, "CK_PreMissionAssessmentDrones_OperationalAvailabilityStatus", In<ResourceAvailabilityStatus>("OperationalAvailabilityStatus"));

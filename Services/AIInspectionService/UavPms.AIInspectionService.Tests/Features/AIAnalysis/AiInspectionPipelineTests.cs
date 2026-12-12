@@ -335,14 +335,12 @@ public class AiInspectionPipelineTests
                     "Medium",
                     "PlannedReview",
                     70,
-                    false,
                     "Unit test evaluation"))),
             Mock.Of<IEventPublisher>(),
             new GenericRepository<OutboxMessage>(context),
             Mock.Of<ILogger<ProcessAiAnalysisResultCommandHandler>>(),
             new UavPms.AIInspectionService.Infrastructure.Services.SystemSettingService(
-                context, Mock.Of<ILogger<UavPms.AIInspectionService.Infrastructure.Services.SystemSettingService>>()),
-            new GenericRepository<EmergencyAlert>(context));
+                context, Mock.Of<ILogger<UavPms.AIInspectionService.Infrastructure.Services.SystemSettingService>>()));
 
     private static ApplicationDbContext CreateContext()
     {

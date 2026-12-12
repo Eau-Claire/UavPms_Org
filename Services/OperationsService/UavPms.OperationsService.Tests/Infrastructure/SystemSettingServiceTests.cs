@@ -157,7 +157,7 @@ public class SystemSettingServiceTests
         // Arrange
         await using var db = CreateContext();
         db.SystemSettings.AddRange(
-            new SystemSetting { Key = SettingKeys.AiEmergencyConfidenceThreshold, Value = "0.85", Category = "AI" },
+            new SystemSetting { Key = SettingKeys.AiEmergencyWeight, Value = "40", Category = "AI" },
             new SystemSetting { Key = SettingKeys.AiHighScoreThreshold, Value = "80", Category = "AI" }
         );
         await db.SaveChangesAsync();
@@ -169,7 +169,7 @@ public class SystemSettingServiceTests
         var dto = await service.GetAiEvaluationSettingsAsync();
 
         // Assert
-        dto.EmergencyConfidenceThreshold.Should().Be(0.85);
+        dto.EmergencyWeight.Should().Be(40);
         dto.HighScoreThreshold.Should().Be(80);
         dto.CriticalScoreThreshold.Should().Be(90); // Default fallback
     }

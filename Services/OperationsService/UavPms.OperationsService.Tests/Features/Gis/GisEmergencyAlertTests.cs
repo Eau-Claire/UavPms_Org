@@ -12,13 +12,13 @@ using UavPms.OperationsService.Infrastructure.Repositories;
 namespace UavPms.OperationsService.Tests.Features.Gis;
 
 /// <summary>
-/// "Cảnh báo khẩn cấp" trên bản đồ GIS là sự cố mở có isEmergency == true theo AnomalySeverityRules.IsEmergency
-/// (BE-REQ-210 Q1 Option A: bỏ SeverityWeight >= 4, bỏ HasEmergencyTicket, và không đọc bảng EmergencyAlert legacy).
+/// Mức khẩn trên bản đồ GIS là cờ isEmergency của từng sự cố theo AnomalySeverityRules.IsEmergency
+/// (BE-REQ-210 Q1 Option A; BE-REQ-228 FR-008 bỏ lớp alerts[] riêng).
 /// </summary>
 public class GisEmergencyAlertTests
 {
     [Fact]
-    public async Task Alerts_are_open_emergency_anomalies_not_legacy_alert_rows()
+    public async Task Anomalies_carry_emergency_flag_from_category_not_ticket_priority()
     {
         var user = new Mock<ICurrentUserServices>();
         user.SetupGet(u => u.UserId).Returns(Guid.NewGuid());
@@ -50,17 +50,12 @@ public class GisEmergencyAlertTests
         var repository = new GisRepository(context, new GeographicAccessFilter(context, user.Object));
         var response = await repository.GetInfrastructureAsync(new GisInfrastructureQuery(null), default);
 
-        // BE-REQ-210 Q1 Option A: chỉ lỗi mở có isEmergency=true vào alerts[] (bỏ HasEmergencyTicket).
-        Assert.Equal(
-            new[] { openEmergency.Id },
-            response.Alerts.Select(a => a.AnomalyId));
-        var alert = response.Alerts.Single(a => a.AnomalyId == openEmergency.Id);
-        Assert.True(alert.IsEmergency);
-        Assert.Equal("Emergency", alert.Priority);
-        Assert.Equal("Đứt sợi dây dẫn", alert.Title);
-        Assert.Equal("T-01", alert.TowerCode);
-        Assert.Equal(10.8, alert.Latitude);
-        Assert.Equal(106.7, alert.Longitude);
+        Assert.Null(typeof(GisInfrastructureResponse).GetProperty("Alerts"));
+        var emergency = response.Anomalies.Single(a => a.AnomalyId == openEmergency.Id);
+        Assert.True(emergency.IsEmergency);
+        Assert.Equal("T-01", emergency.TowerCode);
+        Assert.Equal(10.8, emergency.Latitude);
+        Assert.Equal(106.7, emergency.Longitude);
         Assert.False(response.Anomalies.Single(a => a.AnomalyId == normalWithEmergencyTicket.Id).IsEmergency);
     }
 

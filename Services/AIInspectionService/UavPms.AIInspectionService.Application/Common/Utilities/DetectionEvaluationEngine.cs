@@ -10,7 +10,6 @@ public static class DetectionEvaluationEngine
         EvaluationSeverity Severity,
         EvaluationRiskLevel RiskLevel,
         int PriorityScore,
-        bool RequiresImmediateAlert,
         string Reason
     );
 
@@ -41,11 +40,9 @@ public static class DetectionEvaluationEngine
             _ => EvaluationRiskLevel.Monitor
         };
 
-        var requiresImmediateAlert = isEmergencyClass && clampedConfidence >= options.EmergencyConfidenceThreshold;
-        var reason = requiresImmediateAlert
-            ? $"Emergency category {categoryCode} exceeded confidence threshold ({clampedConfidence:P1})."
-            : $"Category {categoryCode} evaluated with confidence {clampedConfidence:P1}.";
+        // BE-REQ-228 FR-007: không còn cảnh báo khẩn tức thì; mức khẩn do DefectCategory.IsEmergencyClass quyết định.
+        var reason = $"Category {categoryCode} evaluated with confidence {clampedConfidence:P1}.";
 
-        return new EvaluationResult(severity, riskLevel, priorityScore, requiresImmediateAlert, reason);
+        return new EvaluationResult(severity, riskLevel, priorityScore, reason);
     }
 }

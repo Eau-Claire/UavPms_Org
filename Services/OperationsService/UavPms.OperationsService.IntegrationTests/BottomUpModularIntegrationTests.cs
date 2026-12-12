@@ -684,7 +684,6 @@ public class BottomUpModularIntegrationTests
 
             reviewResult.Status.Should().Be("Confirmed");
             Guid.TryParse(reviewResult.MaintenanceTaskId, out ticketId).Should().BeTrue();
-            reviewResult.EmergencyAlertId.Should().BeNull();
         }
 
         await using (var db = scope.CreateContext())
@@ -1002,7 +1001,7 @@ public class BottomUpModularIntegrationTests
             rejectedAnomalyId = rejectedAnomaly.Id;
         }
 
-        // 1. GisRepository.GetInfrastructureAsync filters out superseded anomalies and derives alerts from open emergency anomalies
+        // 1. GisRepository.GetInfrastructureAsync filters out superseded anomalies (BE-REQ-228: không còn lớp alerts[])
         await using (var db = scope.CreateContext(UserContext(managerId, UserRoles.Manager)))
         {
             var managerCtx = UserContext(managerId, UserRoles.Manager);
@@ -1012,10 +1011,7 @@ public class BottomUpModularIntegrationTests
             gisData.Towers.Should().Contain(t => t.Id == towerId);
             gisData.Anomalies.Select(a => a.Id).Should().Contain(activeConfirmedAnomalyId);
             gisData.Anomalies.Select(a => a.Id).Should().NotContain(supersededAnomalyId);
-            // Cảnh báo khẩn suy ra từ sự cố loại khẩn còn mở; sự cố bị từ chối không còn cảnh báo.
-            gisData.Alerts.Select(a => a.AnomalyId).Should().Contain(activeConfirmedAnomalyId);
-            gisData.Alerts.Select(a => a.AnomalyId).Should().NotContain(rejectedAnomalyId);
-            gisData.Alerts.Select(a => a.AnomalyId).Should().NotContain(supersededAnomalyId);
+            gisData.Anomalies.Single(a => a.Id == activeConfirmedAnomalyId).IsEmergency.Should().BeTrue();
         }
 
         // 2. Report Workflow: Analyst creates Draft report -> Submits for approval (Pending) -> Manager approves (Approved + frozen Snapshot)

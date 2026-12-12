@@ -12,8 +12,6 @@ namespace UavPms.OperationsService.Infrastructure.Repositories;
 
 public class GisRepository : IGisRepository
 {
-    private const string EmergencyAlertStatus = "Open";
-    private const string EmergencyAlertPriority = "Emergency";
 
     private readonly ApplicationDbContext _context;
     private readonly GeographicAccessFilter _access;
@@ -107,7 +105,6 @@ public class GisRepository : IGisRepository
             .ToList();
 
         var anomalies = new List<GisAnomalyDto>(rawAnomalies.Count);
-        var alerts = new List<GisAlertDto>();
         foreach (var anomaly in rawAnomalies)
         {
             if (!TryResolveAnchor(anomaly, towerById, spanById, spanMidpoints, out var anchor))
@@ -136,37 +133,13 @@ public class GisRepository : IGisRepository
                 anchor.Latitude,
                 anchor.Longitude,
                 isEmergency));
-
-            if (!IsOpenEmergencyAlert(anomaly, isEmergency))
-                continue;
-
-            // Cảnh báo khẩn cấp = sự cố loại khẩn còn mở (FR-013: không còn sinh EmergencyAlert legacy nên không đọc bảng đó).
-            alerts.Add(new GisAlertDto(
-                anomaly.Id,
-                anomaly.Id,
-                anomaly.TowerId,
-                anchor.TowerCode,
-                anchor.Latitude,
-                anchor.Longitude,
-                EmergencyAlertStatus,
-                EmergencyAlertPriority,
-                anomaly.CategoryName,
-                anomaly.CreatedAt,
-                anchor.TargetAssetType,
-                anchor.SpanId,
-                anchor.SpanCode,
-                anchor.TransmissionLineId,
-                anchor.Latitude,
-                anchor.Longitude,
-                isEmergency));
         }
 
         return new(towerDtos)
         {
             Lines = lineDtos,
             Spans = spanDtos,
-            Anomalies = anomalies,
-            Alerts = alerts
+            Anomalies = anomalies
         };
     }
 
@@ -275,10 +248,6 @@ public class GisRepository : IGisRepository
     private static bool IsOpenAnomaly(string validationStatus) =>
         validationStatus != DetectedAnomaly.StatusRejected
         && validationStatus != DetectedAnomaly.StatusResolved;
-
-    // BE-REQ-210 Q1 Option A: alerts[] chỉ gồm lỗi mở có isEmergency == true (bỏ SeverityWeight >= 4 và HasEmergencyTicket).
-    private static bool IsOpenEmergencyAlert(AnomalyProjection anomaly, bool isEmergency) =>
-        IsOpenAnomaly(anomaly.ValidationStatus) && isEmergency;
 
     private static double[][] ExtractLineCoordinates(LineString geom) =>
         geom.Coordinates.Select(c => new[] { c.X, c.Y }).ToArray();

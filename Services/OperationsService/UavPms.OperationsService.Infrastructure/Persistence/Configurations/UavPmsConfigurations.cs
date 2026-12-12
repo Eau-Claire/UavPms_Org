@@ -247,7 +247,6 @@ public class MissionConfiguration : IEntityTypeConfiguration<Mission>
         builder.HasIndex(e => e.RegionId);
         builder.HasIndex(e => new { e.ProjectId, e.Status })
             .HasDatabaseName("IX_Missions_ProjectId_Status");
-        builder.HasIndex(e => e.ScheduleId);
         builder.HasIndex(e => e.PreMissionAssessmentId).IsUnique().HasFilter("\"PreMissionAssessmentId\" IS NOT NULL AND NOT \"IsDeleted\"");
         builder.HasIndex(e => e.IdempotencyKey).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL AND NOT \"IsDeleted\"");
         builder.HasOne(e => e.PreMissionAssessment).WithOne(p => p.Mission).HasForeignKey<Mission>(e => e.PreMissionAssessmentId).OnDelete(DeleteBehavior.Restrict);
@@ -499,7 +498,6 @@ public class MissionTargetConfiguration : IEntityTypeConfiguration<MissionTarget
         builder.ToTable("MissionTargets");
         builder.HasKey(e => e.Id);
         builder.HasIndex(e => new { e.MissionId, e.TowerId }).IsUnique();
-        builder.Property(e => e.InspectionStatus).HasConversion<string>();
 
         builder.HasOne(e => e.Mission)
             .WithMany(m => m.MissionTargets)
@@ -856,25 +854,6 @@ public class MaintenanceProofConfiguration : IEntityTypeConfiguration<Maintenanc
             .HasForeignKey(e => e.UploadedBy)
             .OnDelete(DeleteBehavior.Restrict);
 
-    }
-}
-
-public class MaterialLogConfiguration : IEntityTypeConfiguration<MaterialLog>
-{
-    public void Configure(EntityTypeBuilder<MaterialLog> builder)
-    {
-        builder.ToTable("MaterialLogs");
-        builder.HasKey(e => e.Id);
-
-        builder.HasOne(e => e.Ticket)
-            .WithMany(t => t.MaterialLogs)
-            .HasForeignKey(e => e.TicketId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasOne(e => e.Logger)
-            .WithMany()
-            .HasForeignKey(e => e.LoggedBy)
-            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
