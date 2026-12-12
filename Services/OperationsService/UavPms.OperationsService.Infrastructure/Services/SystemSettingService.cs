@@ -159,6 +159,7 @@ public class SystemSettingService : ISystemSettingService
 
     public async Task<SystemSettingDto> UpdateAsync(string key, string value, CancellationToken ct = default)
     {
+        ValidateMf01Setting(key, value);
         var setting = await _db.SystemSettings
             .FirstOrDefaultAsync(s => s.Key == key && !s.IsDeleted, ct);
 
@@ -184,5 +185,22 @@ public class SystemSettingService : ISystemSettingService
         return new SystemSettingDto(
             setting.Id, setting.Key, setting.Value, setting.Description, setting.Category, setting.DataType, setting.UpdatedAt
         );
+    }
+
+    private static void ValidateMf01Setting(string key, string value)
+    {
+        if (key == SettingKeys.AssessmentValidityHours &&
+            (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours) ||
+             hours < 1 || hours > MissionResourceGuard.MaxAssessmentValidityHours))
+        {
+            throw new ArgumentException($"Hiệu lực MF01 phải là số nguyên từ 1 đến {MissionResourceGuard.MaxAssessmentValidityHours} giờ.");
+        }
+
+        if (key == SettingKeys.AssessmentReserveBatteryPercent &&
+            (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var reserve) ||
+             !double.IsFinite(reserve) || reserve <= 0 || reserve >= 100))
+        {
+            throw new ArgumentException("Pin dự phòng MF01 phải lớn hơn 0% và nhỏ hơn 100%.");
+        }
     }
 }

@@ -1,7 +1,9 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using UavPms.OperationsService.Application.Features.Assessments.Policies;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Infrastructure.Persistence;
 using UavPms.Shared.Contracts.Constants;
@@ -33,6 +35,22 @@ public sealed class SystemSettingDefaultsSeeder : IHostedService
             Description = "Days a maintenance ticket may wait in PendingVerification before its manager is reminded (in-app only)",
             Category = "Reminder",
             DataType = "Int"
+        },
+        new SystemSetting
+        {
+            Key = SettingKeys.AssessmentValidityHours,
+            Value = MissionResourceGuard.DefaultAssessmentValidityHours.ToString(CultureInfo.InvariantCulture),
+            Description = "Hiệu lực hồ sơ MF01 tính theo giờ, tối đa 168 giờ",
+            Category = "Mission",
+            DataType = "Int"
+        },
+        new SystemSetting
+        {
+            Key = SettingKeys.AssessmentReserveBatteryPercent,
+            Value = FlightPlanningSettings.Default.ReserveBatteryPercent.ToString(CultureInfo.InvariantCulture),
+            Description = "Phần trăm pin dự phòng khi ước tính chuyến bay MF01",
+            Category = "Mission",
+            DataType = "Double"
         }
     };
 

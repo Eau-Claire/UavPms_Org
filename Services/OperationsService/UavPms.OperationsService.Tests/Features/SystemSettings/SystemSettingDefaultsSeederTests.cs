@@ -24,7 +24,7 @@ public class SystemSettingDefaultsSeederTests
         var added = await SystemSettingDefaultsSeeder.AddMissingAsync(db, CancellationToken.None);
         var again = await SystemSettingDefaultsSeeder.AddMissingAsync(db, CancellationToken.None);
 
-        added.Should().Be(2);
+        added.Should().Be(SystemSettingDefaultsSeeder.Defaults.Count);
         again.Should().Be(0);
         var upcoming = await db.SystemSettings.SingleAsync(s => s.Key == SettingKeys.ReminderCheckInUpcomingMinutes);
         upcoming.Value.Should().Be("30");
@@ -42,7 +42,7 @@ public class SystemSettingDefaultsSeederTests
 
         var added = await SystemSettingDefaultsSeeder.AddMissingAsync(db, CancellationToken.None);
 
-        added.Should().Be(1);
+        added.Should().Be(SystemSettingDefaultsSeeder.Defaults.Count - 1);
         (await db.SystemSettings.SingleAsync(s => s.Key == SettingKeys.ReminderMaintenanceVerificationDays)).Value.Should().Be("4");
     }
 
