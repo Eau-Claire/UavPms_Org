@@ -379,6 +379,9 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
     [Trait("Req", "FR-007")]
     public async Task FR007_Q1A_CompleteRecordsPendingTowerAndPreservesLegacySkippedForMakeup()
     {
+        var configuration = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+            .GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(_world.Factory.Services);
+        configuration["InspectionProjects:MissionProgressCutoverUtc"] = DateTimeOffset.UtcNow.AddHours(-1).ToString("O");
         var region = await SeedRegionOnlyAsync("202F7");
         var manager = await _world.SeedUserAsync([UserRoles.Manager], region);
         var inspector = await _world.SeedUserAsync([UserRoles.Inspector], region);
@@ -440,22 +443,20 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         var m2 = await CreateMissionFromAssessmentAsync(managerClient, a2, "M2 Holding T3", inspector, analyst, technician, drone, saveAsDraft: false);
         (await Be101World.PostJsonAsync(managerClient, $"/api/v1/missions/{m2}/dispatch", null)).EnsureSuccessStatusCode();
 
-        // Tiến độ: 1/4 = 25%
+        // Một nhiệm vụ hoàn thành và một nhiệm vụ đã điều phối.
         var detailJson = await Be101World.ReadJsonAsync(await managerClient.GetAsync($"{ProjectsUrl}/{projectId}"));
         var detailData = detailJson.GetProperty("data");
-        detailData.GetProperty("inspectedTowerCount").GetInt32().Should().Be(1);
-        detailData.GetProperty("totalScopeTowerCount").GetInt32().Should().Be(4);
-        detailData.GetProperty("progressPercent").GetDouble().Should().Be(25.0);
+        detailData.GetProperty("completedMissionCount").GetInt32().Should().Be(1);
+        detailData.GetProperty("eligibleMissionCount").GetInt32().Should().Be(2);
+        detailData.GetProperty("missionProgressPercent").GetDouble().Should().Be(50.0);
 
-        // Danh sách bay bù: gồm T2 (Skipped + reason) và T4 (Pending), loại T1 (Inspected) và T3 (đang bị M2 giữ)
-        var makeupJson = await Be101World.ReadJsonAsync(await managerClient.GetAsync($"{ProjectsUrl}/{projectId}/makeup-towers?page=1&pageSize=10"));
-        var items = makeupJson.GetProperty("data").GetProperty("items");
-        items.GetArrayLength().Should().Be(2);
-        var byCode = items.EnumerateArray().ToDictionary(x => x.GetProperty("towerCode").GetString()!);
-        byCode.Keys.Should().BeEquivalentTo(["T2", "T4"]);
-        byCode["T2"].GetProperty("lastStatus").GetString().Should().Be("Skipped");
-        byCode["T2"].GetProperty("lastSkippedReason").GetString().Should().Be("Khuất tán cây cao");
-        byCode["T4"].GetProperty("lastStatus").GetString().Should().Be("Pending");
+        await _world.WithDbAsync(async db =>
+        {
+            var skipped = await db.MissionTargets.SingleAsync(t => t.MissionId == m1 && t.TowerId == t2);
+            skipped.InspectionStatus.Should().Be(MissionTargetInspectionStatus.Skipped);
+            skipped.Notes.Should().Be("Khuất tán cây cao");
+            (await db.MissionTargets.AnyAsync(t => t.MissionId == m2 && t.TowerId == t3)).Should().BeTrue();
+        });
     }
 
     // ---------------------------------------------------------------- FR-008
@@ -464,6 +465,9 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
     [Trait("Req", "FR-008")]
     public async Task FR008_CompleteAndCancel_BlockWhenDispatchedMissionsOpen_And_RequireEarlyCloseReasonBelow100Percent()
     {
+        var configuration = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+            .GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(_world.Factory.Services);
+        configuration["InspectionProjects:MissionProgressCutoverUtc"] = DateTimeOffset.UtcNow.AddHours(-1).ToString("O");
         var region = await SeedRegionOnlyAsync("202F8");
         var manager = await _world.SeedUserAsync([UserRoles.Manager], region);
         var inspector = await _world.SeedUserAsync([UserRoles.Inspector], region);
@@ -491,8 +495,22 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
         var m1Status = await _world.WithDbAsync(db => db.Missions.Where(m => m.Id == m1).Select(m => m.Status).SingleAsync());
         m1Status.Should().Be(MissionStatus.PendingAcceptance, "tuyệt đối không tự động hủy dây chuyền Mission con");
 
-        // Hủy M1 rồi đóng Dự án khi tiến độ 0% < 100% -> thiếu lý do trả 400 EARLY_CLOSE_REASON_REQUIRED
+        // M1 đã Dispatch rồi hủy, nên đợt vẫn cần lý do ngay cả khi chỉ số nhiệm vụ là 100%.
         (await Be101World.PostJsonAsync(client, $"/api/v1/missions/{m1}/cancel", new { reason = "Hủy để đóng dự án" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        await _world.WithDbAsync(async db =>
+        {
+            db.Missions.Add(new Mission
+            {
+                MissionCode = "MS-202-CLOSED",
+                Title = "Nhiệm vụ đã hoàn thành",
+                Status = MissionStatus.Completed,
+                ProjectId = projectId,
+                ManagerId = manager,
+                AssignedToUserId = inspector,
+                RegionId = region
+            });
+            await db.SaveChangesAsync();
+        });
 
         var missingReason = await Be101World.PostJsonAsync(client, $"{ProjectsUrl}/{projectId}/complete", new { earlyCloseReason = "ngắn" });
         await AssertErrorAsync(missingReason, HttpStatusCode.BadRequest, "EARLY_CLOSE_REASON_REQUIRED");

@@ -251,3 +251,6 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be220Mf01Se
 # 2026-12-12 C-07 Human Owner approval (OWNER-APPROVAL-197-C07-20261212-CORRECT-CHAT) trên RED 8a6272a: sửa đúng 6 dòng setup/contract (Be222PrivateMediaGate5Tests.cs:359 "Payload"::text LIKE, :420 "maintenanceHistory", :424 /api/v1/monitor/inspections, :496 "mediaId"; Be222AiPrivateMediaGate5Tests.cs:326 boundingBox JSON string, :367 "Payload"::text LIKE); giữ toàn bộ kỳ vọng nghiệp vụ và các test khóa khác.
 Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be222PrivateMediaGate5Tests.cs
 Services/AIInspectionService/UavPms.AIInspectionService.IntegrationTests/Be222AiPrivateMediaGate5Tests.cs
+# BE-REQ-224 (2026-12-12): Human Owner approved only Be202 FR007/FR008 and Be216 FR003 for the mission progress transition.
+# RED 5/6: missing mission counts and closure guards; Complete still writes Inspected. Legacy reason fixture already passed.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be224ProjectMissionProgressGate5Tests.cs
