@@ -29,4 +29,7 @@ public interface ITransmissionLineRepository : IGenericRepository<TransmissionLi
 
     /// <summary>Kiểm tuyến vẫn còn ít nhất một cột chưa xóa mềm.</summary>
     Task<bool> HasNonDeletedTowersAsync(Guid lineId, CancellationToken cancellationToken = default);
+
+    /// <summary>Kiểm tuyến đang được dự án tham chiếu (kể cả dự án đã xóa mềm, vì FK tổ hợp tuyến–vùng tính mọi dòng).</summary>
+    Task<bool> HasProjectsAsync(Guid lineId, CancellationToken cancellationToken = default);
 }

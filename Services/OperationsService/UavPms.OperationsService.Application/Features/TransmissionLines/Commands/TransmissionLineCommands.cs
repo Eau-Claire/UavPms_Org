@@ -183,6 +183,12 @@ public sealed class UpdateTransmissionLineCommandHandler : IRequestHandler<Updat
             throw new BusinessRuleException(ConflictErrorCodes.LineHasTowers, "Cannot change region or delete transmission line that still has towers.");
         }
 
+        // BE-REQ-226: dự án gắn tuyến phải cùng vùng (FK tổ hợp) → báo 409 rõ ràng thay vì để DB ném lỗi 500.
+        if (request.RegionId != line.RegionId && await _lineRepository.HasProjectsAsync(line.Id, cancellationToken))
+        {
+            throw new BusinessRuleException(ConflictErrorCodes.LineHasProjects, "Cannot change region of a transmission line used by inspection projects.");
+        }
+
         var code = request.LineCode.Trim();
         if (await _lineRepository.LineCodeExistsAsync(code, line.Id, cancellationToken))
         {

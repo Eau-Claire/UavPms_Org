@@ -25,10 +25,11 @@ public sealed class Be226ProjectLineSchemaPostgresTests(PostgresFixture pg)
             var w = new Region { Code = $"W226-{tag}", Name = "Ward W", Type = "Ward", ParentId = parent.Id };
             var x = new Region { Code = $"X226-{tag}", Name = "Ward X", Type = "Ward", ParentId = parent.Id };
             var line = new TransmissionLine { RegionId = x.Id, LineCode = $"LN226-{tag}", Name = "Line X" };
-            var manager = new User { PasswordHash = "x", FullName = "Mgr 226", Email = $"mgr226-{tag}@example.test", Phone = string.Empty, Status = "Active", IsEmailVerified = true };
-            db.AddRange(parent, w, x, line, manager);
+            db.AddRange(parent, w, x, line);
             await db.SaveChangesAsync();
-            (regionW, regionX, lineX, managerId) = (w.Id, x.Id, line.Id, manager.Id);
+            // Ops không map PasswordHash (Identity ghi cột này) nên tạo user bằng SQL như các test Postgres khác.
+            managerId = await Mf01Seed.InsertUserAsync(db, tag, "Manager");
+            (regionW, regionX, lineX) = (w.Id, x.Id, line.Id);
         }
 
         await using (var db = pg.CreateContext())

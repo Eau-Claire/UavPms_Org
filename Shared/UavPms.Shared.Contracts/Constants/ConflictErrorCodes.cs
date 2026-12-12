@@ -25,6 +25,7 @@ public static class ConflictErrorCodes
 
     /// <summary>Tuyến vẫn còn cột điện chưa xóa nên không thể xóa hoặc đổi vùng.</summary>
     public const string LineHasTowers = "LINE_HAS_TOWERS";
+    public const string LineHasProjects = "LINE_HAS_PROJECTS";
 
     /// <summary>Vùng vẫn còn tuyến/cột/UAV/dự án hoặc vùng con đang hoạt động nên không thể ngừng hoạt động (BE-REQ-208 B3).</summary>
     public const string RegionHasActiveAssets = "REGION_HAS_ACTIVE_ASSETS";
@@ -116,6 +117,7 @@ public static class ConflictErrorCodes
         DuplicateLineCode,
         DuplicateTowerCode,
         LineHasTowers,
+        LineHasProjects,
         RegionHasActiveAssets,
         DuplicateProjectCode,
         ProjectNotActive,
