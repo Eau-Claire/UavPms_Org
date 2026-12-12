@@ -251,8 +251,11 @@ public class ReportExportServiceTests : IDisposable
         var firstPage = pages[0];
         var lastPage = pages[^1];
         var text = string.Concat(pages.Select(PageText));
-        PageText(firstPage).Should().Contain(Compact(title)).And.Contain("UAV-PMS")
+        PageText(firstPage).Should().Contain(Compact(title))
             .And.Contain(Compact("ngày 12 tháng 12 năm 2026")).And.Contain(Compact("TÓM TẮT"));
+        // Đầu biên bản không còn tên hệ thống, quốc hiệu, tiêu ngữ và ô "Khẩn cấp".
+        text.Should().NotContain("UAV-PMS").And.NotContain(Compact("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM"))
+            .And.NotContain(Compact("Độc lập - Tự do - Hạnh phúc")).And.NotContain(Compact("Khẩn cấp"));
         PageText(lastPage).Should().Contain(Compact(firstRole)).And.Contain(Compact(secondRole))
             .And.Contain(Compact("Ký, ghi rõ họ tên")).And.Contain(Compact(signer));
         text.Should().NotContain("N/A").And.NotContain(Compact("Không dùng tên cấu hình trong PDF V3"))

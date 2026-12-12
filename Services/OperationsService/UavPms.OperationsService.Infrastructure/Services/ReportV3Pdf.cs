@@ -65,16 +65,7 @@ internal static class ReportV3Pdf
         container.Column(column =>
         {
             column.Spacing(6);
-            column.Item().Row(row =>
-            {
-                row.RelativeItem(1).AlignCenter().Text("UAV-PMS").Bold();
-                row.RelativeItem(3).AlignRight().Column(motto =>
-                {
-                    motto.Item().AlignCenter().Text("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM").Bold();
-                    motto.Item().AlignCenter().Text("Độc lập - Tự do - Hạnh phúc").Bold();
-                    motto.Item().PaddingTop(3).AlignCenter().Width(112).LineHorizontal(0.6f);
-                });
-            });
+            // Biên bản nội bộ: bỏ tên hệ thống + quốc hiệu/tiêu ngữ, chỉ giữ ngày lập, tiêu đề và số hiệu.
             var date = snapshot.SealedAt.AddHours(7)
                 .ToString("'ngày' dd 'tháng' MM 'năm' yyyy", CultureInfo.InvariantCulture);
             column.Item().AlignRight().Text(date).Italic();
@@ -105,16 +96,14 @@ internal static class ReportV3Pdf
     private static (string, string)[] MissionSummary(ReportV3Snapshot snapshot)
     {
         if (snapshot.Sections.ContainsKey(AssignedRoute))
-            return [("Khiếm khuyết", Number(snapshot.TotalAnomalies)), ("Khẩn cấp", Missing)];
+            return [("Khiếm khuyết", Number(snapshot.TotalAnomalies))];
 
         var targets = Rows(snapshot, Targets);
         var checkedCount = targets.Count(row => Split(row, ": ").Detail == "Đã kiểm tra");
         return [
             ("Tổng cột kiểm tra", CountText(snapshot, Targets, targets.Length)),
             ("Đã kiểm tra", CountText(snapshot, Targets, checkedCount)),
-            ("Khiếm khuyết", Number(snapshot.TotalAnomalies)),
-            // Snapshot cũ không lưu priority từng lỗi; không được suy luận là 0.
-            ("Khẩn cấp", Missing)
+            ("Khiếm khuyết", Number(snapshot.TotalAnomalies))
         ];
     }
 
