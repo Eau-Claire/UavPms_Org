@@ -115,6 +115,8 @@ JWT_AUDIENCE=UavPmsClient
 JWT_EXPIRY_MINUTES=60
 
 REDIS_PASSWORD=<redis password>
+RABBITMQ_USER=uavpms
+RABBITMQ_PASSWORD=<rabbitmq password>
 INTERNAL_SERVICES_SHARED_KEY=<random string>
 AIService_ServiceKey=<random string>
 
@@ -132,9 +134,9 @@ MINIO_USE_SSL=false
 MINIO_PUBLIC_BASE_URL=
 
 # Optional — AI on Modal GPU; when empty, AI analysis runs fail but every other flow works
-Modal__Url=
-Modal__Key=
-Modal__Secret=
+MODAL_URL=
+MODAL_KEY=
+MODAL_SECRET=
 ```
 
 Wrap values that contain special characters in single quotes (`'...'`).
@@ -237,10 +239,10 @@ Migrations live only in OperationsService and reach production only through the 
 
 ## 7. Troubleshooting
 
-- **`docker compose up` complains about a missing variable:** check `.env` has every variable from section 3.3, especially `REDIS_PASSWORD`, `JWT_SECRET`, `DB_CONNECTION`.
+- **`docker compose up` complains about a missing variable:** check `.env` has every variable from section 3.3, especially `REDIS_PASSWORD`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `JWT_SECRET`, `DB_CONNECTION`.
 - **Services cannot reach the database:** the `uavpms-db` container must be on the `uavpms-infra` network and `DB_CONNECTION` must use `Host=uavpms-db`.
 - **No OTP email arrives:** check `BREVO_API_KEY`, that the sender address is verified in Brevo, and the `identityservice` logs.
 - **Signed in but no data is visible:** the user has no region scope yet; a SystemAdmin assigns regions in user management.
 - **CORS error in the browser:** add the frontend origin to `Cors:AllowedOrigins` in `UavPms.ApiGateway/appsettings.json`.
-- **AI analysis fails:** `Modal__Url`, `Modal__Key` and `Modal__Secret` are not configured.
+- **AI analysis fails:** `MODAL_URL`, `MODAL_KEY` and `MODAL_SECRET` are not set in `.env` (the `Modal__Url` / `Modal__Key` / `Modal__Secret` names also work).
 - **Large images are rejected:** the upload limit is 50 MB at most (`Media:MaxUploadSizeMb` in system settings, capped at 50 by the gateway).

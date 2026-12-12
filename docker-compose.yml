@@ -190,9 +190,10 @@ services:
 
     environment:
       <<: *service-environment
-      Modal__Url: ${Modal__Url:-}
-      Modal__Key: ${Modal__Key:-}
-      Modal__Secret: ${Modal__Secret:-}
+      # Nhận cả MODAL_URL (kiểu .env thường dùng) lẫn Modal__Url (do scripts/ai/set_modal_env.sh ghi).
+      Modal__Url: ${MODAL_URL:-${Modal__Url:-}}
+      Modal__Key: ${MODAL_KEY:-${Modal__Key:-}}
+      Modal__Secret: ${MODAL_SECRET:-${Modal__Secret:-}}
 
     extra_hosts:
       - "host.docker.internal:host-gateway"
