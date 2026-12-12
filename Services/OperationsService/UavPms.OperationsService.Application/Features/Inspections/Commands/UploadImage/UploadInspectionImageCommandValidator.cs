@@ -18,7 +18,7 @@ public class UploadInspectionImageCommandValidator : AbstractValidator<UploadIns
     {
         _serverMaxFileSizeBytes = long.TryParse(configuration?["InspectionMedia:MaxFileSizeBytes"], out var configuredLimit)
             ? configuredLimit
-            : 50 * BytesPerMb;
+            : MediaUploadLimits.MaxUploadSizeBytes;
 
         RuleFor(x => x.MissionId).NotEmpty().WithMessage("Mission ID is required.");
         

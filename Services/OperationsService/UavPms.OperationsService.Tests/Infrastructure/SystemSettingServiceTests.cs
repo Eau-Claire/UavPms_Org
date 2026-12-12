@@ -198,4 +198,32 @@ public class SystemSettingServiceTests
         otpSettings.All(s => s.Category == "OTP").Should().BeTrue();
         allSettings.Should().HaveCount(3);
     }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("51")]
+    [InlineData("abc")]
+    public async Task UpdateAsync_MaxUploadSizeAboveGatewayCap_IsRejected(string value)
+    {
+        // #201: Media:MaxUploadSizeMb chỉ chỉnh trong 1..50 MB (trần Gateway Ocelot).
+        await using var db = CreateContext();
+        var service = new SystemSettingService(db, new Mock<ILogger<SystemSettingService>>().Object);
+
+        var act = () => service.UpdateAsync(SettingKeys.MediaMaxUploadSizeMb, value);
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("50")]
+    public async Task UpdateAsync_MaxUploadSizeWithinGatewayCap_IsSaved(string value)
+    {
+        await using var db = CreateContext();
+        var service = new SystemSettingService(db, new Mock<ILogger<SystemSettingService>>().Object);
+
+        var result = await service.UpdateAsync(SettingKeys.MediaMaxUploadSizeMb, value);
+
+        result.Value.Should().Be(value);
+    }
 }

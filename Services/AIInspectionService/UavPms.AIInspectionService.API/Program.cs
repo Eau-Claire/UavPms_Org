@@ -19,6 +19,9 @@ using UavPms.AIInspectionService.API.Middlewares;
 using UavPms.AIInspectionService.API.Swagger;
 
 var builder = WebApplication.CreateBuilder(args);
+// #201: nhận đủ request upload mà Gateway cho qua; dung lượng từng tệp do Media:MaxUploadSizeMb quyết định.
+builder.WebHost.ConfigureKestrel(options =>
+    options.Limits.MaxRequestBodySize = UavPms.Shared.Contracts.Constants.MediaUploadLimits.MaxRequestBodyBytes);
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {

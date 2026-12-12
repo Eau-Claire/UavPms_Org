@@ -201,5 +201,13 @@ public class SystemSettingService : ISystemSettingService
         {
             throw new ArgumentException("Pin dự phòng MF01 phải lớn hơn 0% và nhỏ hơn 100%.");
         }
+
+        // #201: không cho đặt vượt trần Gateway Ocelot, nếu không người dùng thấy cấu hình nhưng upload vẫn bị chặn.
+        if (key == SettingKeys.MediaMaxUploadSizeMb &&
+            (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mb) ||
+             mb < 1 || mb > MediaUploadLimits.MaxUploadSizeMb))
+        {
+            throw new ArgumentException($"Dung lượng tải lên tối đa phải là số nguyên từ 1 đến {MediaUploadLimits.MaxUploadSizeMb} MB (giới hạn Gateway).");
+        }
     }
 }

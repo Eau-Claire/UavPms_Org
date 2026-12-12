@@ -33,7 +33,7 @@ public sealed record CreateFieldReportCommand(
 
 public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFieldReportCommand, FieldReportDto>
 {
-    private const long DefaultMaxBytes = 50L * 1024 * 1024;
+    private const long DefaultMaxBytes = MediaUploadLimits.MaxUploadSizeBytes;
 
     private readonly IAnomalyRepository _anomalyRepo;
     private readonly IGenericRepository<InspectionMedia> _mediaRepo;
@@ -280,7 +280,7 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
         var serverCap = long.TryParse(_configuration?["InspectionMedia:MaxFileSizeBytes"], out var cap) && cap > 0
             ? cap
             : DefaultMaxBytes;
-        var configuredMb = await _settings.GetIntAsync(SettingKeys.MediaMaxUploadSizeMb, 50, ct);
+        var configuredMb = await _settings.GetIntAsync(SettingKeys.MediaMaxUploadSizeMb, MediaUploadLimits.MaxUploadSizeMb, ct);
         var settingBytes = configuredMb > 0 ? configuredMb * 1024L * 1024L : DefaultMaxBytes;
         return Math.Min(settingBytes, serverCap);
     }

@@ -10,6 +10,7 @@ builder.WebHost.ConfigureKestrel(options =>
 {
     // Allow multipart uploads up to the API's 50 MiB business limit plus
     // multipart headers while the gateway proxies the request downstream.
+    // Giữ khớp Shared MediaUploadLimits.MaxRequestBodyBytes (Dockerfile Gateway không build kèm Shared).
     options.Limits.MaxRequestBodySize = 52L * 1024 * 1024;
 });
 
