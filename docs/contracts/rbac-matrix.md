@@ -199,7 +199,6 @@
 | POST | `/missions/{id}/scope/resolve` | ✓ | ✓ |  |  |  |
 | POST | `/missions/{id}/start` | ✓ |  | ✓ |  |  |
 | POST | `/missions/{id}/suspend` | ✓ | ✓ |  |  |  |
-| PUT | `/missions/{id}/targets/{towerId}/inspection` | ✓ |  | ✓ |  |  |
 | PUT | `/missions/{id}/towers` | ✓ | ✓ |  |  |  |
 | POST | `/missions/{missionId}/detections/{detectionId}/review` | ✓ |  |  | ✓ |  |
 | PUT | `/missions/{missionId}/detections/{detectionId}/review` | ✓ |  |  | ✓ |  |

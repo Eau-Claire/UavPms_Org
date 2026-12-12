@@ -37,7 +37,7 @@ Physical names are PascalCase (EF default). "Audit" = `CreatedAt, CreatedBy, Upd
 | `PreMissionAssessmentPersonnel` / `PreMissionAssessmentDrones` | Drop `IsEligible` |
 | `Missions` | Drop `InspectorId`, `ScheduledStartAt`, `EmergencyReason`, `PriorityDefectsJson`, `IsOverdueNotified`. Add `OverdueNotifiedAt timestamptz NULL`. **V3 (`BE-REQ-202`)**: Add `ProjectId uuid NULL` (`Q2=A`, FK `InspectionProjects` RESTRICT, kế thừa từ MF01) |
 | `MissionPriorityDefects` (new) | PK `(MissionId, CategoryId)`, no audit columns |
-| `MissionTargets` | `AssetId` → `TowerId` (FK `Towers`). Unique `(MissionId, TowerId)` |
+| `MissionTargets` | `AssetId` → `TowerId` (FK `Towers`). Unique `(MissionId, TowerId)`. Chỉ còn `MissionId, TowerId, Sequence` + audit: `InspectionStatus`, `Notes` drop ở `LegacyCleanup` (`BE-REQ-228`, không kiểm tra từng cột) |
 | `MissionAssignments` | Rename `AssignedByUserId` → `AssignedById` (FK `Users`) |
 | `MissionCommunicationLogs` | Drop `SenderName`, `SenderRole` (derive from `SenderId → Users`; `SenderId IS NULL` = system) |
 | `IncidentReports` | Drop `AssetId`, `FileUrl`. Keep `TowerId` (nullable) |
@@ -47,7 +47,7 @@ Physical names are PascalCase (EF default). "Audit" = `CreatedAt, CreatedBy, Upd
 | `AnomalyMedia` (V3 `BE-REQ-203`) | Bảng liên kết nhiều ảnh/video cho báo lỗi hiện trường: `Id, AnomalyId (FK DetectedAnomalies CASCADE), MediaId (FK InspectionMedia CASCADE)` + audit. Partial unique `UX_AnomalyMedia_AnomalyId_MediaId (AnomalyId, MediaId) WHERE NOT IsDeleted` |
 | `EmergencyAlerts` | Drop `AssetId`, `TowerId`, `MissionId`, `DeliveryLatencySeconds`. Rename `ReviewedByUserId` → `ReviewedById`. Partial unique `UX_EmergencyAlerts_ActivePerAnomaly (AnomalyId) WHERE Status = 'Active' AND NOT IsDeleted` |
 | `AlertEscalations` | CHECK `CK_AlertEscalations_DifferentUsers` (`EscalatedBy <> EscalatedTo`, NOT VALID if legacy rows violate it) |
-| `MaintenanceTickets` | Drop `AssetId`, `TowerId` (tower = `Anomaly.TowerId`). `TechnicianId` **NULL** = not assigned yet (migration `MakeMaintenanceTicketTechnicianNullable`). **V3 (`BE-REQ-204`, supersede `FR-014`)**: thêm `MissionId uuid NULL` (FK `Missions` RESTRICT), `ProjectId uuid NULL` (FK `InspectionProjects` RESTRICT), `RootCause text NULL`, `CorrectiveAction text NULL`, `ExecutionMethod varchar(20) NULL` (`PowerCut`\|`Hotline`, CHECK `CK_MaintenanceTickets_ExecutionMethod`), `ActualCompletedAt timestamptz NULL`, `VerificationNotes text NULL`; giữ `StartedAt` (`ActualStartedAt`) chỉ ghi lần đầu; `MaterialLogs`: ngừng dùng từ V3, giữ dữ liệu cũ, không còn API (`BE-REQ-204b`) |
+| `MaintenanceTickets` | Drop `AssetId`, `TowerId` (tower = `Anomaly.TowerId`). `TechnicianId` **NULL** = not assigned yet (migration `MakeMaintenanceTicketTechnicianNullable`). **V3 (`BE-REQ-204`, supersede `FR-014`)**: thêm `MissionId uuid NULL` (FK `Missions` RESTRICT), `ProjectId uuid NULL` (FK `InspectionProjects` RESTRICT), `RootCause text NULL`, `CorrectiveAction text NULL`, `ExecutionMethod varchar(20) NULL` (`PowerCut`\|`Hotline`, CHECK `CK_MaintenanceTickets_ExecutionMethod`), `ActualCompletedAt timestamptz NULL`, `VerificationNotes text NULL`; giữ `StartedAt` (`ActualStartedAt`) chỉ ghi lần đầu; `MaterialLogs`: không còn API từ `BE-REQ-204b`, **drop** ở `LegacyCleanup` (`BE-REQ-228`, prod 0 dòng) |
 | `MaintenanceTicketReworks` (V3 `BE-REQ-204`) | Lịch sử trả làm lại phiếu bảo trì: `Id, TicketId (FK MaintenanceTickets CASCADE), ReworkNumber int (CHECK >= 1), Reason text, RequestedById (FK Users RESTRICT), RequestedAt timestamptz, ResubmittedAt timestamptz NULL` + audit. Partial unique `UX_MaintenanceTicketReworks_TicketId_ReworkNumber (TicketId, ReworkNumber) WHERE NOT IsDeleted` |
 | `MaintenanceProofs` | Drop `AfterRepairImageUrl` (one row per file, `ProofType` Before/After/Document) |
 | `Notifications` | Drop `IsRead`, `IsPushed` (use `ReadAt`, `PushedAt`) |
@@ -65,7 +65,7 @@ Column lengths: the 48 server-controlled columns listed in `Persistence/Configur
 | Assets & Pre-Mission | 10 | Regions, Towers, UAVs, DroneFlightControllers, DroneTechnicalInspections, DroneTechnicalMetrics, PreMissionAssessments, PreMissionAssessmentTowers, PreMissionAssessmentPersonnel, PreMissionAssessmentDrones |
 | Missions | 8 | Missions, MissionAssignments, MissionTargets, MissionPriorityDefects, MissionCheckIns, MissionFlightLogs, MissionCommunicationLogs, ResourceBookings |
 | AI Inspection & Review | 5 | InspectionMedia, AIAnalysisRuns, DefectCategories, DetectedAnomalies, AnomalyMedia |
-| Maintenance, Reports & System | 9 | MaintenanceTickets, MaintenanceTicketReworks, MaintenanceProofs, MaterialLogs, Reports, ReportMissions, Notifications, SystemSettings, OutboxMessages |
+| Maintenance, Reports & System | 8 | MaintenanceTickets, MaintenanceTicketReworks, MaintenanceProofs, Reports, ReportMissions, Notifications, SystemSettings, OutboxMessages |
 
 System tables (not counted): `__EFMigrationsHistory`, `spatial_ref_sys`, Hangfire schema.
 
@@ -93,7 +93,7 @@ Drops happen **only** via an OperationsService EF Core migration applied by GitH
 - Maintenance ticket asset = `ticket.Anomaly.TowerId` or `ticket.Anomaly.SpanId`.
 - Tickets auto-created on anomaly approval are always `Open` with `TechnicianId = NULL`, `AssignedAt = NULL`;
   Manager/SystemAdmin assign an Active Technician of the ticket region (BRL-09, 2026-12-01). An unassigned ticket cannot move to `InProgress`.
-- Reports V3 freezes the source data in the existing `Reports.Snapshot` JSONB on mission completion or ticket closure. It retains the first generated PDF in `Reports.PdfBytes` (bytea). `SourceId` and `Version` identify a source revision; `(Type, SourceId, Version)` is unique. Historical report rows are retained; no backfill or Excel export. `Missions.ScheduleId` remains a historical scalar without the foreign key to the retired table.
+- Reports V3 freezes the source data in the existing `Reports.Snapshot` JSONB on mission completion or ticket closure. It retains the first generated PDF in `Reports.PdfBytes` (bytea). `SourceId` and `Version` identify a source revision; `(Type, SourceId, Version)` is unique. Historical report rows are retained; no backfill or Excel export. `Missions.ScheduleId` was dropped by `LegacyCleanup` (`BE-REQ-228`; 100% null on prod).
 - Incident reports have no file attachment.
 - `InspectionMedia.FileUrl`, `MaintenanceProofs.FileUrl`, `DetectedAnomalies.ImageUrl/CropUrl` store a storage key (`bucket/object`) for files in MinIO; services rebuild the path-style public URL `{Minio:PublicBaseUrl}/{bucket}/{object}` on read (`UavPms.Shared.Contracts.Settings.StorageKeys` + EF value converter). Local paths (`/images/...`) and URLs of other hosts are stored as-is. Any service mapping these columns must apply the same converter.
 
