@@ -563,9 +563,10 @@ public class MaintenanceTicketService : IMaintenanceTicketService
         await EnsureRepairWorkerAsync(ticket, ct);
         EnsureTicketEditable(ticket);
 
-        if (file == null || file.Length == 0 || file.Length > 50 * 1024 * 1024)
+        var maxBytes = await MaxProofBytesAsync(ct);
+        if (file == null || file.Length == 0 || file.Length > maxBytes)
         {
-            throw new BusinessRuleException("File must not be empty and cannot exceed 50MB");
+            throw new BusinessRuleException($"File must not be empty and cannot exceed {maxBytes / MediaUploadLimits.BytesPerMb}MB");
         }
 
         var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
@@ -1032,6 +1033,19 @@ public class MaintenanceTicketService : IMaintenanceTicketService
             NotifyTicketParty(ticket.ManagerId, ticket, NotificationTypes.MaintenanceCancelled, title,
                 $"Phiếu bảo trì {ticket.TicketCode} đã bị hủy: {reason}. Nếu khuyết tật vẫn cần sửa, hãy tạo phiếu mới.");
         }
+    }
+
+    /// <summary>Dung lượng ảnh minh chứng = Media:MaxUploadSizeMb, không vượt trần Gateway (MediaUploadLimits).</summary>
+    private async Task<long> MaxProofBytesAsync(CancellationToken ct)
+    {
+        var raw = await _db.SystemSettings
+            .Where(s => s.Key == SettingKeys.MediaMaxUploadSizeMb && !s.IsDeleted)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(ct);
+        var mb = int.TryParse(raw, out var configured) && configured > 0
+            ? Math.Min(configured, MediaUploadLimits.MaxUploadSizeMb)
+            : MediaUploadLimits.MaxUploadSizeMb;
+        return mb * MediaUploadLimits.BytesPerMb;
     }
 
     /// <summary>Nghiệm thu / đóng phiếu cần ít nhất 1 ảnh sau sửa chữa chưa xóa (BE-REQ-229).</summary>
