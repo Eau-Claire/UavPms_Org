@@ -240,7 +240,7 @@
         <mxCell id="e57" value="anomaly_media" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;startArrow=ERmany;startFill=0;endArrow=ERmany;endFill=0;strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="tb22" target="tb16">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e58" value="inspection_project_lines" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;startArrow=ERmany;startFill=0;endArrow=ERmany;endFill=0;strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="tb7" target="tb5">
+        <mxCell id="e58" value="inspection_project_lines" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;startArrow=ERzeroToMany;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="tb7" target="tb5">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e59" value="mission_priority_defects" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;startArrow=ERmany;startFill=0;endArrow=ERmany;endFill=0;strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="tb1" target="tb14">

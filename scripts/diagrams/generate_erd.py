@@ -178,6 +178,14 @@ def width_of(rows, t, physical):
     return max(200, min(760, int(longest * 7.0) + 24)) if physical else 220
 
 
+# Boi so toi thieu cua canh N:N la luat nghiep vu, snapshot khong the hien duoc.
+# (dau nguon, dau dich) theo thu tu ten bang: InspectionProjects -> TransmissionLines.
+# Du an co 1..n tuyen (BE-REQ-230 FR-001); tuyen thuoc 0..n du an.
+NN_CARDINALITY = {
+    'InspectionProjectLines': ('ERzeroToMany', 'ERoneToMany'),
+}
+
+
 def bridged_many_to_many(core):
     """Bang noi thuan bi an khoi so do khai niem -> noi thang 2 ben bang mot canh N:N.
 
@@ -393,9 +401,10 @@ def build(physical, path, title):
     if not physical:
         for a, b, j in bridged_many_to_many(set(ids)):
             k += 1
+            start, end = NN_CARDINALITY.get(j, ('ERmany', 'ERmany'))
             es = ('edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;'
                   'exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;'
-                  'startArrow=ERmany;startFill=0;endArrow=ERmany;endFill=0;'
+                  f'startArrow={start};startFill=0;endArrow={end};endFill=0;'
                   'strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;')
             out.append(f'        <mxCell id="e{k}" value="{esc(edge_label(None, [j]))}" style="{es}" '
                        f'edge="1" parent="1" source="{ids[a]}" target="{ids[b]}">')
