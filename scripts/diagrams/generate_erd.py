@@ -43,7 +43,7 @@ rels = []              # (child_clr, parent_clr, cols, nav, required, ondelete)
 for clr, body in blocks:
     short = clr.split('.')[-1]
     e = ents.setdefault(clr, {'short': short, 'table': None, 'props': OrderedDict(),
-                              'pk': [], 'uniques': [], 'checks': [], 'owner': None})
+                              'pk': [], 'uniques': [], 'checks': [], 'check_sql': [], 'owner': None})
     t = re.search(r'\.ToTable\("([^"]+)"', body)
     if t:
         e['table'] = t.group(1)
@@ -75,8 +75,9 @@ for clr, body in blocks:
         if '.IsUnique()' in (um.group(2) or ''):
             e['uniques'].append(re.findall(r'"([^"]+)"', um.group(1)))
 
-    for cm in re.finditer(r'HasCheckConstraint\("([^"]+)"', body):
+    for cm in re.finditer(r'HasCheckConstraint\("([^"]+)", "((?:[^"\\]|\\.)*)"\)', body):
         e['checks'].append(cm.group(1))
+        e['check_sql'].append(cm.group(2).replace('\\"', '"'))
 
     # relationships
     for hm in re.finditer(r'b\.HasOne\("([^"]+)"(?:\s*,\s*(?:"([^"]+)"|null))?\)((?:\s|\S)*?);', body):
@@ -122,27 +123,47 @@ ROW_H, HEAD_H, PAD = 22, 30, 60
 def esc(s):
     return html.escape(s, quote=True)
 
+def enum_values(e):
+    """Cot -> 'A/B/C' lay tu CHECK "Cot" IN ('A', 'B', 'C') cua bang."""
+    out = {}
+    for sql in e['check_sql']:
+        m = re.fullmatch(r'(?:"(\w+)" IS NULL OR )?"(\w+)" IN \(([^)]*)\)', sql)
+        if m and (m.group(1) in (None, m.group(2))):
+            out[m.group(2)] = '/'.join(re.findall(r"'([^']*)'", m.group(3)))
+    return out
+
+
 def rows_of(t, physical):
+    """Physical: moi cot la (kieu, ten, khoa, ghi chu) nhu bang thiet ke CSDL."""
     e = ents[clr_of[t]]
     if not physical:
         return []
-    pk = set(e['pk'])
+    pk = e['pk']
     uniq = {c for u in e['uniques'] if len(u) == 1 for c in u}
+    enums = enum_values(e)
     out = []
-    for name, p in e['props'].items():
-        if name in AUDIT:
-            continue
-        mark = 'PK' if name in pk else ('FK' if name in fk_cols.get(t, {}) else ('UK' if name in uniq else '  '))
-        ty = p['type']
-        tail = ''
-        if name in fk_cols.get(t, {}):
-            tail = ' → ' + '/'.join(sorted(fk_cols[t][name]))
-        nul = '' if not p['null'] else ' ?'
-        out.append(f'{mark}  {name} : {ty}{nul}{tail}')
+    for name in pk + [n for n in e['props'] if n not in pk and n not in AUDIT]:
+        p = e['props'][name]
+        fk = fk_cols.get(t, {}).get(name)
+        keys = (['PK'] if name in pk else []) + (['FK'] if fk else []) + (['UK'] if name in uniq and name not in pk else [])
+        notes = (['NULL'] if p['null'] else []) + (['→ ' + '/'.join(sorted(fk))] if fk else [])
+        if name in enums:
+            notes.append(enums[name])
+        out.append((p['type'], name, ', '.join(keys), '; '.join(notes)))
     if any(a in e['props'] for a in AUDIT):
-        out.append('    audit : CreatedAt/By, UpdatedAt/By, IsDeleted, DeletedAt')
+        out.append(('audit', '6 cột audit', '', 'CreatedAt/By, UpdatedAt/By, IsDeleted, DeletedAt'))
     return out
 
+
+CHAR_W, NOTE_MAX = 7, 300
+
+
+def grid_of(rws):
+    """Do rong 4 cot (cot ghi chu xuong dong khi qua dai) va chieu cao tung dong."""
+    cols = [max([len(r[i]) for r in rws] + [2]) * CHAR_W + 20 for i in range(4)]
+    cols[3] = min(cols[3], NOTE_MAX)
+    heights = [ROW_H * max(1, -(-(len(r[3]) * CHAR_W + 20) // cols[3])) for r in rws]
+    return cols, heights
 
 
 # Conceptual chi ve thuc the cot loi (xuong song nghiep vu 5 luong chinh).
@@ -174,9 +195,11 @@ def edge_label(nav, cols):
     parts = re.split(r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])', raw)
     return '_'.join(x.lower() for x in parts if x)
 
-def width_of(rows, t, physical):
-    longest = max([len(t)] + [len(r) for r in rows]) if rows else len(t) + 4
-    return max(200, min(760, int(longest * 7.0) + 24)) if physical else 220
+def size_of(rows, t, physical):
+    if not physical:
+        return 220, HEAD_H
+    cols, heights = grid_of(rows)
+    return max(sum(cols), len(t) * CHAR_W + 40), HEAD_H + sum(heights)
 
 
 # Boi so toi thieu cua canh N:N la luat nghiep vu, snapshot khong the hien duoc.
@@ -321,7 +344,7 @@ def layered_layout(physical):
     widths = {}
     for t in nodes:
         rws = rows_of(t, physical)
-        widths[t] = (width_of(rws, t, physical), HEAD_H + ROW_H * len(rws) + (6 if physical else 0), rws)
+        widths[t] = (*size_of(rws, t, physical), rws)
     total_w = max(sum(widths[t][0] + GAP_X for t in rows[lv]) for lv in rows)
     for lv in sorted(rows):
         line = rows[lv]
@@ -336,6 +359,28 @@ def layered_layout(physical):
             hmax = max(hmax, h)
         y += hmax + GAP_Y
     return placed
+
+
+CELL_STYLE = ('rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#000000;fontColor=#000000;'
+              'fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=middle;spacingLeft=6;'
+              'movable=0;connectable=0;')
+
+
+def grid_cells(tid, rws, table_w):
+    """Ve luoi 4 cot kieu | ten | khoa | ghi chu; cot ghi chu gian het phan con lai."""
+    cols, heights = grid_of(rws)
+    cols[3] += table_w - sum(cols)
+    out, y = [], HEAD_H
+    for j, (row, h) in enumerate(zip(rws, heights)):
+        x = 0
+        for c, (text, cw) in enumerate(zip(row, cols)):
+            out.append(f'          <mxCell id="{tid}r{j}c{c}" value="{esc(text)}" style="{CELL_STYLE}" '
+                       f'vertex="1" parent="{tid}">')
+            out.append(f'            <mxGeometry x="{x}" y="{y}" width="{cw}" height="{h}" as="geometry" />')
+            out.append('          </mxCell>')
+            x += cw
+        y += h
+    return out
 
 
 def build(physical, path, title):
@@ -354,7 +399,7 @@ def build(physical, path, title):
         ids[t] = tid
         if physical:
             # Trang den nhu so do khai niem; giu nguyen ten bang that vi day la hop dong schema.
-            style = (f'swimlane;childLayout=stackLayout;horizontal=1;startSize={HEAD_H};horizontalStack=0;'
+            style = (f'swimlane;horizontal=1;startSize={HEAD_H};'
                      f'resizeParent=0;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;'
                      f'fontStyle=1;fontSize=13;align=center;fillColor=none;strokeColor=#000000;'
                      f'fontColor=#000000;swimlaneFillColor=none;swimlaneLine=1;')
@@ -367,12 +412,8 @@ def build(physical, path, title):
         out.append(f'        <mxCell id="{tid}" value="{esc(label)}" style="{style}" vertex="1" parent="1">')
         out.append(f'          <mxGeometry x="{px}" y="{py}" width="{w}" height="{h}" as="geometry" />')
         out.append('        </mxCell>')
-        for j, r in enumerate(rws):
-            rs = ('text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;'
-                  'html=1;fontFamily=Courier New;fontSize=11;fontColor=#000000;')
-            out.append(f'          <mxCell id="{tid}r{j}" value="{esc(r)}" style="{rs}" vertex="1" parent="{tid}">')
-            out.append(f'            <mxGeometry y="{HEAD_H + j * ROW_H}" width="{w}" height="{ROW_H}" as="geometry" />')
-            out.append('          </mxCell>')
+        if rws:
+            out += grid_cells(tid, rws, w)
     seen, k = set(), 0
     for r in rels:
         ct, pt = tbl[r['child']], tbl[r['parent']]
