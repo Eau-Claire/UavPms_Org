@@ -136,7 +136,7 @@ public sealed class AiAccessAcceptanceTests
 
     private static async Task<IReadOnlyList<Guid>> ListIdsAsync(HttpClient client, World w)
     {
-        var response = await client.GetAsync($"{AnomaliesUrl}?pageSize=1000");
+        var response = await client.GetAsync($"{AnomaliesUrl}?pageSize=100");
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return json.RootElement.GetProperty("data").GetProperty("items").EnumerateArray()

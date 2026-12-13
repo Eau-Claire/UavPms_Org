@@ -307,3 +307,5 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be230Projec
 #  - Be202InspectionProjectGate5Tests.cs, Be209TwoLevelRegionGate5Tests.cs: payload POST /projects gửi transmissionLineIds. Không đổi assertion.
 #  - Be202ProjectRulesUnitTests.cs HC03: đổi đúng 1 assertion "InspectionProject có TransmissionLineId" -> "có Lines + entity InspectionProjectLine" (BE-REQ-226 FR-009.1 bị thay thế).
 # RED: lỗi compile (chưa có InspectionProjectLine / InspectionProject.Lines); hành vi cũ chỉ nhận transmissionLineId đơn.
+# 2026-12-13 (sửa CI aea611e8, PagingDefaults.MaxPageSize = 100):
+#  - AiAccessAcceptanceTests.cs: ListIdsAsync gọi pageSize=100 thay vì 1000 (1000 nay bị 400 VALIDATION_ERROR). Không đổi assertion.
