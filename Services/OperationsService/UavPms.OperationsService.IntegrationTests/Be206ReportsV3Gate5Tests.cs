@@ -124,7 +124,7 @@ public sealed class Be206ReportsV3Gate5Tests(PostgresFixture pg)
         Assert.Equal(HttpStatusCode.Created, another.StatusCode);
         var versions = await SourceReportsAsync(download, mission.Id);
         Assert.Equal(2, versions.Length);
-        var second = Assert.Single(versions.Where(r => r.GetProperty("version").GetInt32() == 2));
+        var second = Assert.Single(versions, r => r.GetProperty("version").GetInt32() == 2);
         Assert.NotEqual(reportId, second.GetProperty("id").GetGuid());
         Assert.Equal(firstPdf, await PdfAsync(await download.GetAsync($"{Reports}/{reportId}/download?format=pdf")));
         await dbRead.UserGeographicScopes.Where(s => s.UserId == world.ManagerId && s.RegionId == world.RegionId).ExecuteDeleteAsync();

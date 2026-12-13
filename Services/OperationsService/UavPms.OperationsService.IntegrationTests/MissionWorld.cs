@@ -281,7 +281,7 @@ internal sealed class MissionWorld
         var position = await Read(db => db.MissionTargets.AsNoTracking()
             .Where(t => t.MissionId == missionId)
             .OrderBy(t => t.Sequence)
-            .Select(t => t.Tower!.Geom)
+            .Select(t => t.Tower!.Geom!)
             .FirstAsync());
         await AsInspector(inspectorId, s => s.CheckInAsync(missionId, position.Coordinate.Y, position.Coordinate.X, default));
     }

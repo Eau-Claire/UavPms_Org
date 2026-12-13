@@ -23,7 +23,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         try
         {
-            _container = new PostgreSqlBuilder().WithImage(Image).Build();
+            _container = new PostgreSqlBuilder(Image).Build();
             await _container.StartAsync();
         }
         catch (Exception) when (!string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))

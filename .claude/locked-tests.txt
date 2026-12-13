@@ -309,3 +309,8 @@ Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be230Projec
 # RED: lỗi compile (chưa có InspectionProjectLine / InspectionProject.Lines); hành vi cũ chỉ nhận transmissionLineId đơn.
 # 2026-12-13 (sửa CI aea611e8, PagingDefaults.MaxPageSize = 100):
 #  - AiAccessAcceptanceTests.cs: ListIdsAsync gọi pageSize=100 thay vì 1000 (1000 nay bị 400 VALIDATION_ERROR). Không đổi assertion.
+# 2026-12-13 (dọn warning build test, Human Owner duyệt): chỉ sửa cú pháp, KHÔNG đổi assertion.
+#  - AiPostgresApiFixture.cs, Be212DirectInferenceGate5Tests.cs, PostgresFixture.cs: new PostgreSqlBuilder(image) thay ctor rỗng obsolete (CS0618).
+#  - Be212DirectInferenceGate5Tests.cs, Be206ReportsV3Gate5Tests.cs: Assert.Single(seq, predicate) thay Where(...) (xUnit2031), cùng ngữ nghĩa.
+#  - Be207GisAssetAnchorGate5Tests.cs, Be209TwoLevelRegionGate5Tests.cs: bỏ using trùng (CS0105).
+#  - Be005MissionFlowTests.cs, MissionWorld.cs: Geom! (CS8602). ResourceBookingMigrationTests.cs: tách chuỗi SQL ra biến (EF1002).

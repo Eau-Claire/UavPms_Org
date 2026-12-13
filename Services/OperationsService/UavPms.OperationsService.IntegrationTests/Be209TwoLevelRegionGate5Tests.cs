@@ -17,7 +17,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using NetTopologySuite.Geometries;
 using UavPms.OperationsService.API.Controllers;
-using UavPms.OperationsService.API.Controllers;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
 using UavPms.OperationsService.Infrastructure.Persistence;

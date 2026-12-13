@@ -30,7 +30,9 @@ public class ResourceBookingMigrationTests
         var dbName = $"mig_{Guid.NewGuid():N}"[..20];
         await using (var admin = _pg.CreateContext())
         {
-            await admin.Database.ExecuteSqlRawAsync($"CREATE DATABASE {dbName}");
+            // Tên DB do test tự sinh (Guid), không phải input; CREATE/DROP DATABASE không nhận tham số.
+            var createSql = $"CREATE DATABASE {dbName}";
+            await admin.Database.ExecuteSqlRawAsync(createSql);
         }
 
         var connectionString = new NpgsqlConnectionStringBuilder(_pg.ConnectionString) { Database = dbName }.ConnectionString;
@@ -101,7 +103,8 @@ public class ResourceBookingMigrationTests
         {
             NpgsqlConnection.ClearAllPools();
             await using var admin = _pg.CreateContext();
-            await admin.Database.ExecuteSqlRawAsync($"DROP DATABASE IF EXISTS {dbName} WITH (FORCE)");
+            var dropSql = $"DROP DATABASE IF EXISTS {dbName} WITH (FORCE)";
+            await admin.Database.ExecuteSqlRawAsync(dropSql);
         }
     }
 

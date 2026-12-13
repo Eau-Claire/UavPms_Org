@@ -250,7 +250,6 @@ public class MissionConfiguration : IEntityTypeConfiguration<Mission>
         builder.HasIndex(e => e.PreMissionAssessmentId).IsUnique().HasFilter("\"PreMissionAssessmentId\" IS NOT NULL AND NOT \"IsDeleted\"");
         builder.HasIndex(e => e.IdempotencyKey).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL AND NOT \"IsDeleted\"");
         builder.HasOne(e => e.PreMissionAssessment).WithOne(p => p.Mission).HasForeignKey<Mission>(e => e.PreMissionAssessmentId).OnDelete(DeleteBehavior.Restrict);
-        builder.Ignore(e => e.RouteData);
         builder.Ignore(e => e.AssignedToUserId);
         builder.Ignore(e => e.DroneCode);
         builder.Ignore(e => e.AssignedToUser);

@@ -28,7 +28,7 @@ public sealed class Be212DirectInferenceGate5Tests
     [Fact]
     public async Task RecoversAbandonedRunAndProcessesNextQueuedRunExactlyOnce()
     {
-        await using var pg = new PostgreSqlBuilder().WithImage(AiPostgresApiFixture.PostgisImage).Build();
+        await using var pg = new PostgreSqlBuilder(AiPostgresApiFixture.PostgisImage).Build();
         await pg.StartAsync();
         var connection = pg.GetConnectionString();
         var options = new DbContextOptionsBuilder<OpsDb>().UseNpgsql(connection, p => p.UseNetTopologySuite()).Options;
@@ -80,7 +80,7 @@ public sealed class Be212DirectInferenceGate5Tests
         Assert.Equal("BIRD_NEST", stored.Category!.CategoryCode);
         Assert.False(await db.OutboxMessages.AnyAsync(m => m.MessageType == "AIAnalysisRequestedEvent"));
         var statusMessages = await db.OutboxMessages.Where(m => m.MessageType == "AIAnalysisStatusChangedEvent").Select(m => m.Payload).ToListAsync();
-        Assert.Single(statusMessages.Where(message => message.Contains(queued.Id.ToString())));
+        Assert.Single(statusMessages, message => message.Contains(queued.Id.ToString()));
 
         var fencedMedia = Media(InspectionMediaStates.AiQueued, mission.Id);
         var fenced = new AIAnalysisRun { MediaId = fencedMedia.Id, Status = AIAnalysisStatus.Queued };

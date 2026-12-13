@@ -37,7 +37,7 @@ public sealed class AiPostgresApiFixture : IAsyncLifetime
     {
         try
         {
-            _container = new PostgreSqlBuilder().WithImage(PostgisImage).Build();
+            _container = new PostgreSqlBuilder(PostgisImage).Build();
             await _container.StartAsync();
         }
         catch (Exception) when (!string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
