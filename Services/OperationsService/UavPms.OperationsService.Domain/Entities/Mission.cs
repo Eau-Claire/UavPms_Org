@@ -72,6 +72,9 @@ public class Mission : BaseEntity
 
     public Guid? PrimaryInspectorId() => PrimaryInspectorAssignment()?.UserId;
 
+    /// <summary>Như PrimaryInspectorId nhưng coi Guid.Empty (dữ liệu cũ) là chưa có, để nơi gọi chỉ cần nối "??" fallback.</summary>
+    public Guid? PrimaryInspectorIdOrNull() => PrimaryInspectorId() is Guid id && id != Guid.Empty ? id : null;
+
     public User? PrimaryInspector() => PrimaryInspectorAssignment()?.User;
 
     /// <summary>Mã các loại lỗi ưu tiên (cần nạp PriorityDefects.Category).</summary>

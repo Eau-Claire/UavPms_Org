@@ -39,12 +39,15 @@ public class GetMyMissionsQueryHandler : IRequestHandler<GetMyMissionsQuery, Lis
             PreMissionAssessmentCode = mission.PreMissionAssessmentId is Guid assessmentId
                 ? AssessmentMappingExtensions.AssessmentCode(assessmentId)
                 : null,
-            AssignedToUserId = mission.AssignedToUserId != Guid.Empty ? mission.AssignedToUserId : ((mission.PrimaryInspectorId().HasValue && mission.PrimaryInspectorId().Value != Guid.Empty) ? mission.PrimaryInspectorId().Value : currentUserId),
+            AssignedToUserId = mission.AssignedToUserId != Guid.Empty
+                ? mission.AssignedToUserId
+                : (mission.PrimaryInspectorIdOrNull() ?? currentUserId),
             AssignedToEmail = mission.PrimaryInspector()?.Email ?? mission.AssignedToUser?.Email ?? string.Empty,
-            AssignedToUsername = !string.IsNullOrWhiteSpace(mission.PrimaryInspector()?.FullName) ? mission.PrimaryInspector().FullName : (mission.AssignedToUser?.FullName ?? mission.PrimaryInspector()?.Email ?? string.Empty),
+            AssignedToUsername = NonBlank(mission.PrimaryInspector()?.FullName)
+                ?? mission.AssignedToUser?.FullName ?? mission.PrimaryInspector()?.Email ?? string.Empty,
             DroneId = mission.UavId != Guid.Empty ? mission.UavId : (Guid?)null,
             DroneCode = mission.Uav?.UavCode ?? mission.DroneCode ?? string.Empty,
-            InspectorId = mission.PrimaryInspectorId() != Guid.Empty ? mission.PrimaryInspectorId() : (Guid?)null,
+            InspectorId = mission.PrimaryInspectorIdOrNull(),
             InspectorEmail = mission.PrimaryInspector()?.Email ?? string.Empty,
             UavId = mission.UavId != Guid.Empty ? mission.UavId : (Guid?)null,
             ScheduledStartAt = mission.PlannedStart,
@@ -81,4 +84,7 @@ public class GetMyMissionsQueryHandler : IRequestHandler<GetMyMissionsQuery, Lis
             UpdatedAt = mission.UpdatedAt
         }).ToList();
     }
+
+    // Tên rỗng/khoảng trắng coi như chưa có để rơi xuống nguồn tên kế tiếp.
+    private static string? NonBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }

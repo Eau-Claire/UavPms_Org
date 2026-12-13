@@ -1109,11 +1109,11 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         var mission = await ManagedMission(missionId, ct, true);
 
         Audit(mission.Id, "MISSION_REMINDER");
-        var inspectorId = (mission.PrimaryInspectorId().HasValue && mission.PrimaryInspectorId().Value != Guid.Empty)
-            ? mission.PrimaryInspectorId().Value
-            : (mission.AssignedToUserId != Guid.Empty
-                ? mission.AssignedToUserId
-                : (mission.Assignments.FirstOrDefault(a => a.Status == MissionAssignmentStatus.Active)?.UserId ?? Guid.Empty));
+        // Ưu tiên thanh tra chính, rồi người được giao, cuối cùng là phân công Active đầu tiên.
+        var inspectorId = mission.PrimaryInspectorIdOrNull()
+            ?? (mission.AssignedToUserId != Guid.Empty ? mission.AssignedToUserId : (Guid?)null)
+            ?? mission.Assignments.FirstOrDefault(a => a.Status == MissionAssignmentStatus.Active)?.UserId
+            ?? Guid.Empty;
         if (inspectorId != Guid.Empty)
         {
             Notify(inspectorId, mission, "MISSION_REMINDER");
@@ -1192,7 +1192,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         _db.MissionCommunicationLogs.Add(commLog);
 
         var recipientId = isManager
-            ? ((mission.PrimaryInspectorId().HasValue && mission.PrimaryInspectorId().Value != Guid.Empty) ? mission.PrimaryInspectorId().Value : mission.AssignedToUserId)
+            ? (mission.PrimaryInspectorIdOrNull() ?? mission.AssignedToUserId)
             : mission.ManagerId;
         if (recipientId != Guid.Empty)
         {
