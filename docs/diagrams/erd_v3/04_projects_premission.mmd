@@ -12,9 +12,12 @@ erDiagram
         uuid RegionId FK "-> Regions"
         timestamptz StartDate
         varchar_24 Status
-        uuid TransmissionLineId FK "null -> TransmissionLines"
         bigint Version
         audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    InspectionProjectLines {
+        uuid ProjectId PK "-> InspectionProjects"
+        uuid TransmissionLineId PK "-> TransmissionLines"
     }
     PreMissionAssessments {
         uuid Id PK
@@ -69,6 +72,7 @@ erDiagram
         audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
     }
 
+    InspectionProjects ||--|{ InspectionProjectLines : "Project"
     InspectionProjects ||--o{ PreMissionAssessments : "Project"
     PreMissionAssessments ||--|{ PreMissionAssessmentDrones : "Assessment"
     PreMissionAssessments ||--|{ PreMissionAssessmentPersonnel : "Assessment"

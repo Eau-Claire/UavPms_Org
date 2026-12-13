@@ -107,7 +107,7 @@ GROUPS = OrderedDict([
  ('Identity, RBAC & Audit', ['Users','Roles','UserRoles','RefreshTokens','TrustedDevices','UserGeographicScopes','AuditLogs']),
  ('Assets & Grid', ['Regions','TransmissionLines','Towers','Spans']),
  ('UAV Fleet', ['UAVs','DroneFlightControllers','DroneTechnicalInspections','DroneTechnicalMetrics']),
- ('Projects & Pre-Mission', ['InspectionProjects','PreMissionAssessments','PreMissionAssessmentTowers','PreMissionAssessmentPersonnel','PreMissionAssessmentDrones']),
+ ('Projects & Pre-Mission', ['InspectionProjects','InspectionProjectLines','PreMissionAssessments','PreMissionAssessmentTowers','PreMissionAssessmentPersonnel','PreMissionAssessmentDrones']),
  ('Missions', ['Missions','MissionAssignments','MissionTargets','MissionPriorityDefects','MissionCheckIns','MissionFlightLogs','MissionCommunicationLogs','ResourceBookings','IncidentReports']),
  ('AI Inspection & Review', ['InspectionMedia','AIAnalysisRuns','DefectCategories','DetectedAnomalies','AnomalyMedia']),
  ('Maintenance', ['MaintenanceTickets','MaintenanceTicketReworks','MaintenanceProofs']),
@@ -422,6 +422,115 @@ for r in rels:
     for c in r['cols']:
         fk_cols.setdefault(tbl[r['child']], {}).setdefault(c, set()).add(tbl[r['parent']])
 
+# ---------- Mermaid (.mmd tung nhom + ERD_v3_FULL.md) ----------
+MMD_DIR = OUT_DIR / 'erd_v3'
+MMD_FILES = ['01_identity', '02_assets_grid', '03_uav_fleet', '04_projects_premission',
+             '05_missions', '06_ai_inspection', '07_maintenance', '08_reports_system']
+FULL_MD = REPO / 'docs/database/ERD_v3_FULL.md'
+
+
+def mmd_type(ty):
+    return re.sub(r'[^A-Za-z0-9]+', '_', ty).strip('_')
+
+
+def mmd_label(r):
+    return r['nav'] or '+'.join(r['cols'])
+
+
+def mmd_rel(r):
+    card = '|{' if r['required'] else 'o{'
+    return f'    {tbl[r["parent"]]} ||--{card} {tbl[r["child"]]} : "{mmd_label(r)}"'
+
+
+def mmd_columns(t):
+    """PK truoc (theo thu tu khoa), roi cac cot con lai; 6 cot audit gop 1 dong."""
+    e = ents[clr_of[t]]
+    uniq = {c for u in e['uniques'] if len(u) == 1 for c in u}
+    names = e['pk'] + [n for n in e['props'] if n not in e['pk'] and n not in AUDIT]
+    out = []
+    for n in names:
+        p = e['props'][n]
+        fk = fk_cols.get(t, {}).get(n)
+        mark = 'PK' if n in e['pk'] else ('FK' if fk else ('UK' if n in uniq else ''))
+        notes = (['null'] if p['null'] else []) + (['-> ' + '/'.join(sorted(fk))] if fk else [])
+        line = f'        {mmd_type(p["type"])} {n}' + (f' {mark}' if mark else '')
+        out.append(line + (f' "{" ".join(notes)}"' if notes else ''))
+    if any(a in e['props'] for a in AUDIT):
+        out.append('        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"')
+    return out
+
+
+def mmd_group(tables):
+    lines = ['erDiagram']
+    for t in tables:
+        lines += [f'    {t} {{'] + mmd_columns(t) + ['    }']
+    lines.append('')
+    lines += [mmd_rel(r) for r in rels if tbl[r['child']] in tables and tbl[r['parent']] in tables]
+    return '\n'.join(lines) + '\n'
+
+
+def mmd_conceptual():
+    lines = ['erDiagram']
+    for g, ts in GROUPS.items():
+        lines.append(f'    %% ---- {g} ----')
+        for t in ts:
+            lines += [f'    {t} {{', '    }']
+    lines.append('')
+    lines += [mmd_rel(r) for r in rels]
+    return '\n'.join(lines) + '\n'
+
+
+def write_mermaid():
+    MMD_DIR.mkdir(parents=True, exist_ok=True)
+    concept = mmd_conceptual()
+    (MMD_DIR / '00_conceptual.mmd').write_text(concept, encoding='utf-8')
+    groups = []
+    for (g, ts), name in zip(GROUPS.items(), MMD_FILES):
+        body = mmd_group(ts)
+        (MMD_DIR / f'{name}.mmd').write_text(body, encoding='utf-8')
+        groups.append((g, name, body))
+    write_full_md(concept, groups)
+
+
+def write_full_md(concept, groups):
+    n_tab = len(tbl)
+    n_col = sum(len(ents[clr_of[t]]['props']) for t in tbl.values())
+    def img(name):
+        return f'*Ảnh: [`docs/diagrams/erd_v3/{name}.svg`](../diagrams/erd_v3/{name}.svg) — nguồn `.mmd` cùng thư mục.*'
+    md = [
+        '# ERD v3 — Conceptual + Physical (full)', '',
+        'Sinh từ `ApplicationDbContextModelSnapshot.cs` (EF Core 9.0.16, OperationsService) —',
+        'tức là **schema đang sống**, không phải bản vẽ tay. Mọi service map cùng một PostgreSQL;',
+        'chỉ OperationsService sở hữu migration (`C-03`).', '',
+        f'**{n_tab} bảng · {n_col} cột · {len(rels)} khoá ngoại.**',
+        '6 cột audit (`CreatedAt/CreatedBy/UpdatedAt/UpdatedBy/IsDeleted/DeletedAt`) gộp thành 1 dòng `audit_6cols` cho đỡ rối.', '',
+        'Các bảng **không** có trong sơ đồ vì đã DROP: `DroneHandovers` (`C-03`), `DroneTelemetry` (telemetry chi o RAM, `C-04`),',
+        '`InspectionProjectTowers`, `MissionSpans`, `AssetComponents`, `Substations`, `ManagementUnits`, `LineSegments`,',
+        '`EmergencyAlerts`, `AlertEscalations`, `InspectionSchedules`, `MaterialLogs`.', '',
+        'Không có bảng tiến độ theo từng cột: tiến độ tính theo nhiệm vụ, và không có nhiệm vụ bay bù.', '',
+        '## 1. Conceptual ERD', '',
+        'Mỗi sơ đồ đã render sẵn SVG trong `docs/diagrams/erd_v3/` để dán vào báo cáo.', '', '',
+        'Chỉ thực thể + quan hệ, không có cột. Chi tiết cột xem mục 2.', '',
+        '```mermaid', concept.rstrip('\n'), '```', '', img('00_conceptual'), '',
+        '## 2. Physical ERD theo nhóm', '',
+        '`PK` khoá chính · `FK` khoá ngoại (chú thích `-> Bảng` là bảng đích) · `UK` unique 1 cột · `null` = cho phép rỗng.',
+        f'Quan hệ liên nhóm bị cắt khỏi sơ đồ nhóm, nên mục 3 liệt kê đầy đủ cả {len(rels)} khoá ngoại.', '',
+    ]
+    for i, (g, name, body) in enumerate(groups, 1):
+        md += [f'### 2.{i} {g}', '', '```mermaid', body.rstrip('\n'), '```', '', img(name), '']
+    md += ['## 3. Toàn bộ khoá ngoại', '',
+           '| Bảng con | Cột FK | Bảng cha | Null | OnDelete | Phạm vi |',
+           '| :-- | :-- | :-- | :-- | :-- | :-- |']
+    rows = sorted(rels, key=lambda r: (tbl[r['child']], '+'.join(r['cols'])))
+    for r in rows:
+        child, parent = tbl[r['child']], tbl[r['parent']]
+        scope = 'trong nhóm' if gof[child] == gof[parent] else 'liên nhóm'
+        null = 'NOT NULL' if r['required'] else 'NULL'
+        md.append(f'| `{child}` | `{"+".join(r["cols"])}` | `{parent}` | {null} | {r["ondelete"]} | {scope} |')
+    FULL_MD.write_text('\n'.join(md) + '\n', encoding='utf-8')
+
+
+write_mermaid()
 a = build(False, OUT_DIR / 'ERD_Conceptual_v3.drawio', 'ERD v3 - Conceptual')
 b = build(True,  OUT_DIR / 'ERD_Physical_v3.drawio',  'ERD v3 - Physical (full)')
 print('conceptual: %d bang, %d quan he' % a)

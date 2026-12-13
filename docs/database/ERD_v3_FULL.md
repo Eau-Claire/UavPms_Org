@@ -4,7 +4,7 @@ Sinh từ `ApplicationDbContextModelSnapshot.cs` (EF Core 9.0.16, OperationsServ
 tức là **schema đang sống**, không phải bản vẽ tay. Mọi service map cùng một PostgreSQL;
 chỉ OperationsService sở hữu migration (`C-03`).
 
-**43 bảng · 620 cột · 92 khoá ngoại.**
+**44 bảng · 621 cột · 93 khoá ngoại.**
 6 cột audit (`CreatedAt/CreatedBy/UpdatedAt/UpdatedBy/IsDeleted/DeletedAt`) gộp thành 1 dòng `audit_6cols` cho đỡ rối.
 
 Các bảng **không** có trong sơ đồ vì đã DROP: `DroneHandovers` (`C-03`), `DroneTelemetry` (telemetry chi o RAM, `C-04`),
@@ -57,6 +57,8 @@ erDiagram
     }
     %% ---- Projects & Pre-Mission ----
     InspectionProjects {
+    }
+    InspectionProjectLines {
     }
     PreMissionAssessments {
     }
@@ -148,7 +150,8 @@ erDiagram
     Users ||--o{ InspectionProjects : "ClosedBy"
     Users ||--|{ InspectionProjects : "Manager"
     Regions ||--|{ InspectionProjects : "Region"
-    TransmissionLines ||--o{ InspectionProjects : "TransmissionLine"
+    InspectionProjects ||--|{ InspectionProjectLines : "Project"
+    TransmissionLines ||--|{ InspectionProjectLines : "TransmissionLine"
     MaintenanceTickets ||--|{ MaintenanceProofs : "Ticket"
     Users ||--|{ MaintenanceProofs : "Uploader"
     DetectedAnomalies ||--|{ MaintenanceTickets : "Anomaly"
@@ -216,7 +219,7 @@ erDiagram
 ## 2. Physical ERD theo nhóm
 
 `PK` khoá chính · `FK` khoá ngoại (chú thích `-> Bảng` là bảng đích) · `UK` unique 1 cột · `null` = cho phép rỗng.
-Quan hệ liên nhóm bị cắt khỏi sơ đồ nhóm, nên mục 3 liệt kê đầy đủ cả 92 khoá ngoại.
+Quan hệ liên nhóm bị cắt khỏi sơ đồ nhóm, nên mục 3 liệt kê đầy đủ cả 93 khoá ngoại.
 
 ### 2.1 Identity, RBAC & Audit
 
@@ -445,9 +448,12 @@ erDiagram
         uuid RegionId FK "-> Regions"
         timestamptz StartDate
         varchar_24 Status
-        uuid TransmissionLineId FK "null -> TransmissionLines"
         bigint Version
         audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    InspectionProjectLines {
+        uuid ProjectId PK "-> InspectionProjects"
+        uuid TransmissionLineId PK "-> TransmissionLines"
     }
     PreMissionAssessments {
         uuid Id PK
@@ -502,6 +508,7 @@ erDiagram
         audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
     }
 
+    InspectionProjects ||--|{ InspectionProjectLines : "Project"
     InspectionProjects ||--o{ PreMissionAssessments : "Project"
     PreMissionAssessments ||--|{ PreMissionAssessmentDrones : "Assessment"
     PreMissionAssessments ||--|{ PreMissionAssessmentPersonnel : "Assessment"
@@ -899,10 +906,11 @@ erDiagram
 | `InspectionMedia` | `ReviewedById` | `Users` | NULL | Restrict | liên nhóm |
 | `InspectionMedia` | `TowerId` | `Towers` | NULL | SetNull | liên nhóm |
 | `InspectionMedia` | `UploadedBy` | `Users` | NULL | Restrict | liên nhóm |
+| `InspectionProjectLines` | `ProjectId` | `InspectionProjects` | NOT NULL | Cascade | trong nhóm |
+| `InspectionProjectLines` | `TransmissionLineId` | `TransmissionLines` | NOT NULL | Restrict | liên nhóm |
 | `InspectionProjects` | `ClosedById` | `Users` | NULL | Restrict | liên nhóm |
 | `InspectionProjects` | `ManagerId` | `Users` | NOT NULL | Restrict | liên nhóm |
 | `InspectionProjects` | `RegionId` | `Regions` | NOT NULL | Restrict | liên nhóm |
-| `InspectionProjects` | `TransmissionLineId` | `TransmissionLines` | NULL | Restrict | liên nhóm |
 | `MaintenanceProofs` | `TicketId` | `MaintenanceTickets` | NOT NULL | Cascade | trong nhóm |
 | `MaintenanceProofs` | `UploadedBy` | `Users` | NOT NULL | Restrict | liên nhóm |
 | `MaintenanceTicketReworks` | `RequestedById` | `Users` | NOT NULL | Restrict | liên nhóm |

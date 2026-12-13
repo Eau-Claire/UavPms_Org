@@ -35,6 +35,8 @@ erDiagram
     %% ---- Projects & Pre-Mission ----
     InspectionProjects {
     }
+    InspectionProjectLines {
+    }
     PreMissionAssessments {
     }
     PreMissionAssessmentTowers {
@@ -125,7 +127,8 @@ erDiagram
     Users ||--o{ InspectionProjects : "ClosedBy"
     Users ||--|{ InspectionProjects : "Manager"
     Regions ||--|{ InspectionProjects : "Region"
-    TransmissionLines ||--o{ InspectionProjects : "TransmissionLine"
+    InspectionProjects ||--|{ InspectionProjectLines : "Project"
+    TransmissionLines ||--|{ InspectionProjectLines : "TransmissionLine"
     MaintenanceTickets ||--|{ MaintenanceProofs : "Ticket"
     Users ||--|{ MaintenanceProofs : "Uploader"
     DetectedAnomalies ||--|{ MaintenanceTickets : "Anomaly"
