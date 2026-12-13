@@ -1,0 +1,72 @@
+erDiagram
+    UAVs {
+        uuid Id PK
+        uuid AssignedRegionId FK "null -> Regions"
+        double BatteryLevel "null"
+        varchar_512 CameraPayloadInfo "null"
+        varchar_100 Category
+        geometry CurrentLocation
+        double FlightEnduranceMinutes
+        varchar_20 FlightStatus
+        timestamptz LastMaintenanceAt "null"
+        uuid LastTechnicalInspectionId FK "null -> DroneTechnicalInspections"
+        timestamptz LastTelemetryAt "null"
+        varchar_256 Model
+        varchar_256 Name
+        double OperationalRangeKm
+        varchar_20 OperationalStatus
+        varchar_256 SerialNumber
+        varchar_20 TechnicalHealth
+        text UavCode UK
+        bigint Version
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    DroneFlightControllers {
+        uuid Id PK
+        varchar_100 BoardIdentifier "null"
+        uuid DroneId FK "-> UAVs"
+        varchar_100 FirmwareName "null"
+        varchar_100 FirmwareVersion "null"
+        varchar_128 FlightControllerUid UK
+        timestamptz LastSeenAt "null"
+        timestamptz PairedAt
+        timestamptz UnpairedAt "null"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    DroneTechnicalInspections {
+        uuid Id PK
+        timestamptz CompletedAt "null"
+        uuid DroneId FK "-> UAVs"
+        varchar_20 Health
+        text Notes "null"
+        varchar_50 PolicyVersion "null"
+        jsonb RawSnapshot
+        varchar_20 SourceType
+        text SourceVersion
+        timestamptz StartedAt
+        varchar_20 Status
+        uuid TechnicianId FK "null -> Users"
+        timestamptz ValidUntil "null"
+        bigint Version
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    DroneTechnicalMetrics {
+        uuid Id PK
+        bool BoolValue "null"
+        uuid InspectionId FK "-> DroneTechnicalInspections"
+        bool IsRequired
+        jsonb Metadata "null"
+        varchar_100 MetricCode
+        numeric NumericValue "null"
+        bool Passed
+        varchar_20 Severity
+        varchar_100 Subsystem
+        text Unit "null"
+        text ValueText "null"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+
+    UAVs ||--|{ DroneFlightControllers : "Drone"
+    UAVs ||--|{ DroneTechnicalInspections : "Drone"
+    DroneTechnicalInspections ||--|{ DroneTechnicalMetrics : "Inspection"
+    DroneTechnicalInspections ||--o{ UAVs : "LastTechnicalInspection"

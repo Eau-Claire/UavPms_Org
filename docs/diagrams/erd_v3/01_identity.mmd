@@ -1,0 +1,63 @@
+erDiagram
+    Users {
+        uuid Id PK
+        text Email UK
+        text FullName
+        bool IsEmailVerified
+        text Phone UK
+        varchar_20 Status
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    Roles {
+        int Id PK
+        text Description
+        varchar_50 RoleName UK
+    }
+    UserRoles {
+        uuid UserId PK "-> Users"
+        int RoleId PK "-> Roles"
+        timestamptz AssignedAt
+    }
+    RefreshTokens {
+        uuid Id PK
+        text DeviceInfo "null"
+        timestamptz ExpiresAt
+        timestamptz RevokedAt "null"
+        varchar_128 TokenHash
+        uuid UserId FK "-> Users"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    TrustedDevices {
+        uuid Id PK
+        varchar_128 DeviceTokenHash
+        timestamptz ExpiresAt
+        timestamptz LastUsedAt
+        text UserAgent "null"
+        uuid UserId FK "-> Users"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    UserGeographicScopes {
+        uuid Id PK
+        uuid RegionId FK "-> Regions"
+        uuid UserId FK "-> Users"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    AuditLogs {
+        uuid Id PK
+        varchar_100 ActionType
+        text IpAddress
+        jsonb NewValues
+        jsonb OldValues
+        uuid RecordId
+        varchar_100 TableName
+        text UserAgent
+        uuid UserId FK "null -> Users"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+
+    Users ||--o{ AuditLogs : "User"
+    Users ||--|{ RefreshTokens : "User"
+    Users ||--|{ TrustedDevices : "User"
+    Users ||--|{ UserGeographicScopes : "User"
+    Roles ||--|{ UserRoles : "Role"
+    Users ||--|{ UserRoles : "User"

@@ -1,0 +1,75 @@
+erDiagram
+    InspectionProjects {
+        uuid Id PK
+        timestamptz ClosedAt "null"
+        uuid ClosedById FK "null -> Users"
+        text Description "null"
+        varchar_500 EarlyCloseReason "null"
+        timestamptz EndDate
+        uuid ManagerId FK "-> Users"
+        varchar_200 Name
+        varchar_50 ProjectCode UK
+        uuid RegionId FK "-> Regions"
+        timestamptz StartDate
+        varchar_24 Status
+        uuid TransmissionLineId FK "null -> TransmissionLines"
+        bigint Version
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    PreMissionAssessments {
+        uuid Id PK
+        varchar_50 EvaluationPolicyVersion "null"
+        jsonb Findings
+        text IdempotencyKey UK "null"
+        uuid ManagerId FK "-> Users"
+        varchar_20 OverallTechnicalHealth
+        timestamptz PlannedEnd
+        timestamptz PlannedStart
+        uuid ProjectId FK "null -> InspectionProjects"
+        geometry_Geometry_4326 ProposedBoundary
+        uuid RegionId FK "-> Regions"
+        varchar_20 SiteFeasibilityStatus
+        varchar_20 Status
+        timestamptz ValidUntil "null"
+        bigint Version
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    PreMissionAssessmentTowers {
+        uuid Id PK
+        uuid AssessmentId FK "-> PreMissionAssessments"
+        int Sequence
+        uuid TowerId FK "-> Towers"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    PreMissionAssessmentPersonnel {
+        uuid Id PK
+        uuid AssessmentId FK "-> PreMissionAssessments"
+        varchar_20 AvailabilityStatus
+        varchar_20 EligibilityStatus
+        jsonb Findings
+        varchar_50 ReasonCode "null"
+        timestamptz SnapshotAt
+        uuid UserId FK "-> Users"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    PreMissionAssessmentDrones {
+        uuid Id PK
+        uuid AssessmentId FK "-> PreMissionAssessments"
+        double CoverageDistanceKm
+        uuid DroneId FK "-> UAVs"
+        int EstimatedFlightsNeeded
+        varchar_20 OperationalAvailabilityStatus
+        varchar_50 ReasonCode "null"
+        timestamptz SnapshotAt
+        varchar_20 Suitability
+        text SuitabilityReason "null"
+        varchar_20 TechnicalEligibilityStatus
+        varchar_20 TechnicalHealth
+        uuid TechnicalInspectionId FK "null -> DroneTechnicalInspections"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+
+    InspectionProjects ||--o{ PreMissionAssessments : "Project"
+    PreMissionAssessments ||--|{ PreMissionAssessmentDrones : "Assessment"
+    PreMissionAssessments ||--|{ PreMissionAssessmentPersonnel : "Assessment"
+    PreMissionAssessments ||--|{ PreMissionAssessmentTowers : "Assessment"

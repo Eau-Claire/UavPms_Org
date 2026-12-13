@@ -1,0 +1,428 @@
+# -*- coding: utf-8 -*-
+"""Sinh ERD (.drawio) tu EF Core model snapshot cua OperationsService.
+
+    python3 scripts/diagrams/generate_erd.py [duong_dan_snapshot.cs]
+
+Ghi ra docs/diagrams/ERD_Conceptual_v3.drawio va ERD_Physical_v3.drawio.
+Snapshot la schema dang song, nen chay lai script nay moi khi co migration moi.
+"""
+import re, sys, html
+from pathlib import Path
+from collections import OrderedDict
+
+REPO = Path(__file__).resolve().parents[2]
+DEFAULT_SNAPSHOT = (REPO / 'Services/OperationsService/UavPms.OperationsService.Infrastructure'
+                         / 'Migrations/ApplicationDbContextModelSnapshot.cs')
+OUT_DIR = REPO / 'docs/diagrams'
+
+import re, json, sys
+from collections import OrderedDict
+
+SNAP = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SNAPSHOT
+s = SNAP.read_text(encoding='utf-8-sig')
+
+# Cat moi khoi modelBuilder.Entity("...")
+parts = s.split('modelBuilder.Entity(')
+blocks = []
+for p in parts[1:]:
+    m = re.match(r'\s*"([^"]+)"', p)
+    if m:
+        blocks.append((m.group(1), p))
+
+TYPE_MAP = {
+    'Guid': 'uuid', 'Guid?': 'uuid', 'string': 'text', 'int': 'int', 'int?': 'int',
+    'long': 'bigint', 'long?': 'bigint', 'bool': 'bool', 'bool?': 'bool',
+    'DateTime': 'timestamptz', 'DateTime?': 'timestamptz',
+    'double': 'double', 'double?': 'double', 'decimal': 'numeric', 'decimal?': 'numeric',
+    'Point': 'geometry(Point,4326)', 'LineString': 'geometry(LineString,4326)',
+}
+
+ents = OrderedDict()   # clr -> dict
+rels = []              # (child_clr, parent_clr, cols, nav, required, ondelete)
+
+for clr, body in blocks:
+    short = clr.split('.')[-1]
+    e = ents.setdefault(clr, {'short': short, 'table': None, 'props': OrderedDict(),
+                              'pk': [], 'uniques': [], 'checks': [], 'owner': None})
+    t = re.search(r'\.ToTable\("([^"]+)"', body)
+    if t:
+        e['table'] = t.group(1)
+
+    # properties
+    for pm in re.finditer(r'b\.(?:Property|IndexerProperty)<([^>]+)>\("([^"]+)"\)((?:\s*\.[^;]*?)?);', body):
+        ctype, name, tail = pm.group(1), pm.group(2), pm.group(3) or ''
+        col = re.search(r'\.HasColumnType\("([^"]+)"\)', tail)
+        maxlen = re.search(r'\.HasMaxLength\((\d+)\)', tail)
+        req = '.IsRequired()' in tail
+        if col:
+            ct = col.group(1)
+            ct = (ct.replace('character varying', 'varchar')
+                    .replace('timestamp with time zone', 'timestamptz')
+                    .replace('double precision', 'double')
+                    .replace('integer', 'int').replace('boolean', 'bool'))
+        else:
+            ct = TYPE_MAP.get(ctype, ctype)
+        if maxlen and 'varchar' in ct and '(' not in ct:
+            ct = f'varchar({maxlen.group(1)})'
+        nullable = ctype.endswith('?') or (ctype == 'string' and not req)
+        e['props'][name] = {'type': ct, 'null': nullable}
+
+    k = re.search(r'b\.HasKey\(([^)]*)\)', body)
+    if k:
+        e['pk'] = re.findall(r'"([^"]+)"', k.group(1))
+
+    for um in re.finditer(r'b\.HasIndex\(([^)]*)\)((?:\s*\.[^;]*?)?);', body):
+        if '.IsUnique()' in (um.group(2) or ''):
+            e['uniques'].append(re.findall(r'"([^"]+)"', um.group(1)))
+
+    for cm in re.finditer(r'HasCheckConstraint\("([^"]+)"', body):
+        e['checks'].append(cm.group(1))
+
+    # relationships
+    for hm in re.finditer(r'b\.HasOne\("([^"]+)"(?:\s*,\s*(?:"([^"]+)"|null))?\)((?:\s|\S)*?);', body):
+        target, nav, tail = hm.group(1), hm.group(2), hm.group(3)
+        fk = re.search(r'\.HasForeignKey\(([^)]*)\)', tail)
+        if not fk:
+            continue
+        cols = re.findall(r'"([^"]+)"', fk.group(1))
+        od = re.search(r'DeleteBehavior\.(\w+)', tail)
+        rels.append({'child': clr, 'parent': target, 'cols': cols, 'nav': nav,
+                     'required': '.IsRequired()' in tail,
+                     'ondelete': od.group(1) if od else 'ClientSetNull',
+                     'many': '.WithMany(' in tail})
+    for om in re.finditer(r'b\.OwnsOne\("([^"]+)"', body):
+        pass
+    on = re.search(r'b\.HasOwner|b\.WithOwner\(', body)
+
+# owned types (no ToTable) -> attach to owner table via navigation; EF writes them as
+# separate entity blocks named Owner.Nav#Type
+tables = {c: e for c, e in ents.items() if e['table']}
+by_table = {}
+for c, e in tables.items():
+    by_table.setdefault(e['table'], []).append((c, e))
+
+
+
+GROUPS = OrderedDict([
+ ('Identity, RBAC & Audit', ['Users','Roles','UserRoles','RefreshTokens','TrustedDevices','UserGeographicScopes','AuditLogs']),
+ ('Assets & Grid', ['Regions','TransmissionLines','Towers','Spans']),
+ ('UAV Fleet', ['UAVs','DroneFlightControllers','DroneTechnicalInspections','DroneTechnicalMetrics']),
+ ('Projects & Pre-Mission', ['InspectionProjects','PreMissionAssessments','PreMissionAssessmentTowers','PreMissionAssessmentPersonnel','PreMissionAssessmentDrones']),
+ ('Missions', ['Missions','MissionAssignments','MissionTargets','MissionPriorityDefects','MissionCheckIns','MissionFlightLogs','MissionCommunicationLogs','ResourceBookings','IncidentReports']),
+ ('AI Inspection & Review', ['InspectionMedia','AIAnalysisRuns','DefectCategories','DetectedAnomalies','AnomalyMedia']),
+ ('Maintenance', ['MaintenanceTickets','MaintenanceTicketReworks','MaintenanceProofs']),
+ ('Reports, Notify & System', ['Reports','ReportMissions','Notifications','SystemSettings','OutboxMessages','ProcessedInboxEvents']),
+])
+
+AUDIT = ['CreatedAt', 'CreatedBy', 'UpdatedAt', 'UpdatedBy', 'IsDeleted', 'DeletedAt']
+
+ROW_H, HEAD_H, PAD = 22, 30, 60
+
+def esc(s):
+    return html.escape(s, quote=True)
+
+def rows_of(t, physical):
+    e = ents[clr_of[t]]
+    if not physical:
+        return []
+    pk = set(e['pk'])
+    uniq = {c for u in e['uniques'] if len(u) == 1 for c in u}
+    out = []
+    for name, p in e['props'].items():
+        if name in AUDIT:
+            continue
+        mark = 'PK' if name in pk else ('FK' if name in fk_cols.get(t, {}) else ('UK' if name in uniq else '  '))
+        ty = p['type']
+        tail = ''
+        if name in fk_cols.get(t, {}):
+            tail = ' → ' + '/'.join(sorted(fk_cols[t][name]))
+        nul = '' if not p['null'] else ' ?'
+        out.append(f'{mark}  {name} : {ty}{nul}{tail}')
+    if any(a in e['props'] for a in AUDIT):
+        out.append('    audit : CreatedAt/By, UpdatedAt/By, IsDeleted, DeletedAt')
+    return out
+
+
+
+# Conceptual chi ve thuc the cot loi (xuong song nghiep vu 5 luong chinh).
+# Physical van ve du 43 bang. Them/bot o day neu muon doi pham vi so do khai niem.
+CORE = [
+    'Users', 'Roles', 'UserGeographicScopes',
+    'Regions', 'TransmissionLines', 'Towers', 'Spans',
+    'UAVs', 'InspectionProjects', 'PreMissionAssessments',
+    'Missions', 'MissionAssignments', 'MissionTargets', 'MissionCheckIns', 'MissionFlightLogs',
+    'InspectionMedia', 'AIAnalysisRuns', 'DefectCategories', 'DetectedAnomalies',
+    'MaintenanceTickets', 'Reports', 'Notifications',
+]
+
+def entity_name(table: str) -> str:
+    """Towers -> TOWER, AIAnalysisRuns -> AI_ANALYSIS_RUN, InspectionMedia -> INSPECTION_MEDIA."""
+    w = table
+    if w.endswith('ies'):
+        w = w[:-3] + 'y'
+    elif w.endswith('sses') or w.endswith('ses'):
+        w = w[:-2]
+    elif w.endswith('s') and not w.endswith('ss'):
+        w = w[:-1]
+    parts = re.split(r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])', w)
+    return '_'.join(x.upper() for x in parts if x)
+
+
+def edge_label(nav, cols):
+    raw = nav or '+'.join(cols)
+    parts = re.split(r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])', raw)
+    return '_'.join(x.lower() for x in parts if x)
+
+def width_of(rows, t, physical):
+    longest = max([len(t)] + [len(r) for r in rows]) if rows else len(t) + 4
+    return max(200, min(760, int(longest * 7.0) + 24)) if physical else 220
+
+
+def bridged_many_to_many(core):
+    """Bang noi thuan bi an khoi so do khai niem -> noi thang 2 ben bang mot canh N:N.
+
+    Nhan dien bang noi: dung 2 FK mot cot tro toi 2 thuc the core khac nhau, va cap cot FK do
+    chinh la khoa chinh hoac mot unique index (tuc la cap doi la duy nhat).
+    Khong co buoc nay thi ROLE bi mo coi, vi no chi noi voi USER qua UserRoles.
+    """
+    single = {}
+    for r in rels:
+        if len(r['cols']) == 1:
+            single.setdefault(tbl[r['child']], {})[r['cols'][0]] = tbl[r['parent']]
+    out = []
+    for t, cols in sorted(single.items()):
+        if t in core:
+            continue
+        tgts = set(cols.values())
+        if len(cols) != 2 or len(tgts) != 2 or not tgts <= core:
+            continue
+        e = ents[clr_of[t]]
+        if set(cols) not in [set(e['pk'])] + [set(u) for u in e['uniques']]:
+            continue
+        a, b = sorted(tgts)
+        out.append((a, b, t))
+    return out
+
+def layered_layout(physical):
+    """Xep tang nhu ban ve tay: thuc the "cha" o tren, thuc the phu thuoc tut xuong duoi.
+
+    Tang = duong di dai nhat tu mot thuc the khong co cha (REGION, USER, ROLE...).
+    Trong moi tang, sap theo trung binh vi tri cac cha (barycenter) de bot day cheo nhau.
+    """
+    nodes = sorted(set(tbl.values()) if physical else set(CORE))
+    if not physical:
+        thieu = [t for t in CORE if t not in set(tbl.values())]
+        if thieu:
+            raise SystemExit('CORE co bang khong ton tai trong schema: ' + ', '.join(thieu))
+    parents = {t: set() for t in nodes}
+    children = {t: set() for t in nodes}
+    for r in rels:
+        ct, pt = tbl[r['child']], tbl[r['parent']]
+        if ct == pt or ct not in parents or pt not in parents:
+            continue                      # FK tu tro, hoac canh cham bang ngoai pham vi
+        parents[ct].add(pt)
+        children[pt].add(ct)
+    # Canh N:N tong hop chi de VE, khong dua vao viec xep tang: huong cua no la quy uoc
+    # (sap xep theo ten), dua vao se day TOWER xuong duoi PRE_MISSION_ASSESSMENT.
+
+    # Schema co vong (UAV <-> DRONE_TECHNICAL_INSPECTION), ma vong thi khong xep tang duoc.
+    # Tim thanh phan lien thong manh (Tarjan), bo cac canh nam trong cung mot vong,
+    # phan con lai la DAG nen tang luon nhat quan: con khong bao gio nam tren cha.
+    index, low, onstack, stack, comp, counter = {}, {}, {}, [], {}, [0]
+    def strongconnect(v):
+        work = [(v, iter(children[v]))]
+        index[v] = low[v] = counter[0]; counter[0] += 1
+        stack.append(v); onstack[v] = True
+        while work:
+            node, it = work[-1]
+            advanced = False
+            for w in it:
+                if w not in index:
+                    index[w] = low[w] = counter[0]; counter[0] += 1
+                    stack.append(w); onstack[w] = True
+                    work.append((w, iter(children[w])))
+                    advanced = True
+                    break
+                if onstack.get(w):
+                    low[node] = min(low[node], index[w])
+            if advanced:
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[node])
+            if low[node] == index[node]:
+                while True:
+                    w = stack.pop(); onstack[w] = False; comp[w] = node
+                    if w == node:
+                        break
+    for v in nodes:
+        if v not in index:
+            strongconnect(v)
+
+    dag_parents = {t: {p for p in parents[t] if comp[p] != comp[t]} for t in nodes}
+
+    members = {}
+    for t in nodes:
+        members.setdefault(comp[t], []).append(t)
+
+    # Noi long tang, roi keo cac bang cung mot vong ve chung tang; lap lai den khi on dinh,
+    # neu khong con cua chung se bi ket o tang cao hon chinh no.
+    layer = {t: 0 for t in nodes}
+    for _ in range(len(nodes) + 2):
+        moved = False
+        for _ in range(len(nodes) + 1):
+            changed = False
+            for t in nodes:
+                want = max([layer[p] + 1 for p in dag_parents[t]], default=0)
+                if want > layer[t]:
+                    layer[t], changed = want, True
+            if not changed:
+                break
+        else:
+            raise SystemExit('Xep tang khong hoi tu — kiem tra lai viec bo vong.')
+        for grp in members.values():
+            top = max(layer[x] for x in grp)
+            for x in grp:
+                if layer[x] != top:
+                    layer[x], moved = top, True
+        if not moved:
+            break
+
+    rows = {}
+    for t in nodes:
+        rows.setdefault(layer[t], []).append(t)
+    for lv in rows:
+        rows[lv].sort()
+
+    # Barycenter: vai luot xuoi roi nguoc, du de go phan lon day cheo.
+    pos = {t: i for lv in rows for i, t in enumerate(rows[lv])}
+    for sweep in range(6):
+        order = sorted(rows) if sweep % 2 == 0 else sorted(rows, reverse=True)
+        for lv in order:
+            ref = dag_parents if sweep % 2 == 0 else children
+            def key(t):
+                near = [pos[x] for x in ref[t] if x in pos]
+                return (sum(near) / len(near)) if near else pos[t]
+            rows[lv].sort(key=key)
+            for i, t in enumerate(rows[lv]):
+                pos[t] = i
+
+    GAP_X, GAP_Y = 60, 110
+    placed, y = {}, 60
+    widths = {}
+    for t in nodes:
+        rws = rows_of(t, physical)
+        widths[t] = (width_of(rws, t, physical), HEAD_H + ROW_H * len(rws) + (6 if physical else 0), rws)
+    total_w = max(sum(widths[t][0] + GAP_X for t in rows[lv]) for lv in rows)
+    for lv in sorted(rows):
+        line = rows[lv]
+        line_w = sum(widths[t][0] + GAP_X for t in line) - GAP_X
+        x = 40 + (total_w - line_w) / 2
+        hmax = 40
+        for t in line:
+            w, h, rws = widths[t]
+            h = max(h, 40)
+            placed[t] = (int(x), int(y), w, h, rws)
+            x += w + GAP_X
+            hmax = max(hmax, h)
+        y += hmax + GAP_Y
+    return placed
+
+
+def build(physical, path, title):
+    placed = layered_layout(physical)
+    out = []
+    out.append('<mxfile host="app.diagrams.net" type="device">')
+    out.append(f'  <diagram name="{esc(title)}" id="erd-v3">')
+    out.append('    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" '
+               'connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" '
+               'math="0" shadow="0">')
+    out.append('      <root>')
+    out.append('        <mxCell id="0" /><mxCell id="1" parent="0" />')
+    ids = {}
+    for i, (t, (px, py, w, h, rws)) in enumerate(placed.items(), 1):
+        tid = f'tb{i}'
+        ids[t] = tid
+        if physical:
+            # Trang den nhu so do khai niem; giu nguyen ten bang that vi day la hop dong schema.
+            style = (f'swimlane;childLayout=stackLayout;horizontal=1;startSize={HEAD_H};horizontalStack=0;'
+                     f'resizeParent=0;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;'
+                     f'fontStyle=1;fontSize=13;align=center;fillColor=none;strokeColor=#000000;'
+                     f'fontColor=#000000;swimlaneFillColor=none;swimlaneLine=1;')
+            label = t
+        else:
+            # Conceptual: trang den, hop don, ten thuc the UPPER_SNAKE nhu ban ve cu.
+            style = ('rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#000000;'
+                     'fontColor=#000000;fontSize=11;fontFamily=Helvetica;align=center;verticalAlign=middle;')
+            label = entity_name(t)
+        out.append(f'        <mxCell id="{tid}" value="{esc(label)}" style="{style}" vertex="1" parent="1">')
+        out.append(f'          <mxGeometry x="{px}" y="{py}" width="{w}" height="{h}" as="geometry" />')
+        out.append('        </mxCell>')
+        for j, r in enumerate(rws):
+            rs = ('text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;'
+                  'html=1;fontFamily=Courier New;fontSize=11;fontColor=#000000;')
+            out.append(f'          <mxCell id="{tid}r{j}" value="{esc(r)}" style="{rs}" vertex="1" parent="{tid}">')
+            out.append(f'            <mxGeometry y="{HEAD_H + j * ROW_H}" width="{w}" height="{ROW_H}" as="geometry" />')
+            out.append('          </mxCell>')
+    seen, k = set(), 0
+    for r in rels:
+        ct, pt = tbl[r['child']], tbl[r['parent']]
+        if ct not in ids or pt not in ids:
+            continue
+        lbl = r['nav'] or '+'.join(r['cols'])
+        if (ct, pt, lbl) in seen:
+            continue
+        seen.add((ct, pt, lbl)); k += 1
+        start = 'ERone' if r['required'] else 'ERzeroToOne'
+        if physical:
+            es = (f'edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;'
+                  f'exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;'
+                  f'startArrow={start};startFill=0;endArrow=ERmany;endFill=0;'
+                  f'strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;'
+                  + ('dashed=1;' if gof[ct] != gof[pt] else ''))
+        else:
+            lbl = edge_label(r['nav'], r['cols'])
+            es = (f'edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;'
+                  f'exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;'
+                  f'startArrow={start};startFill=0;endArrow=ERmany;endFill=0;'
+                  f'strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;')
+        out.append(f'        <mxCell id="e{k}" value="{esc(lbl)}" style="{es}" edge="1" parent="1" '
+                   f'source="{ids[pt]}" target="{ids[ct]}">')
+        out.append('          <mxGeometry relative="1" as="geometry" />')
+        out.append('        </mxCell>')
+    if not physical:
+        for a, b, j in bridged_many_to_many(set(ids)):
+            k += 1
+            es = ('edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;'
+                  'exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;'
+                  'startArrow=ERmany;startFill=0;endArrow=ERmany;endFill=0;'
+                  'strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;')
+            out.append(f'        <mxCell id="e{k}" value="{esc(edge_label(None, [j]))}" style="{es}" '
+                       f'edge="1" parent="1" source="{ids[a]}" target="{ids[b]}">')
+            out.append('          <mxGeometry relative="1" as="geometry" />')
+            out.append('        </mxCell>')
+    out.append('      </root></mxGraphModel>')
+    out.append('  </diagram>')
+    out.append('</mxfile>')
+    Path(path).open('w', encoding='utf-8').write('\n'.join(out))
+    return len(placed), k
+
+
+
+tbl = {c: e['table'] for c, e in ents.items()}
+clr_of = {e['table']: c for c, e in ents.items()}
+gof = {t: g for g, ts in GROUPS.items() for t in ts}
+
+missing = sorted(set(tbl.values()) - set(gof))
+if missing:
+    raise SystemExit('Bang moi chua xep nhom, them vao GROUPS roi chay lai: ' + ', '.join(missing))
+
+fk_cols = {}
+for r in rels:
+    for c in r['cols']:
+        fk_cols.setdefault(tbl[r['child']], {}).setdefault(c, set()).add(tbl[r['parent']])
+
+a = build(False, OUT_DIR / 'ERD_Conceptual_v3.drawio', 'ERD v3 - Conceptual')
+b = build(True,  OUT_DIR / 'ERD_Physical_v3.drawio',  'ERD v3 - Physical (full)')
+print('conceptual: %d bang, %d quan he' % a)
+print('physical  : %d bang, %d quan he' % b)

@@ -1,0 +1,48 @@
+erDiagram
+    MaintenanceTickets {
+        uuid Id PK
+        timestamptz ActualCompletedAt "null"
+        uuid AnomalyId FK "-> DetectedAnomalies"
+        timestamptz AssignedAt "null"
+        text CorrectiveAction "null"
+        text Description
+        timestamptz DueDate "null"
+        timestamptz DueReminderNotifiedAt "null"
+        varchar_20 ExecutionMethod "null"
+        uuid ManagerId FK "-> Users"
+        uuid MissionId FK "null -> Missions"
+        timestamptz OverdueNotifiedAt "null"
+        varchar_20 Priority
+        uuid ProjectId FK "null -> InspectionProjects"
+        timestamptz ResolvedAt "null"
+        text RootCause "null"
+        timestamptz StartedAt "null"
+        varchar_30 Status
+        uuid TechnicianId FK "null -> Users"
+        varchar_50 TicketCode UK
+        text VerificationNotes "null"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    MaintenanceTicketReworks {
+        uuid Id PK
+        text Reason
+        timestamptz RequestedAt
+        uuid RequestedById FK "-> Users"
+        timestamptz ResubmittedAt "null"
+        int ReworkNumber
+        uuid TicketId FK "-> MaintenanceTickets"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    MaintenanceProofs {
+        uuid Id PK
+        varchar_2048 FileUrl
+        varchar_30 ProofType
+        text TechnicianNotes
+        uuid TicketId FK "-> MaintenanceTickets"
+        timestamptz UploadedAt
+        uuid UploadedBy FK "-> Users"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+
+    MaintenanceTickets ||--|{ MaintenanceProofs : "Ticket"
+    MaintenanceTickets ||--|{ MaintenanceTicketReworks : "Ticket"

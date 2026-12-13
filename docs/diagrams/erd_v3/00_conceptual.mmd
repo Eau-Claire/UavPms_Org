@@ -1,0 +1,188 @@
+erDiagram
+    %% ---- Identity, RBAC & Audit ----
+    Users {
+    }
+    Roles {
+    }
+    UserRoles {
+    }
+    RefreshTokens {
+    }
+    TrustedDevices {
+    }
+    UserGeographicScopes {
+    }
+    AuditLogs {
+    }
+    %% ---- Assets & Grid ----
+    Regions {
+    }
+    TransmissionLines {
+    }
+    Towers {
+    }
+    Spans {
+    }
+    %% ---- UAV Fleet ----
+    UAVs {
+    }
+    DroneFlightControllers {
+    }
+    DroneTechnicalInspections {
+    }
+    DroneTechnicalMetrics {
+    }
+    %% ---- Projects & Pre-Mission ----
+    InspectionProjects {
+    }
+    PreMissionAssessments {
+    }
+    PreMissionAssessmentTowers {
+    }
+    PreMissionAssessmentPersonnel {
+    }
+    PreMissionAssessmentDrones {
+    }
+    %% ---- Missions ----
+    Missions {
+    }
+    MissionAssignments {
+    }
+    MissionTargets {
+    }
+    MissionPriorityDefects {
+    }
+    MissionCheckIns {
+    }
+    MissionFlightLogs {
+    }
+    MissionCommunicationLogs {
+    }
+    ResourceBookings {
+    }
+    IncidentReports {
+    }
+    %% ---- AI Inspection & Review ----
+    InspectionMedia {
+    }
+    AIAnalysisRuns {
+    }
+    DefectCategories {
+    }
+    DetectedAnomalies {
+    }
+    AnomalyMedia {
+    }
+    %% ---- Maintenance ----
+    MaintenanceTickets {
+    }
+    MaintenanceTicketReworks {
+    }
+    MaintenanceProofs {
+    }
+    %% ---- Reports, Notify & System ----
+    Reports {
+    }
+    ReportMissions {
+    }
+    Notifications {
+    }
+    SystemSettings {
+    }
+    OutboxMessages {
+    }
+    ProcessedInboxEvents {
+    }
+
+    InspectionMedia ||--|{ AIAnalysisRuns : "Media"
+    Users ||--o{ AIAnalysisRuns : "Requester"
+    UAVs ||--o{ AIAnalysisRuns : "Uav"
+    DetectedAnomalies ||--|{ AnomalyMedia : "Anomaly"
+    InspectionMedia ||--|{ AnomalyMedia : "Media"
+    Users ||--o{ AuditLogs : "User"
+    AIAnalysisRuns ||--o{ DetectedAnomalies : "AnalysisRun"
+    Users ||--o{ DetectedAnomalies : "Analyst"
+    DefectCategories ||--|{ DetectedAnomalies : "Category"
+    InspectionMedia ||--o{ DetectedAnomalies : "Media"
+    Users ||--o{ DetectedAnomalies : "ReportedBy"
+    MaintenanceTickets ||--o{ DetectedAnomalies : "SourceTicket"
+    Spans ||--o{ DetectedAnomalies : "Span"
+    DetectedAnomalies ||--o{ DetectedAnomalies : "SupersededBy"
+    Towers ||--o{ DetectedAnomalies : "Tower"
+    AIAnalysisRuns ||--o{ DetectedAnomalies : "AnalysisRunId+MediaId"
+    UAVs ||--|{ DroneFlightControllers : "Drone"
+    UAVs ||--|{ DroneTechnicalInspections : "Drone"
+    Users ||--o{ DroneTechnicalInspections : "Technician"
+    DroneTechnicalInspections ||--|{ DroneTechnicalMetrics : "Inspection"
+    Missions ||--|{ IncidentReports : "Mission"
+    Users ||--|{ IncidentReports : "Reporter"
+    Towers ||--o{ IncidentReports : "Tower"
+    Missions ||--o{ InspectionMedia : "Mission"
+    InspectionMedia ||--o{ InspectionMedia : "ParentMedia"
+    Users ||--o{ InspectionMedia : "ReviewedBy"
+    Towers ||--o{ InspectionMedia : "Tower"
+    Users ||--o{ InspectionMedia : "Uploader"
+    Users ||--o{ InspectionProjects : "ClosedBy"
+    Users ||--|{ InspectionProjects : "Manager"
+    Regions ||--|{ InspectionProjects : "Region"
+    TransmissionLines ||--o{ InspectionProjects : "TransmissionLine"
+    MaintenanceTickets ||--|{ MaintenanceProofs : "Ticket"
+    Users ||--|{ MaintenanceProofs : "Uploader"
+    DetectedAnomalies ||--|{ MaintenanceTickets : "Anomaly"
+    Users ||--|{ MaintenanceTickets : "Manager"
+    Missions ||--o{ MaintenanceTickets : "Mission"
+    InspectionProjects ||--o{ MaintenanceTickets : "Project"
+    Users ||--o{ MaintenanceTickets : "Technician"
+    Users ||--|{ MaintenanceTicketReworks : "RequestedBy"
+    MaintenanceTickets ||--|{ MaintenanceTicketReworks : "Ticket"
+    Users ||--|{ Missions : "Manager"
+    PreMissionAssessments ||--o{ Missions : "PreMissionAssessment"
+    InspectionProjects ||--o{ Missions : "Project"
+    Regions ||--o{ Missions : "Region"
+    UAVs ||--o{ Missions : "Uav"
+    Users ||--|{ MissionAssignments : "AssignedBy"
+    Missions ||--|{ MissionAssignments : "Mission"
+    Users ||--|{ MissionAssignments : "User"
+    Missions ||--|{ MissionCheckIns : "Mission"
+    Users ||--|{ MissionCheckIns : "User"
+    Missions ||--|{ MissionCommunicationLogs : "Mission"
+    Users ||--o{ MissionCommunicationLogs : "Sender"
+    Missions ||--|{ MissionFlightLogs : "Mission"
+    DefectCategories ||--|{ MissionPriorityDefects : "Category"
+    Missions ||--|{ MissionPriorityDefects : "Mission"
+    Missions ||--|{ MissionTargets : "Mission"
+    Towers ||--|{ MissionTargets : "Tower"
+    Users ||--|{ Notifications : "User"
+    Users ||--|{ PreMissionAssessments : "Manager"
+    InspectionProjects ||--o{ PreMissionAssessments : "Project"
+    Regions ||--|{ PreMissionAssessments : "Region"
+    PreMissionAssessments ||--|{ PreMissionAssessmentDrones : "Assessment"
+    UAVs ||--|{ PreMissionAssessmentDrones : "Drone"
+    DroneTechnicalInspections ||--o{ PreMissionAssessmentDrones : "TechnicalInspection"
+    PreMissionAssessments ||--|{ PreMissionAssessmentPersonnel : "Assessment"
+    Users ||--|{ PreMissionAssessmentPersonnel : "User"
+    PreMissionAssessments ||--|{ PreMissionAssessmentTowers : "Assessment"
+    Towers ||--|{ PreMissionAssessmentTowers : "Tower"
+    Users ||--|{ RefreshTokens : "User"
+    Regions ||--o{ Regions : "Parent"
+    Users ||--o{ Reports : "ApprovedBy"
+    Users ||--o{ Reports : "CreatedByUser"
+    Regions ||--o{ Reports : "Region"
+    Missions ||--|{ ReportMissions : "Mission"
+    Reports ||--|{ ReportMissions : "Report"
+    UAVs ||--o{ ResourceBookings : "Drone"
+    Missions ||--|{ ResourceBookings : "Mission"
+    Users ||--o{ ResourceBookings : "User"
+    Towers ||--|{ Spans : "FromTower"
+    Towers ||--|{ Spans : "ToTower"
+    TransmissionLines ||--|{ Spans : "TransmissionLine"
+    Regions ||--|{ Towers : "Region"
+    TransmissionLines ||--o{ Towers : "TransmissionLine"
+    Regions ||--|{ TransmissionLines : "Region"
+    Users ||--|{ TrustedDevices : "User"
+    Regions ||--o{ UAVs : "AssignedRegion"
+    DroneTechnicalInspections ||--o{ UAVs : "LastTechnicalInspection"
+    Regions ||--|{ UserGeographicScopes : "Region"
+    Users ||--|{ UserGeographicScopes : "User"
+    Roles ||--|{ UserRoles : "Role"
+    Users ||--|{ UserRoles : "User"

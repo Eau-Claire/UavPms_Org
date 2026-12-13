@@ -1,0 +1,119 @@
+erDiagram
+    Missions {
+        uuid Id PK
+        timestamptz AcceptedAt "null"
+        geometry_Geometry_4326 Boundary
+        timestamptz CheckInOverdueNotifiedAt "null"
+        timestamptz ConfirmationDeadline "null"
+        text Description
+        timestamptz EndedAt "null"
+        text IdempotencyKey UK "null"
+        bool IsImmediate
+        uuid ManagerId FK "-> Users"
+        text ManagerInstructions "null"
+        varchar_50 MissionCode UK
+        varchar_20 MissionType
+        varchar_30 Objective
+        timestamptz OverdueNotifiedAt "null"
+        timestamptz PlannedEnd "null"
+        timestamptz PlannedStart "null"
+        text PostponeReason "null"
+        timestamptz PostponedAt "null"
+        uuid PreMissionAssessmentId FK "null -> PreMissionAssessments"
+        int Priority
+        uuid ProjectId FK "null -> InspectionProjects"
+        uuid RegionId FK "null -> Regions"
+        timestamptz StartedAt "null"
+        varchar_30 Status
+        varchar_256 Title
+        text TriggerReason "null"
+        uuid UavId FK "null -> UAVs"
+        bigint Version
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    MissionAssignments {
+        uuid Id PK
+        timestamptz AssignedAt
+        uuid AssignedById FK "-> Users"
+        varchar_100 AssignmentRole
+        timestamptz EndedAt "null"
+        bool IsRequired
+        uuid MissionId FK "-> Missions"
+        timestamptz RespondedAt "null"
+        text ResponseReason "null"
+        varchar_20 ResponseStatus
+        varchar_20 Status
+        uuid UserId FK "-> Users"
+        bigint Version
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    MissionTargets {
+        uuid Id PK
+        uuid MissionId FK "-> Missions"
+        int Sequence
+        uuid TowerId FK "-> Towers"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    MissionPriorityDefects {
+        uuid MissionId PK "-> Missions"
+        int CategoryId PK "-> DefectCategories"
+    }
+    MissionCheckIns {
+        uuid Id PK
+        geometry CheckInLocation
+        timestamptz CheckedInAt
+        uuid MissionId FK "-> Missions"
+        varchar_20 Status
+        uuid UserId FK "-> Users"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    MissionFlightLogs {
+        uuid Id PK
+        varchar_20 ConnectionStatus
+        int FlightDurationSeconds
+        jsonb GpsTrack
+        double MaxAltitudeM
+        double MinBatteryRecorded
+        uuid MissionId FK "-> Missions"
+        timestamptz RecordedAt
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    MissionCommunicationLogs {
+        uuid Id PK
+        text Content
+        uuid MissionId FK "-> Missions"
+        uuid SenderId FK "null -> Users"
+        varchar_50 Type
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    ResourceBookings {
+        uuid Id PK
+        uuid DroneId FK "null -> UAVs"
+        timestamptz EndAt
+        uuid MissionId FK "-> Missions"
+        timestamptz StartAt
+        varchar_20 Status
+        uuid UserId FK "null -> Users"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    IncidentReports {
+        uuid Id PK
+        text Description
+        text IncidentType
+        uuid MissionId FK "-> Missions"
+        timestamptz ReportedAt
+        uuid ReportedBy FK "-> Users"
+        text Severity
+        varchar_20 Status
+        uuid TowerId FK "null -> Towers"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+
+    Missions ||--|{ IncidentReports : "Mission"
+    Missions ||--|{ MissionAssignments : "Mission"
+    Missions ||--|{ MissionCheckIns : "Mission"
+    Missions ||--|{ MissionCommunicationLogs : "Mission"
+    Missions ||--|{ MissionFlightLogs : "Mission"
+    Missions ||--|{ MissionPriorityDefects : "Mission"
+    Missions ||--|{ MissionTargets : "Mission"
+    Missions ||--|{ ResourceBookings : "Mission"

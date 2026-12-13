@@ -1,0 +1,64 @@
+erDiagram
+    Reports {
+        uuid Id PK
+        timestamptz ApprovedAt "null"
+        uuid ApprovedById FK "null -> Users"
+        varchar_50 Code UK
+        timestamptz DateFrom "null"
+        timestamptz DateTo "null"
+        text Description "null"
+        bytea PdfBytes
+        uuid RegionId FK "null -> Regions"
+        text RejectionReason "null"
+        jsonb Snapshot "null"
+        uuid SourceId "null"
+        varchar_50 Status
+        varchar_255 Title
+        varchar_50 Type
+        int Version "null"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    ReportMissions {
+        uuid ReportId PK "-> Reports"
+        uuid MissionId PK "-> Missions"
+        timestamptz AddedAt
+    }
+    Notifications {
+        uuid Id PK
+        text Body
+        timestamptz PushedAt "null"
+        timestamptz ReadAt "null"
+        uuid ReferenceId "null"
+        varchar_50 ReferenceType
+        timestamptz SentAt
+        text Title
+        varchar_50 Type
+        uuid UserId FK "-> Users"
+    }
+    SystemSettings {
+        uuid Id PK
+        varchar_50 Category "null"
+        varchar_20 DataType "null"
+        varchar_500 Description "null"
+        varchar_100 Key UK
+        varchar_2000 Value
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    OutboxMessages {
+        uuid Id PK
+        int Attempts
+        timestamptz DeadLetteredAt "null"
+        text LastError "null"
+        varchar_256 MessageType
+        timestamptz NextAttemptAt "null"
+        timestamptz OccurredAt
+        jsonb Payload
+        timestamptz PublishedAt "null"
+    }
+    ProcessedInboxEvents {
+        uuid EventId PK
+        varchar_120 ConsumerName PK "null"
+        timestamptz ProcessedAt
+    }
+
+    Reports ||--|{ ReportMissions : "Report"

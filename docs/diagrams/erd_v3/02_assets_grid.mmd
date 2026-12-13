@@ -1,0 +1,54 @@
+erDiagram
+    Regions {
+        uuid Id PK
+        text Code UK
+        varchar_500 Description "null"
+        geometry_Geometry_4326 Geom
+        bool IsActive
+        varchar_150 Name
+        uuid ParentId FK "null -> Regions"
+        text Type
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    TransmissionLines {
+        uuid Id PK
+        varchar_500 Description "null"
+        bool IsActive
+        varchar_50 LineCode UK
+        varchar_150 Name
+        uuid RegionId FK "-> Regions"
+        int VoltageKv
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    Towers {
+        uuid Id PK
+        varchar_500 Address "null"
+        geometry Geom
+        bool IsActive
+        uuid RegionId FK "-> Regions"
+        int SequenceOrder
+        text TowerCode
+        varchar_100 TowerType "null"
+        uuid TransmissionLineId FK "null -> TransmissionLines"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    Spans {
+        uuid Id PK
+        uuid FromTowerId FK "-> Towers"
+        geometry_LineString_4326 Geom
+        bool IsActive
+        double LengthMeters
+        int SequenceOrder
+        varchar_100 SpanCode
+        uuid ToTowerId FK "-> Towers"
+        uuid TransmissionLineId FK "-> TransmissionLines"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+
+    Regions ||--o{ Regions : "Parent"
+    Towers ||--|{ Spans : "FromTower"
+    Towers ||--|{ Spans : "ToTower"
+    TransmissionLines ||--|{ Spans : "TransmissionLine"
+    Regions ||--|{ Towers : "Region"
+    TransmissionLines ||--o{ Towers : "TransmissionLine"
+    Regions ||--|{ TransmissionLines : "Region"

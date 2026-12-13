@@ -1,0 +1,98 @@
+erDiagram
+    InspectionMedia {
+        uuid Id PK
+        varchar_20 AiProcessingStatus
+        geometry CaptureLocation
+        timestamptz CapturedAt
+        varchar_64 Checksum "null"
+        double DurationSeconds "null"
+        bigint FileSizeBytes "null"
+        varchar_2048 FileUrl
+        double Fps "null"
+        jsonb GpsTrackJson "null"
+        int HeightPx "null"
+        varchar_10 MediaType
+        uuid MissionId FK "null -> Missions"
+        uuid ParentMediaId FK "null -> InspectionMedia"
+        varchar_20 ReviewStatus
+        timestamptz ReviewedAt "null"
+        uuid ReviewedById FK "null -> Users"
+        varchar_20 Source
+        double TimestampSeconds "null"
+        uuid TowerId FK "null -> Towers"
+        uuid UploadedBy FK "null -> Users"
+        varchar_20 ValidationStatus
+        int WidthPx "null"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    AIAnalysisRuns {
+        uuid Id PK
+        varchar_40 AnalysisType
+        uuid BatchId "null"
+        timestamptz CompletedAt "null"
+        text ErrorMessage "null"
+        varchar_10 ExecutionLocation
+        uuid MediaId FK "-> InspectionMedia"
+        varchar_100 ModelName
+        varchar_50 ModelVersion "null"
+        uuid RequestedBy FK "null -> Users"
+        uuid SourceEventId UK "null"
+        timestamptz StartedAt "null"
+        varchar_20 Status
+        uuid UavId FK "null -> UAVs"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    DefectCategories {
+        int Id PK
+        text CategoryCode UK
+        text CategoryName
+        text Description
+        bool IsEmergencyClass
+        double SeverityWeight
+    }
+    DetectedAnomalies {
+        uuid Id PK
+        varchar_128 AiDetectionId "null"
+        uuid AnalysisRunId FK "null -> AIAnalysisRuns"
+        jsonb AnalystFeedback "null"
+        uuid AnalystId FK "null -> Users"
+        text AnalystNotes
+        jsonb BoundingBox
+        int CategoryId FK "-> DefectCategories"
+        double ConfidenceScore
+        varchar_2048 CropUrl "null"
+        varchar_500 Description "null"
+        timestamptz EmergencyReviewNotifiedAt "null"
+        int FrameIndex "null"
+        double FrameTimeSeconds "null"
+        varchar_2048 ImageUrl "null"
+        geometry_Point_4326 Location
+        uuid MediaId FK "null -> AIAnalysisRuns/InspectionMedia"
+        uuid ReportedById FK "null -> Users"
+        varchar_20 Severity "null"
+        uuid SourceTicketId FK "null -> MaintenanceTickets"
+        uuid SpanId FK "null -> Spans"
+        uuid SupersededById FK "null -> DetectedAnomalies"
+        varchar_16 TargetAssetType "null"
+        uuid TowerId FK "null -> Towers"
+        timestamptz ValidatedAt "null"
+        varchar_20 ValidationStatus
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+    AnomalyMedia {
+        uuid Id PK
+        uuid AnomalyId FK "-> DetectedAnomalies"
+        int DisplayOrder
+        uuid MediaId FK "-> InspectionMedia"
+        audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
+    }
+
+    InspectionMedia ||--|{ AIAnalysisRuns : "Media"
+    DetectedAnomalies ||--|{ AnomalyMedia : "Anomaly"
+    InspectionMedia ||--|{ AnomalyMedia : "Media"
+    AIAnalysisRuns ||--o{ DetectedAnomalies : "AnalysisRun"
+    DefectCategories ||--|{ DetectedAnomalies : "Category"
+    InspectionMedia ||--o{ DetectedAnomalies : "Media"
+    DetectedAnomalies ||--o{ DetectedAnomalies : "SupersededBy"
+    AIAnalysisRuns ||--o{ DetectedAnomalies : "AnalysisRunId+MediaId"
+    InspectionMedia ||--o{ InspectionMedia : "ParentMedia"
