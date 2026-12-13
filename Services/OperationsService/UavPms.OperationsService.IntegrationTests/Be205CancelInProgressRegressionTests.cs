@@ -154,7 +154,7 @@ public sealed class Be205CancelInProgressRegressionTests : IDisposable
                 ProjectCode = $"PRJL9-{tag}",
                 Name = $"Project L9 {tag}",
                 RegionId = regionAId,
-                TransmissionLineId = line.Id,
+                Lines = { new InspectionProjectLine { TransmissionLineId = line.Id } },
                 ManagerId = managerAId,
                 Status = InspectionProjectStatus.Active,
                 StartDate = DateTime.UtcNow.AddHours(-2),

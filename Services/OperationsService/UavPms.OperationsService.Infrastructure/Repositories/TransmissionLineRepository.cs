@@ -122,7 +122,7 @@ public class TransmissionLineRepository : GenericRepository<TransmissionLine>, I
         _context.Towers.AnyAsync(t => t.TransmissionLineId == lineId && !t.IsDeleted, cancellationToken);
 
     public Task<bool> HasProjectsAsync(Guid lineId, CancellationToken cancellationToken = default) =>
-        _context.InspectionProjects.IgnoreQueryFilters().AnyAsync(p => p.TransmissionLineId == lineId, cancellationToken);
+        _context.InspectionProjectLines.AnyAsync(l => l.TransmissionLineId == lineId, cancellationToken);
 
     private static IOrderedQueryable<TransmissionLine> ApplySorting(IQueryable<TransmissionLine> query, string? sortBy, string? sortOrder)
     {

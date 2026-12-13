@@ -118,7 +118,9 @@ public class Be202ProjectRulesUnitTests
         // BE-REQ-226 FR-009: phạm vi dự án = tuyến; bảng phạm vi cột và MissionSpans đã bỏ.
         projectTowerType.Should().BeNull("BE-REQ-226 bỏ InspectionProjectTower");
         missionSpanType.Should().BeNull("BE-REQ-226 bỏ MissionSpan");
-        projectType!.GetProperty("TransmissionLineId").Should().NotBeNull("BE-REQ-226: dự án gắn 1 tuyến");
+        // BE-REQ-230 FR-008: dự án gắn 1..n tuyến qua bảng nối InspectionProjectLine.
+        projectType!.GetProperty("Lines").Should().NotBeNull("BE-REQ-230: dự án gồm 1..n tuyến");
+        domainAssembly.GetType("UavPms.OperationsService.Domain.Entities.InspectionProjectLine").Should().NotBeNull();
 
         typeof(PreMissionAssessment).GetProperty("ProjectId").Should().NotBeNull();
         typeof(Mission).GetProperty("ProjectId").Should().NotBeNull();

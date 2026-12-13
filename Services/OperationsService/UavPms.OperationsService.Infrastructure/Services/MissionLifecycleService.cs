@@ -84,7 +84,7 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
         var towers = await AssetsForRegion(regionId).Where(x => distinct.Contains(x.Id)).ToListAsync(ct);
         if (towers.Count != distinct.Length) throw new ForbiddenException("TOWER_OUTSIDE_REGION_OR_SCOPE");
         // BE-REQ-226 FR-005: kiểm tuyến + liền nhau trước BR-08 để lỗi chọn cột rời rạc không bị che bởi lỗi MF01.
-        var orderedIds = await OrderTargetsOnLineAsync(mission, towers, ct);
+        var orderedIds = await OrderTargetsOnLineAsync(mission, distinct, ct);
 
         // BR-08: Scope Consistency - Significant scope changes require MF01 reassessment
         if (mission.PreMissionAssessmentId.HasValue)
@@ -2008,32 +2008,21 @@ public sealed partial class MissionLifecycleService : IMissionLifecycleService
     }
 
     /// <summary>
-    /// BE-REQ-226 FR-005: cột của nhiệm vụ phải nằm trên đúng 1 tuyến (tuyến dự án nếu có) và liền nhau
-    /// theo SequenceOrder (bỏ qua cột ngừng hoạt động). Trả về id theo thứ tự trên tuyến để lưu Sequence.
+    /// BE-REQ-230 FR-005: cột của nhiệm vụ theo cùng luật với MF01 (1 tuyến của dự án, liền nhau).
+    /// Nhiệm vụ cũ không thuộc dự án chỉ cần cùng 1 tuyến trong vùng nhiệm vụ.
     /// </summary>
-    private async Task<IReadOnlyList<Guid>> OrderTargetsOnLineAsync(Mission mission, IReadOnlyCollection<Tower> towers, CancellationToken ct)
+    private async Task<IReadOnlyList<Guid>> OrderTargetsOnLineAsync(Mission mission, IReadOnlyCollection<Guid> towerIds, CancellationToken ct)
     {
-        var projectLineId = mission.ProjectId.HasValue
-            ? await _db.InspectionProjects.Where(p => p.Id == mission.ProjectId.Value).Select(p => p.TransmissionLineId).FirstOrDefaultAsync(ct)
-            : null;
-        if (mission.ProjectId.HasValue && projectLineId == null)
+        if (!mission.ProjectId.HasValue)
+            return await LineTowerSelection.OrderContiguousAsync(_db, towerIds, mission.RegionId, null, ct);
+
+        var projectLineIds = await _db.InspectionProjectLines.AsNoTracking()
+            .Where(l => l.ProjectId == mission.ProjectId.Value)
+            .Select(l => l.TransmissionLineId)
+            .ToListAsync(ct);
+        if (projectLineIds.Count == 0)
             throw new BusinessRuleException(ConflictErrorCodes.ProjectLineRequired, "Dự án chưa có tuyến, cần gán tuyến trước.");
-
-        // Nhiệm vụ cũ không thuộc dự án: tuyến = tuyến chung của các cột được chọn.
-        var lineId = projectLineId ?? towers.First().TransmissionLineId;
-        if (lineId == null || towers.Any(t => t.TransmissionLineId != lineId))
-            throw new BusinessRuleException(ProjectRules.TowerOutsideProjectLineCode, "Toàn bộ cột của nhiệm vụ phải thuộc cùng một tuyến.");
-
-        var lineTowers = _db.Towers.AsNoTracking().Where(t => t.TransmissionLineId == lineId && t.IsActive);
-        if (mission.RegionId.HasValue)
-            lineTowers = lineTowers.Where(t => t.RegionId == mission.RegionId.Value);
-        var activeOrders = await lineTowers.Select(t => t.SequenceOrder).ToListAsync(ct);
-
-        var selectedOrders = towers.Select(t => t.SequenceOrder).ToList();
-        if (!ProjectRules.IsContiguousOnLine(selectedOrders, activeOrders))
-            throw new BusinessRuleException(ProjectRules.TowersNotContiguousCode, "Các cột được chọn phải liền nhau trên tuyến.");
-
-        return towers.OrderBy(t => t.SequenceOrder).Select(t => t.Id).ToList();
+        return await LineTowerSelection.OrderContiguousAsync(_db, towerIds, mission.RegionId, projectLineIds, ct);
     }
 
     private IQueryable<Tower> AssetsForRegion(Guid regionId) =>

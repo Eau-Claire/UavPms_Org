@@ -23,101 +23,7 @@ public sealed class Be226ProjectLineScopeGate5Tests : IDisposable
 
     public void Dispose() => _world.Dispose();
 
-    // ---------------------------------------------------------------- FR-001
-
-    [Fact]
-    [Trait("Req", "FR-001")]
-    public async Task FR001_CreateProject_RequiresOneActiveLineInSameRegion()
-    {
-        var regionW = await SeedRegionAsync("226W");
-        var regionW2 = await SeedRegionAsync("226W2");
-        var manager = await _world.SeedUserAsync([UserRoles.Manager], regionW);
-        var admin = await _world.SeedUserAsync([UserRoles.SystemAdmin]);
-        var client = _world.Client(manager, UserRoles.Manager);
-        var adminClient = _world.Client(admin, UserRoles.SystemAdmin);
-
-        var line = await CreateLineAsync(client, regionW, "LN-226-1");
-        await CreateTowerAsync(client, regionW, line, "T1", 1);
-        await CreateTowerAsync(client, regionW, line, "T2", 2);
-        await CreateTowerAsync(client, regionW, line, "T3", 3);
-        var lineOtherRegion = await CreateLineAsync(adminClient, regionW2, "LN-226-2");
-        var lineInactive = await CreateLineAsync(client, regionW, "LN-226-OFF");
-        await _world.WithDbAsync(async db =>
-        {
-            var off = await db.TransmissionLines.SingleAsync(l => l.Id == lineInactive);
-            off.IsActive = false;
-            await db.SaveChangesAsync();
-        });
-
-        var created = await CreateProjectAsync(client, regionW, "PRJ-226-01", line);
-        created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
-        var data = (await Be101World.ReadJsonAsync(created)).GetProperty("data");
-        data.GetProperty("transmissionLineId").GetGuid().Should().Be(line);
-        data.GetProperty("transmissionLineCode").GetString().Should().Be("LN-226-1");
-        data.GetProperty("transmissionLineName").GetString().Should().Be("Line LN-226-1");
-        data.GetProperty("towerCount").GetInt32().Should().Be(3); // BE-REQ-228 FR-003 đổi tên
-
-        await AssertErrorAsync(await CreateProjectAsync(client, regionW, "PRJ-226-02", lineOtherRegion),
-            HttpStatusCode.BadRequest, "PROJECT_LINE_REGION_MISMATCH");
-        await AssertErrorAsync(await CreateProjectAsync(client, regionW, "PRJ-226-03", null),
-            HttpStatusCode.BadRequest, "VALIDATION_ERROR");
-        await AssertErrorAsync(await CreateProjectAsync(client, regionW, "PRJ-226-04", Guid.NewGuid()),
-            HttpStatusCode.NotFound, "NOT_FOUND");
-
-        var inactiveResp = await CreateProjectAsync(client, regionW, "PRJ-226-05", lineInactive);
-        inactiveResp.StatusCode.Should().Be(HttpStatusCode.BadRequest, await inactiveResp.Content.ReadAsStringAsync());
-
-        // Hình dạng request cũ (nhiều tuyến / danh sách cột) không còn được chấp nhận.
-        var legacyShape = await Be101World.PostJsonAsync(client, ProjectsUrl, new
-        {
-            projectCode = "PRJ-226-06",
-            name = "Legacy shape",
-            regionId = regionW,
-            startDate = DateTime.UtcNow.AddDays(1),
-            endDate = DateTime.UtcNow.AddDays(10),
-            transmissionLineIds = new[] { line }
-        });
-        await AssertErrorAsync(legacyShape, HttpStatusCode.BadRequest, "VALIDATION_ERROR");
-    }
-
-    // ---------------------------------------------------------------- FR-002
-
-    [Fact]
-    [Trait("Req", "FR-002")]
-    public async Task FR002_UpdateProjectLine_OnlyWhileDraftWithoutAssessment_AndLegacyProjectCanBeAssigned()
-    {
-        var regionW = await SeedRegionAsync("226F2");
-        var manager = await _world.SeedUserAsync([UserRoles.Manager], regionW);
-        var client = _world.Client(manager, UserRoles.Manager);
-        await _world.SeedDroneAsync(regionW, TechnicalHealth.Healthy);
-
-        var lineA = await CreateLineAsync(client, regionW, "LN-F2-A");
-        await CreateTowerAsync(client, regionW, lineA, "A1", 1);
-        var lineB = await CreateLineAsync(client, regionW, "LN-F2-B");
-        var b1 = await CreateTowerAsync(client, regionW, lineB, "B1", 1);
-
-        var start = DateTime.UtcNow.AddDays(1);
-        var end = DateTime.UtcNow.AddDays(10);
-        var projectId = await ReadIdAsync(await CreateProjectAsync(client, regionW, "PRJ-F2", lineA, start, end));
-
-        var moveDraft = await UpdateProjectAsync(client, projectId, "PRJ-F2", regionW, start, end, lineB);
-        moveDraft.StatusCode.Should().Be(HttpStatusCode.OK, await moveDraft.Content.ReadAsStringAsync());
-        (await GetProjectAsync(client, projectId)).GetProperty("transmissionLineId").GetGuid().Should().Be(lineB);
-
-        (await client.PostAsync($"{ProjectsUrl}/{projectId}/activate", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await Be101World.PostJsonAsync(client, Mf01Url, Mf01Payload(regionW, projectId, [b1], start.AddHours(1), start.AddHours(3))))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
-
-        var moveLocked = await UpdateProjectAsync(client, projectId, "PRJ-F2", regionW, start, end, lineA);
-        await AssertErrorAsync(moveLocked, HttpStatusCode.Conflict, "PROJECT_REGION_LOCKED");
-        (await GetProjectAsync(client, projectId)).GetProperty("transmissionLineId").GetGuid().Should().Be(lineB);
-
-        // Dự án legacy chưa có tuyến, chưa có MF01/nhiệm vụ mở -> được gán tuyến.
-        var legacyId = await SeedLegacyProjectAsync(regionW, manager, "PRJ-F2-LEG", InspectionProjectStatus.Active);
-        var assignLegacy = await UpdateProjectAsync(client, legacyId, "PRJ-F2-LEG", regionW, start, end, lineA);
-        assignLegacy.StatusCode.Should().Be(HttpStatusCode.OK, await assignLegacy.Content.ReadAsStringAsync());
-        (await GetProjectAsync(client, legacyId)).GetProperty("transmissionLineId").GetGuid().Should().Be(lineA);
-    }
+    // FR-001/FR-002 (1 tuyến/dự án) được BE-REQ-230 thay bằng Be230ProjectMultiLineGate5Tests (nhiều tuyến).
 
     // ---------------------------------------------------------------- FR-003
 
@@ -448,19 +354,8 @@ public sealed class Be226ProjectLineScopeGate5Tests : IDisposable
             regionId,
             startDate = start ?? DateTime.UtcNow.AddDays(1),
             endDate = end ?? DateTime.UtcNow.AddDays(10),
-            transmissionLineId
-        });
-
-    private static Task<HttpResponseMessage> UpdateProjectAsync(
-        HttpClient client, Guid projectId, string projectCode, Guid regionId, DateTime start, DateTime end, Guid transmissionLineId) =>
-        PutJsonAsync(client, $"{ProjectsUrl}/{projectId}", new
-        {
-            projectCode,
-            name = $"Project {projectCode}",
-            regionId,
-            startDate = start,
-            endDate = end,
-            transmissionLineId
+            // BE-REQ-230: dự án nhận danh sách tuyến.
+            transmissionLineIds = transmissionLineId.HasValue ? new[] { transmissionLineId.Value } : null
         });
 
     private static async Task<Guid> CreateAndActivateProjectAsync(HttpClient client, Guid regionId, string projectCode, Guid lineId)

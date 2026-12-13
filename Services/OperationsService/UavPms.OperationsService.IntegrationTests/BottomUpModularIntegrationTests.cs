@@ -175,6 +175,12 @@ public class BottomUpModularIntegrationTests
         {
             // #200: PUT chỉ sửa khóa đã có; khóa MF01 do seeder tạo lúc app khởi động nên chạy seeder như prod.
             await SystemSettingDefaultsSeeder.AddMissingAsync(db, default);
+            // Khóa Drone do migration SQL tạo; chạy InMemory (không có PostgreSQL) thì thêm dòng như DB đã migrate.
+            if (!scope.IsPostgres && !await db.SystemSettings.AnyAsync(x => x.Key == SettingKeys.DroneInspectionValidityDays))
+            {
+                db.SystemSettings.Add(new SystemSetting { Key = SettingKeys.DroneInspectionValidityDays, Value = "7", Category = "Drone", DataType = "Int" });
+                await db.SaveChangesAsync();
+            }
             var settingService = new SystemSettingService(db, NullLogger<SystemSettingService>.Instance);
             await settingService.UpdateAsync(SettingKeys.AssessmentValidityHours, "168");
             await settingService.UpdateAsync(SettingKeys.DroneInspectionValidityDays, "45");
@@ -196,7 +202,7 @@ public class BottomUpModularIntegrationTests
                 Status = InspectionProjectStatus.Active,
                 StartDate = DateTime.UtcNow.AddDays(-1),
                 EndDate = plannedEnd.AddDays(5),
-                TransmissionLineId = lineId
+                Lines = { new InspectionProjectLine { TransmissionLineId = lineId } }
             };
             db.InspectionProjects.Add(project);
             await db.SaveChangesAsync();
@@ -316,7 +322,7 @@ public class BottomUpModularIntegrationTests
                 Status = InspectionProjectStatus.Active,
                 StartDate = DateTime.UtcNow.AddDays(-1),
                 EndDate = plannedEnd.AddDays(5),
-                TransmissionLineId = lineId
+                Lines = { new InspectionProjectLine { TransmissionLineId = lineId } }
             };
             db.InspectionProjects.Add(project);
             await db.SaveChangesAsync();

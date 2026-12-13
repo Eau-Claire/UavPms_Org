@@ -122,7 +122,7 @@ public sealed class Be101World : IDisposable
             var tag = Guid.NewGuid().ToString("N")[..8];
             var parent = new Region { Code = $"P-{tag}", Name = $"Province {tag}", Type = "Province" };
             var region = new Region { Code = $"R-{tag}", Name = $"Region {tag}", Type = "Ward", ParentId = parent.Id };
-            // BE-REQ-226: dự án gắn 1 tuyến; 2 cột seed nằm liền nhau trên tuyến đó.
+            // BE-REQ-230: dự án gắn tuyến qua bảng nối; 2 cột seed nằm liền nhau trên tuyến đó.
             var line = new TransmissionLine { RegionId = region.Id, LineCode = $"LN-{tag}", Name = $"Line {tag}" };
             var towers = Enumerable.Range(0, 2)
                 .Select(i => new Tower
@@ -149,7 +149,7 @@ public sealed class Be101World : IDisposable
                 ProjectCode = $"PRJ-{tag}",
                 Name = $"Project {tag}",
                 RegionId = region.Id,
-                TransmissionLineId = line.Id,
+                Lines = { new InspectionProjectLine { TransmissionLineId = line.Id } },
                 ManagerId = fixtureManager.Id,
                 Status = InspectionProjectStatus.Active,
                 StartDate = DateTime.UtcNow.AddDays(-1),

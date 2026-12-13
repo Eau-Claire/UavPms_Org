@@ -93,7 +93,7 @@ internal static class Mf01Seed
             Status = InspectionProjectStatus.Active,
             StartDate = DateTime.UtcNow.AddDays(-1),
             EndDate = DateTime.UtcNow.AddDays(30),
-            TransmissionLineId = line.Id,
+            Lines = { new InspectionProjectLine { TransmissionLineId = line.Id } },
         };
         db.InspectionProjects.Add(project);
         await db.SaveChangesAsync();

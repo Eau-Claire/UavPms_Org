@@ -16856,9 +16856,12 @@
             "type": "string",
             "format": "date-time"
           },
-          "transmissionLineId": {
-            "type": "string",
-            "format": "uuid",
+          "transmissionLineIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
             "nullable": true
           }
         },
@@ -18559,9 +18562,12 @@
             "type": "string",
             "format": "date-time"
           },
-          "transmissionLineId": {
-            "type": "string",
-            "format": "uuid",
+          "transmissionLineIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
             "nullable": true
           }
         },
@@ -19136,17 +19142,11 @@
             "type": "string",
             "nullable": true
           },
-          "transmissionLineId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "transmissionLineCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "transmissionLineName": {
-            "type": "string",
+          "transmissionLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/operations_ProjectLineDto"
+            },
             "nullable": true
           },
           "managerId": {
@@ -19294,17 +19294,11 @@
             "type": "string",
             "nullable": true
           },
-          "transmissionLineId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "transmissionLineCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "transmissionLineName": {
-            "type": "string",
+          "transmissionLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/operations_ProjectLineDto"
+            },
             "nullable": true
           },
           "managerId": {
@@ -19760,6 +19754,24 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "operations_ProjectLineDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

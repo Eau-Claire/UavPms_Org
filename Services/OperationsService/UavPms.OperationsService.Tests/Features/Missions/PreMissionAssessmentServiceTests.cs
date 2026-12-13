@@ -63,7 +63,7 @@ public class PreMissionAssessmentServiceTests
             Status = InspectionProjectStatus.Active,
             StartDate = startDate,
             EndDate = endDate,
-            TransmissionLineId = line.Id
+            Lines = { new InspectionProjectLine { TransmissionLineId = line.Id } }
         };
         db.InspectionProjects.Add(project);
         await db.SaveChangesAsync();

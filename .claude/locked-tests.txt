@@ -298,3 +298,12 @@ Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/SystemS
 Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/UploadAnalysisSizeLimitTests.cs
 # Rà sau #200 (Human Owner chat 2026-12-13 "bạn fix đi"): POST /ai-analysis/upload áp Media:MaxUploadSizeMb (400 FILE_TOO_LARGE trước khi lưu MinIO).
 # RED với code cũ: lỗi compile (handler chưa nhận ISystemSettingService) và không có kiểm dung lượng ngoài trần Gateway.
+Services/OperationsService/UavPms.OperationsService.IntegrationTests/Be230ProjectMultiLineGate5Tests.cs
+# BE-REQ-230 (OWNER-APPROVAL-230-1213, Human Owner chat 2026-12-13): dự án 1..n tuyến, MF01/nhiệm vụ 1 tuyến suy từ cột.
+# Sửa test khóa trong pha RED theo acceptance §Test khóa:
+#  - Be226ProjectLineScopeGate5Tests.cs: gỡ FR001/FR002 (1 tuyến/dự án, chuyển sang Be230), helper gửi transmissionLineIds; FR003..HC01 giữ assertion.
+#  - Be226ProjectLineSchemaPostgresTests.cs: FR009 (FK tổ hợp cột đơn) thay bằng FR-008 bảng nối InspectionProjectLines.
+#  - Be101ApiFactory.cs, Be205CancelInProgressRegressionTests.cs: seed dự án gắn tuyến qua Lines. Không đổi assertion.
+#  - Be202InspectionProjectGate5Tests.cs, Be209TwoLevelRegionGate5Tests.cs: payload POST /projects gửi transmissionLineIds. Không đổi assertion.
+#  - Be202ProjectRulesUnitTests.cs HC03: đổi đúng 1 assertion "InspectionProject có TransmissionLineId" -> "có Lines + entity InspectionProjectLine" (BE-REQ-226 FR-009.1 bị thay thế).
+# RED: lỗi compile (chưa có InspectionProjectLine / InspectionProject.Lines); hành vi cũ chỉ nhận transmissionLineId đơn.

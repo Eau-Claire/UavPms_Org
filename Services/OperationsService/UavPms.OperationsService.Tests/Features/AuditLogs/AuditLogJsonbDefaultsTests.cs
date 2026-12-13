@@ -106,7 +106,7 @@ public sealed class AuditLogJsonbDefaultsTests
             wardId,
             DateTime.UtcNow.AddDays(1),
             DateTime.UtcNow.AddDays(3),
-            lineId), CancellationToken.None);
+            [lineId]), CancellationToken.None);
 
         var projectCreatedLogs = await db.AuditLogs
             .Where(l => l.TableName == "InspectionProjects" && l.ActionType == "PROJECT_CREATED")

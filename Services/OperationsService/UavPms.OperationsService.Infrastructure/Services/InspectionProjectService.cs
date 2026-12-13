@@ -50,7 +50,6 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
         var query = _accessFilter.ApplyToProjects(_db.InspectionProjects.AsNoTracking())
             .Include(p => p.Region)
-            .Include(p => p.TransmissionLine)
             .Include(p => p.Manager)
             .AsQueryable();
 
@@ -94,7 +93,6 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
         var project = await _accessFilter.ApplyToProjects(_db.InspectionProjects.AsNoTracking())
             .Include(p => p.Region)
-            .Include(p => p.TransmissionLine)
             .Include(p => p.Manager)
             .FirstOrDefaultAsync(p => p.Id == projectId, ct)
             ?? throw new NotFoundException("InspectionProject", projectId);
@@ -126,8 +124,6 @@ public sealed class InspectionProjectService : IInspectionProjectService
         if (duplicateCode)
             throw new BusinessRuleException(ConflictErrorCodes.DuplicateProjectCode, $"ProjectCode '{code}' already exists.");
 
-        var line = await RequireProjectLineAsync(request.TransmissionLineId!.Value, region.Id, ct);
-
         var project = new InspectionProject
         {
             Id = Guid.NewGuid(),
@@ -135,19 +131,18 @@ public sealed class InspectionProjectService : IInspectionProjectService
             Name = name,
             Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
             RegionId = region.Id,
-            TransmissionLineId = line.Id,
             ManagerId = _current.UserId,
             Status = InspectionProjectStatus.Draft,
             StartDate = startDate,
             EndDate = endDate
         };
 
+        await SyncLinesAsync(project, request.TransmissionLineIds!, ct);
         _db.InspectionProjects.Add(project);
-        Audit(project.Id, "PROJECT_CREATED", new { project.ProjectCode, project.RegionId, project.TransmissionLineId });
+        Audit(project.Id, "PROJECT_CREATED", new { project.ProjectCode, project.RegionId, request.TransmissionLineIds });
         await SaveTranslatingConstraintsAsync(ct);
 
         project.Region = region;
-        project.TransmissionLine = line;
         project.Manager = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == _current.UserId, ct);
         return await BuildProjectDtoAsync(project, ct);
     }
@@ -167,10 +162,6 @@ public sealed class InspectionProjectService : IInspectionProjectService
                 throw new BusinessRuleException(ConflictErrorCodes.ProjectRegionLocked, "Không thể đổi vùng khi dự án đã kích hoạt hoặc đã có dữ liệu liên kết.");
         }
 
-        var targetLineId = request.TransmissionLineId ?? project.TransmissionLineId;
-        if (targetLineId != project.TransmissionLineId && await IsLineLockedAsync(project, ct))
-            throw new BusinessRuleException(ConflictErrorCodes.ProjectRegionLocked, "Không thể đổi tuyến khi dự án đã kích hoạt hoặc đã có MF01/nhiệm vụ.");
-
         // Kiểm tra lại vùng ngay cả khi giữ nguyên regionId cũ để chặn sửa dự án gắn vùng Cấp 1 / ngừng hoạt động.
         var targetRegion = await _db.Regions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.RegionId, ct)
             ?? throw new NotFoundException("Region", request.RegionId);
@@ -189,24 +180,22 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
         await EnsureNoChildDateConflictAsync(project.Id, startDate, endDate, ct);
 
-        // Tuyến (mới hoặc giữ nguyên) phải cùng vùng đích; dự án legacy chưa có tuyến được giữ null.
-        TransmissionLine? targetLine = null;
-        if (targetLineId.HasValue)
-            targetLine = await RequireProjectLineAsync(targetLineId.Value, request.RegionId, ct, allowInactive: targetLineId == project.TransmissionLineId);
-
+        var regionChanged = request.RegionId != project.RegionId;
         project.ProjectCode = code;
         project.Name = request.Name.Trim();
         project.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         project.RegionId = request.RegionId;
-        project.TransmissionLineId = targetLineId;
         project.StartDate = startDate;
         project.EndDate = endDate;
 
-        Audit(project.Id, "PROJECT_UPDATED", new { project.ProjectCode, project.TransmissionLineId, project.StartDate, project.EndDate });
+        // Đổi vùng thì tuyến đang có cũng phải thuộc vùng mới, nên kiểm lại cả khi client không gửi danh sách tuyến.
+        if (request.TransmissionLineIds != null || regionChanged)
+            await SyncLinesAsync(project, request.TransmissionLineIds ?? await CurrentLineIdsAsync(project.Id, ct), ct);
+
+        Audit(project.Id, "PROJECT_UPDATED", new { project.ProjectCode, request.TransmissionLineIds, project.StartDate, project.EndDate });
         await SaveTranslatingConstraintsAsync(ct);
 
         project.Region = await _db.Regions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == project.RegionId, ct);
-        project.TransmissionLine = targetLine;
         return await BuildProjectDtoAsync(project, ct);
     }
 
@@ -221,10 +210,8 @@ public sealed class InspectionProjectService : IInspectionProjectService
         if (project.EndDate <= project.StartDate)
             throw new BusinessRuleException("INVALID_PROJECT_DATES", "EndDate phải sau StartDate.");
 
-        // BE-REQ-226 FR-003: cần tuyến và tuyến có ít nhất 1 cột đang hoạt động.
-        var hasTowers = project.TransmissionLineId.HasValue && await _db.Towers.AsNoTracking()
-            .AnyAsync(t => t.TransmissionLineId == project.TransmissionLineId && t.IsActive, ct);
-        if (!hasTowers)
+        // BE-REQ-230 FR-003: các tuyến của dự án phải có ít nhất 1 cột đang hoạt động.
+        if (!await ScopeTowers(project.Id).AnyAsync(ct))
             throw new BusinessRuleException("PROJECT_SCOPE_REQUIRED", "Dự án cần gắn tuyến có ít nhất 1 cột điện đang hoạt động trước khi kích hoạt.");
 
         project.Status = InspectionProjectStatus.Active;
@@ -319,7 +306,6 @@ public sealed class InspectionProjectService : IInspectionProjectService
     {
         var project = await _db.InspectionProjects
             .Include(p => p.Region)
-            .Include(p => p.TransmissionLine)
             .Include(p => p.Manager)
             .FirstOrDefaultAsync(p => p.Id == projectId, ct)
             ?? throw new NotFoundException("InspectionProject", projectId);
@@ -328,43 +314,40 @@ public sealed class InspectionProjectService : IInspectionProjectService
         return project;
     }
 
-    /// <summary>Tuyến của dự án phải tồn tại, cùng vùng với dự án và đang hoạt động (BE-REQ-226 FR-001).</summary>
-    private async Task<TransmissionLine> RequireProjectLineAsync(Guid lineId, Guid projectRegionId, CancellationToken ct, bool allowInactive = false)
+    private Task<List<Guid>> CurrentLineIdsAsync(Guid projectId, CancellationToken ct) =>
+        _db.InspectionProjectLines.Where(l => l.ProjectId == projectId).Select(l => l.TransmissionLineId).ToListAsync(ct);
+
+    /// <summary>
+    /// BE-REQ-230 FR-001/FR-002: đặt tập tuyến của dự án. Tuyến phải tồn tại, cùng vùng dự án và đang hoạt động
+    /// (tuyến đã gắn từ trước được giữ dù đã ngừng); dự án Active chỉ được thêm tuyến.
+    /// </summary>
+    private async Task SyncLinesAsync(InspectionProject project, IReadOnlyCollection<Guid> lineIds, CancellationToken ct)
     {
-        var line = await _db.TransmissionLines.AsNoTracking().FirstOrDefaultAsync(l => l.Id == lineId, ct)
-            ?? throw new NotFoundException("TransmissionLine", lineId);
-        if (line.RegionId != projectRegionId)
+        var targetIds = lineIds.Distinct().ToList();
+        var currentIds = await CurrentLineIdsAsync(project.Id, ct);
+        if (project.Status == InspectionProjectStatus.Active && currentIds.Except(targetIds).Any())
+            throw new BusinessRuleException(ConflictErrorCodes.ProjectLineLocked, "Dự án đã kích hoạt chỉ được thêm tuyến, không được bỏ tuyến đang có.");
+
+        var lines = await _db.TransmissionLines.AsNoTracking().Where(l => targetIds.Contains(l.Id)).ToListAsync(ct);
+        var missingId = targetIds.FirstOrDefault(id => lines.All(l => l.Id != id));
+        if (missingId != Guid.Empty)
+            throw new NotFoundException("TransmissionLine", missingId);
+        if (lines.Any(l => l.RegionId != project.RegionId))
             throw new BusinessRuleException(ProjectRules.LineRegionMismatchCode, "Tuyến phải thuộc cùng vùng với dự án.");
-        if (!line.IsActive && !allowInactive)
+        if (lines.Any(l => !l.IsActive && !currentIds.Contains(l.Id)))
             throw new BusinessRuleException(ProjectRules.LineInactiveCode, "Tuyến đang ngừng hoạt động.");
-        return line;
+
+        _db.InspectionProjectLines.RemoveRange(
+            await _db.InspectionProjectLines.Where(l => l.ProjectId == project.Id && !targetIds.Contains(l.TransmissionLineId)).ToListAsync(ct));
+        _db.InspectionProjectLines.AddRange(targetIds.Except(currentIds)
+            .Select(id => new InspectionProjectLine { ProjectId = project.Id, TransmissionLineId = id }));
     }
 
-    /// <summary>Đổi vùng (và tuyến của dự án đã có tuyến) chỉ khi còn Draft và chưa có MF01/nhiệm vụ.</summary>
+    /// <summary>Đổi vùng chỉ khi còn Draft và chưa có MF01/nhiệm vụ.</summary>
     private async Task<bool> IsScopeLockedAsync(InspectionProject project, CancellationToken ct) =>
         project.Status != InspectionProjectStatus.Draft
         || await _db.PreMissionAssessments.AnyAsync(a => a.ProjectId == project.Id, ct)
         || await _db.Missions.AnyAsync(m => m.ProjectId == project.Id, ct);
-
-    /// <summary>
-    /// Dự án legacy chưa có tuyến được gán tuyến khi không còn MF01/nhiệm vụ đang mở (FR-002);
-    /// dự án đã có tuyến theo luật khóa phạm vi chung.
-    /// </summary>
-    private async Task<bool> IsLineLockedAsync(InspectionProject project, CancellationToken ct)
-    {
-        if (project.TransmissionLineId.HasValue)
-            return await IsScopeLockedAsync(project, ct);
-
-        var hasOpenAssessment = await _db.PreMissionAssessments.AnyAsync(a => a.ProjectId == project.Id
-            && (a.Status == PreMissionAssessmentStatus.Evaluating
-                || a.Status == PreMissionAssessmentStatus.Ready
-                || a.Status == PreMissionAssessmentStatus.NotReady), ct);
-        if (hasOpenAssessment)
-            return true;
-
-        return await _db.Missions.AnyAsync(m => m.ProjectId == project.Id
-            && m.Status != MissionStatus.Completed && m.Status != MissionStatus.Cancelled, ct);
-    }
 
     private async Task EnsureNoChildDateConflictAsync(Guid projectId, DateTime startDate, DateTime endDate, CancellationToken ct)
     {
@@ -403,27 +386,30 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
     private sealed record ScopeTower(Guid Id, string TowerCode, Guid? LineId, string? LineCode, int SequenceOrder, string? TowerType);
 
-    /// <summary>Phạm vi dự án: cột đang hoạt động của tuyến, theo thứ tự tuyến. Dự án legacy chưa có tuyến = rỗng.</summary>
-    private async Task<List<ScopeTower>> LoadScopeTowersAsync(InspectionProject project, CancellationToken ct)
-    {
-        if (!project.TransmissionLineId.HasValue)
-            return [];
+    /// <summary>Phạm vi dự án = cột đang hoạt động trên các tuyến của dự án (đọc động, dự án chưa có tuyến = rỗng).</summary>
+    private IQueryable<Tower> ScopeTowers(Guid projectId) =>
+        _db.Towers.AsNoTracking().Where(t => t.IsActive
+            && _db.InspectionProjectLines.Any(l => l.ProjectId == projectId && l.TransmissionLineId == t.TransmissionLineId));
 
-        return await _db.Towers.AsNoTracking()
-            .Where(t => t.TransmissionLineId == project.TransmissionLineId && t.IsActive)
-            .OrderBy(t => t.SequenceOrder)
+    private Task<List<ScopeTower>> LoadScopeTowersAsync(Guid projectId, CancellationToken ct) =>
+        ScopeTowers(projectId)
+            .OrderBy(t => t.TransmissionLine!.LineCode)
+            .ThenBy(t => t.SequenceOrder)
             .ThenBy(t => t.TowerCode)
             .Select(t => new ScopeTower(t.Id, t.TowerCode, t.TransmissionLineId, t.TransmissionLine!.LineCode, t.SequenceOrder, t.TowerType))
             .ToListAsync(ct);
-    }
 
-    /// <summary>Phạm vi dự án = số cột đang hoạt động của tuyến (BE-REQ-228 FR-003: không còn tiến độ từng cột).</summary>
-    private Task<int> CountLineTowersAsync(InspectionProject project, CancellationToken ct) =>
-        _db.Towers.AsNoTracking().CountAsync(t => t.TransmissionLineId == project.TransmissionLineId && t.IsActive, ct);
+    private Task<List<ProjectLineDto>> LoadLinesAsync(Guid projectId, CancellationToken ct) =>
+        _db.InspectionProjectLines.AsNoTracking()
+            .Where(l => l.ProjectId == projectId)
+            .OrderBy(l => l.TransmissionLine!.LineCode)
+            .Select(l => new ProjectLineDto(l.TransmissionLineId, l.TransmissionLine!.LineCode, l.TransmissionLine.Name))
+            .ToListAsync(ct);
 
     private async Task<InspectionProjectDto> BuildProjectDtoAsync(InspectionProject project, CancellationToken ct)
     {
-        var towerCount = await CountLineTowersAsync(project, ct);
+        var towerCount = await ScopeTowers(project.Id).CountAsync(ct);
+        var lines = await LoadLinesAsync(project.Id, ct);
         var missionProgress = await ReadMissionProgressAsync(project, ct);
         var activeMissionCount = await _db.Missions.AsNoTracking()
             .CountAsync(m => m.ProjectId == project.Id
@@ -438,9 +424,7 @@ public sealed class InspectionProjectService : IInspectionProjectService
             project.Description,
             project.RegionId,
             project.Region?.Name,
-            project.TransmissionLineId,
-            project.TransmissionLine?.LineCode,
-            project.TransmissionLine?.Name,
+            lines,
             project.ManagerId,
             project.Manager?.FullName ?? project.Manager?.Email,
             project.Status.ToString(),
@@ -466,7 +450,8 @@ public sealed class InspectionProjectService : IInspectionProjectService
 
     private async Task<InspectionProjectDetailDto> BuildProjectDetailDtoAsync(InspectionProject project, CancellationToken ct)
     {
-        var scopeTowers = await LoadScopeTowersAsync(project, ct);
+        var scopeTowers = await LoadScopeTowersAsync(project.Id, ct);
+        var lines = await LoadLinesAsync(project.Id, ct);
         var missionProgress = await ReadMissionProgressAsync(project, ct);
         var missions = await _db.Missions.AsNoTracking()
             .Where(m => m.ProjectId == project.Id)
@@ -502,9 +487,7 @@ public sealed class InspectionProjectService : IInspectionProjectService
             project.Description,
             project.RegionId,
             project.Region?.Name,
-            project.TransmissionLineId,
-            project.TransmissionLine?.LineCode,
-            project.TransmissionLine?.Name,
+            lines,
             project.ManagerId,
             project.Manager?.FullName ?? project.Manager?.Email,
             project.Status.ToString(),

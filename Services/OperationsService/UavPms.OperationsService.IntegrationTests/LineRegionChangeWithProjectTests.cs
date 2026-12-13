@@ -36,7 +36,7 @@ public sealed class LineRegionChangeWithProjectTests : IDisposable
                 Name = "Project LR",
                 RegionId = regionA,
                 ManagerId = managerId,
-                TransmissionLineId = usedLine,
+                Lines = { new InspectionProjectLine { TransmissionLineId = usedLine } },
                 Status = InspectionProjectStatus.Draft,
                 StartDate = DateTime.UtcNow.AddDays(1),
                 EndDate = DateTime.UtcNow.AddDays(5)

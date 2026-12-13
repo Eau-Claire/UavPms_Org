@@ -886,9 +886,6 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         .HasColumnType("character varying(24)")
                         .HasDefaultValue("Draft");
 
-                    b.Property<Guid?>("TransmissionLineId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -910,9 +907,6 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         .HasDatabaseName("UX_InspectionProjects_ProjectCode")
                         .HasFilter("NOT \"IsDeleted\"");
 
-                    b.HasIndex("TransmissionLineId")
-                        .HasDatabaseName("IX_InspectionProjects_TransmissionLineId");
-
                     b.HasIndex("RegionId", "Status")
                         .HasDatabaseName("IX_InspectionProjects_RegionId_Status");
 
@@ -922,6 +916,22 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_InspectionProjects_Status", "\"Status\" IN ('Draft', 'Active', 'Completed', 'Cancelled')");
                         });
+                });
+
+            modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.InspectionProjectLine", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TransmissionLineId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ProjectId", "TransmissionLineId");
+
+                    b.HasIndex("TransmissionLineId")
+                        .HasDatabaseName("IX_InspectionProjectLines_TransmissionLineId");
+
+                    b.ToTable("InspectionProjectLines", (string)null);
                 });
 
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.MaintenanceProof", b =>
@@ -3172,16 +3182,28 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("UavPms.OperationsService.Domain.Entities.TransmissionLine", "TransmissionLine")
-                        .WithMany()
-                        .HasForeignKey("TransmissionLineId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.Navigation("ClosedBy");
 
                     b.Navigation("Manager");
 
                     b.Navigation("Region");
+                });
+
+            modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.InspectionProjectLine", b =>
+                {
+                    b.HasOne("UavPms.OperationsService.Domain.Entities.InspectionProject", "Project")
+                        .WithMany("Lines")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("UavPms.OperationsService.Domain.Entities.TransmissionLine", "TransmissionLine")
+                        .WithMany()
+                        .HasForeignKey("TransmissionLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Project");
 
                     b.Navigation("TransmissionLine");
                 });
@@ -3764,6 +3786,8 @@ namespace UavPms.OperationsService.Infrastructure.Migrations
             modelBuilder.Entity("UavPms.OperationsService.Domain.Entities.InspectionProject", b =>
                 {
                     b.Navigation("Assessments");
+
+                    b.Navigation("Lines");
 
                     b.Navigation("Missions");
                 });

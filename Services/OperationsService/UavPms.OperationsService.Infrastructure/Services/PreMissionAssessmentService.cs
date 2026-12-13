@@ -1626,32 +1626,15 @@ public sealed class PreMissionAssessmentService : IPreMissionAssessmentService
         if (plannedStart < project.StartDate || plannedEnd > project.EndDate)
             throw new BusinessRuleException("ASSESSMENT_OUTSIDE_PROJECT_DATES", "Khung thời gian MF01/nhiệm vụ phải nằm trong khung ngày của dự án.");
 
-        if (!project.TransmissionLineId.HasValue)
+        var projectLineIds = await _db.InspectionProjectLines.AsNoTracking()
+            .Where(l => l.ProjectId == project.Id)
+            .Select(l => l.TransmissionLineId)
+            .ToListAsync(ct);
+        if (projectLineIds.Count == 0)
             throw new BusinessRuleException(ConflictErrorCodes.ProjectLineRequired, "Dự án chưa gắn tuyến, cần gán tuyến trước khi tạo MF01/nhiệm vụ.");
 
-        var orderedTowerIds = await OrderTowersOnProjectLineAsync(project, towerIds, ct);
+        var orderedTowerIds = await LineTowerSelection.OrderContiguousAsync(_db, towerIds, project.RegionId, projectLineIds, ct);
         return new ProjectTowerScope(project, orderedTowerIds);
-    }
-
-    /// <summary>
-    /// BE-REQ-226 FR-004: mọi cột phải là cột đang hoạt động của tuyến dự án, cùng vùng dự án, và liền nhau theo SequenceOrder.
-    /// Trả danh sách cột đã sắp theo thứ tự tuyến.
-    /// </summary>
-    private async Task<IReadOnlyList<Guid>> OrderTowersOnProjectLineAsync(
-        InspectionProject project, IReadOnlyCollection<Guid> towerIds, CancellationToken ct)
-    {
-        var lineOrders = await _db.Towers.AsNoTracking()
-            .Where(t => t.TransmissionLineId == project.TransmissionLineId && t.RegionId == project.RegionId && t.IsActive)
-            .ToDictionaryAsync(t => t.Id, t => t.SequenceOrder, ct);
-
-        if (towerIds.Any(id => !lineOrders.ContainsKey(id)))
-            throw new BusinessRuleException(ProjectRules.TowerOutsideProjectLineCode, "Toàn bộ cột của MF01/nhiệm vụ phải là cột đang hoạt động trên tuyến của dự án.");
-
-        var selectedOrders = towerIds.Select(id => lineOrders[id]).ToList();
-        if (!ProjectRules.IsContiguousOnLine(selectedOrders, lineOrders.Values))
-            throw new BusinessRuleException(ProjectRules.TowersNotContiguousCode, "Các cột được chọn phải liền nhau trên tuyến.");
-
-        return towerIds.OrderBy(id => lineOrders[id]).ToList();
     }
 
     private async Task EnsureProjectTowerLockAvailableAsync(

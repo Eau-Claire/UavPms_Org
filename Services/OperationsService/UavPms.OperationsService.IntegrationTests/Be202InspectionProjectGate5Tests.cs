@@ -588,7 +588,8 @@ public sealed class Be202InspectionProjectGate5Tests : IDisposable
             regionId,
             startDate,
             endDate,
-            transmissionLineId
+            // BE-REQ-230: dự án nhận danh sách tuyến.
+            transmissionLineIds = transmissionLineId.HasValue ? new[] { transmissionLineId.Value } : null
         });
 
     private static async Task<Guid> CreateAndActivateProjectAsync(

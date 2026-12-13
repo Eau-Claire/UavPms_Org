@@ -9,9 +9,9 @@ public record CreateInspectionProjectRequest(
     Guid RegionId,
     DateTime StartDate,
     DateTime EndDate,
-    Guid? TransmissionLineId = null);
+    IReadOnlyList<Guid>? TransmissionLineIds = null);
 
-/// <summary>TransmissionLineId null = giữ tuyến hiện tại (BE-REQ-226 FR-002).</summary>
+/// <summary>TransmissionLineIds null = giữ tập tuyến hiện tại; dự án Active chỉ được thêm tuyến (BE-REQ-230 FR-002).</summary>
 public record UpdateInspectionProjectRequest(
     string ProjectCode,
     string Name,
@@ -19,7 +19,7 @@ public record UpdateInspectionProjectRequest(
     Guid RegionId,
     DateTime StartDate,
     DateTime EndDate,
-    Guid? TransmissionLineId = null);
+    IReadOnlyList<Guid>? TransmissionLineIds = null);
 
 public record CompleteInspectionProjectRequest(string? EarlyCloseReason = null);
 
@@ -44,9 +44,7 @@ public record InspectionProjectDto(
     string? Description,
     Guid RegionId,
     string? RegionName,
-    Guid? TransmissionLineId,
-    string? TransmissionLineCode,
-    string? TransmissionLineName,
+    IReadOnlyList<ProjectLineDto> TransmissionLines,
     Guid ManagerId,
     string? ManagerName,
     string Status,
@@ -59,6 +57,9 @@ public record InspectionProjectDto(
     int ActiveMissionCount,
     DateTime CreatedAt,
     DateTime? UpdatedAt) : ProjectProgressDto;
+
+/// <summary>Tuyến của dự án (BE-REQ-230 FR-006).</summary>
+public record ProjectLineDto(Guid Id, string LineCode, string Name);
 
 public record ProjectTowerDto(
     Guid TowerId,
@@ -84,9 +85,7 @@ public record InspectionProjectDetailDto(
     string? Description,
     Guid RegionId,
     string? RegionName,
-    Guid? TransmissionLineId,
-    string? TransmissionLineCode,
-    string? TransmissionLineName,
+    IReadOnlyList<ProjectLineDto> TransmissionLines,
     Guid ManagerId,
     string? ManagerName,
     string Status,

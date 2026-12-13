@@ -6,55 +6,77 @@ using UavPms.OperationsService.Domain.Enums;
 namespace UavPms.OperationsService.IntegrationTests;
 
 /// <summary>
-/// BE-REQ-226 FR-009: PostgreSQL thật (đủ migration) bảo đảm dự án cùng vùng với tuyến qua FK tổ hợp.
+/// BE-REQ-230 FR-008 (thay BE-REQ-226 FR-009): PostgreSQL thật (đủ migration) lưu tuyến của dự án ở bảng nối
+/// InspectionProjectLines: không trùng cặp (dự án, tuyến), xóa dự án xóa dòng nối, không xóa được tuyến đang gắn dự án.
 /// </summary>
 [Collection(PostgresCollection.Name)]
-[Trait("Spec", "BE-REQ-226")]
+[Trait("Spec", "BE-REQ-230")]
 public sealed class Be226ProjectLineSchemaPostgresTests(PostgresFixture pg)
 {
     [Fact]
-    [Trait("Req", "FR-009")]
-    public async Task FR009_ProjectLineMustBelongToProjectRegion_EnforcedByDatabase()
+    [Trait("Req", "FR-008")]
+    public async Task FR008_ProjectLinesJoinTable_EnforcesKeysAndForeignKeys()
     {
         Assert.True(pg.Available);
         var tag = Guid.NewGuid().ToString("N")[..8];
-        Guid regionW, regionX, lineX, managerId;
+        Guid regionW, lineA, lineB, managerId;
         await using (var db = pg.CreateContext())
         {
-            var parent = new Region { Code = $"P226-{tag}", Name = "Province 226", Type = "Province" };
-            var w = new Region { Code = $"W226-{tag}", Name = "Ward W", Type = "Ward", ParentId = parent.Id };
-            var x = new Region { Code = $"X226-{tag}", Name = "Ward X", Type = "Ward", ParentId = parent.Id };
-            var line = new TransmissionLine { RegionId = x.Id, LineCode = $"LN226-{tag}", Name = "Line X" };
-            db.AddRange(parent, w, x, line);
+            var parent = new Region { Code = $"P230-{tag}", Name = "Province 230", Type = "Province" };
+            var w = new Region { Code = $"W230-{tag}", Name = "Ward W", Type = "Ward", ParentId = parent.Id };
+            var a = new TransmissionLine { RegionId = w.Id, LineCode = $"LN230A-{tag}", Name = "Line A" };
+            var b = new TransmissionLine { RegionId = w.Id, LineCode = $"LN230B-{tag}", Name = "Line B" };
+            db.AddRange(parent, w, a, b);
             await db.SaveChangesAsync();
             // Ops không map PasswordHash (Identity ghi cột này) nên tạo user bằng SQL như các test Postgres khác.
             managerId = await Mf01Seed.InsertUserAsync(db, tag, "Manager");
-            (regionW, regionX, lineX) = (w.Id, x.Id, line.Id);
+            (regionW, lineA, lineB) = (w.Id, a.Id, b.Id);
         }
 
+        Guid projectId;
         await using (var db = pg.CreateContext())
         {
-            db.InspectionProjects.Add(NewProject($"PRJ226-OK-{tag}", regionX, lineX, managerId));
+            var project = NewProject($"PRJ230-{tag}", regionW, managerId, lineA, lineB);
+            db.InspectionProjects.Add(project);
             await db.SaveChangesAsync();
+            projectId = project.Id;
         }
 
         await using (var db = pg.CreateContext())
         {
-            db.InspectionProjects.Add(NewProject($"PRJ226-BAD-{tag}", regionW, lineX, managerId));
-            var act = () => db.SaveChangesAsync();
-            await act.Should().ThrowAsync<DbUpdateException>("dự án và tuyến phải cùng vùng (FK tổ hợp)");
+            (await db.InspectionProjectLines.CountAsync(l => l.ProjectId == projectId)).Should().Be(2);
+            db.InspectionProjectLines.Add(new InspectionProjectLine { ProjectId = projectId, TransmissionLineId = lineA });
+            var duplicate = () => db.SaveChangesAsync();
+            await duplicate.Should().ThrowAsync<DbUpdateException>("một tuyến chỉ gắn một lần vào một dự án");
+        }
+
+        await using (var db = pg.CreateContext())
+        {
+            var deleteLine = () => db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM "TransmissionLines" WHERE "Id" = {lineB}""");
+            await deleteLine.Should().ThrowAsync<Exception>("tuyến đang gắn dự án không được xóa");
+        }
+
+        await using (var db = pg.CreateContext())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM "InspectionProjects" WHERE "Id" = {projectId}""");
+            (await db.InspectionProjectLines.CountAsync(l => l.ProjectId == projectId)).Should().Be(0);
         }
     }
 
-    private static InspectionProject NewProject(string code, Guid regionId, Guid lineId, Guid managerId) => new()
+    private static InspectionProject NewProject(string code, Guid regionId, Guid managerId, params Guid[] lineIds)
     {
-        ProjectCode = code,
-        Name = code,
-        RegionId = regionId,
-        TransmissionLineId = lineId,
-        ManagerId = managerId,
-        Status = InspectionProjectStatus.Draft,
-        StartDate = DateTime.UtcNow,
-        EndDate = DateTime.UtcNow.AddDays(5)
-    };
+        var project = new InspectionProject
+        {
+            ProjectCode = code,
+            Name = code,
+            RegionId = regionId,
+            ManagerId = managerId,
+            Status = InspectionProjectStatus.Draft,
+            StartDate = DateTime.UtcNow,
+            EndDate = DateTime.UtcNow.AddDays(5)
+        };
+        foreach (var lineId in lineIds)
+            project.Lines.Add(new InspectionProjectLine { TransmissionLineId = lineId });
+        return project;
+    }
 }

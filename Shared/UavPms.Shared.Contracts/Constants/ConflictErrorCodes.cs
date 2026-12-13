@@ -48,8 +48,11 @@ public static class ConflictErrorCodes
     /// <summary>Trạng thái dự án không hợp lệ cho thao tác hiện tại.</summary>
     public const string InvalidProjectState = "INVALID_PROJECT_STATE";
 
-    /// <summary>Dự án legacy chưa gắn tuyến nên chưa thể tạo MF01/nhiệm vụ (BE-REQ-226).</summary>
+    /// <summary>Dự án chưa gắn tuyến nào nên chưa thể tạo MF01/nhiệm vụ (BE-REQ-226/230).</summary>
     public const string ProjectLineRequired = "PROJECT_LINE_REQUIRED";
+
+    /// <summary>Dự án đã kích hoạt chỉ được thêm tuyến, không được bỏ tuyến đang có (BE-REQ-230 FR-002).</summary>
+    public const string ProjectLineLocked = "PROJECT_LINE_LOCKED";
 
     /// <summary>Cột đang bị nhiệm vụ đã điều phối khác trong cùng dự án giữ.</summary>
     public const string TowerLockedInProject = "TOWER_LOCKED_IN_PROJECT";
@@ -126,6 +129,7 @@ public static class ConflictErrorCodes
         ProjectRegionLocked,
         InvalidProjectState,
         ProjectLineRequired,
+        ProjectLineLocked,
         TowerLockedInProject,
         TowerHasInspectionResult,
         TowerInActiveAssessmentOrMission,

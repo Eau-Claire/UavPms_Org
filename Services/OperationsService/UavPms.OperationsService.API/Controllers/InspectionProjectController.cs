@@ -71,7 +71,7 @@ public class InspectionProjectController : ControllerBase
             request.RegionId,
             request.StartDate,
             request.EndDate,
-            request.TransmissionLineId), ct);
+            request.TransmissionLineIds), ct);
 
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse(true, "Tạo dự án thành công.", result));
     }
@@ -93,7 +93,7 @@ public class InspectionProjectController : ControllerBase
             request.RegionId,
             request.StartDate,
             request.EndDate,
-            request.TransmissionLineId), ct);
+            request.TransmissionLineIds), ct);
 
         return Ok(new ApiResponse(true, "Cập nhật dự án thành công.", result));
     }

@@ -44,16 +44,6 @@ public class InspectionProjectConfiguration : IEntityTypeConfiguration<Inspectio
             .HasForeignKey(x => x.RegionId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // BE-REQ-226: dự án gắn 1 tuyến. FK tổ hợp (TransmissionLineId, RegionId) bảo đảm cùng vùng được tạo bằng SQL
-        // trong migration, không khai báo alternate key ở model để vẫn đổi được vùng của tuyến chưa có dữ liệu.
-        builder.HasIndex(x => x.TransmissionLineId)
-            .HasDatabaseName("IX_InspectionProjects_TransmissionLineId");
-        builder.HasOne(x => x.TransmissionLine)
-            .WithMany()
-            .HasForeignKey(x => x.TransmissionLineId)
-            .IsRequired(false)
-            .OnDelete(DeleteBehavior.Restrict);
-
         builder.HasOne(x => x.Manager)
             .WithMany()
             .HasForeignKey(x => x.ManagerId)
@@ -63,6 +53,27 @@ public class InspectionProjectConfiguration : IEntityTypeConfiguration<Inspectio
             .WithMany()
             .HasForeignKey(x => x.ClosedById)
             .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class InspectionProjectLineConfiguration : IEntityTypeConfiguration<InspectionProjectLine>
+{
+    public void Configure(EntityTypeBuilder<InspectionProjectLine> builder)
+    {
+        // BE-REQ-230: tuyến cùng vùng với dự án do InspectionProjectService kiểm; DB giữ khóa và tham chiếu.
+        builder.ToTable("InspectionProjectLines");
+        builder.HasKey(x => new { x.ProjectId, x.TransmissionLineId });
+        builder.HasIndex(x => x.TransmissionLineId)
+            .HasDatabaseName("IX_InspectionProjectLines_TransmissionLineId");
+
+        builder.HasOne(x => x.Project)
+            .WithMany(p => p.Lines)
+            .HasForeignKey(x => x.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.TransmissionLine)
+            .WithMany()
+            .HasForeignKey(x => x.TransmissionLineId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

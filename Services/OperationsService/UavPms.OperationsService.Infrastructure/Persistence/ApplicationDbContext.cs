@@ -25,6 +25,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Tower> Towers => Set<Tower>();
     public DbSet<Span> Spans => Set<Span>();
     public DbSet<InspectionProject> InspectionProjects => Set<InspectionProject>();
+    public DbSet<InspectionProjectLine> InspectionProjectLines => Set<InspectionProjectLine>();
     public DbSet<Uav> Uavs => Set<Uav>();
     public DbSet<Mission> Missions => Set<Mission>();
     public DbSet<MissionCommunicationLog> MissionCommunicationLogs => Set<MissionCommunicationLog>();
