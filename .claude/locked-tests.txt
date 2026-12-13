@@ -295,3 +295,6 @@ Services/OperationsService/UavPms.OperationsService.Tests/Features/Maintenance/B
 Services/OperationsService/UavPms.OperationsService.Tests/Infrastructure/SystemSettingValidationTests.cs
 # Issue #200: kiểu + khoảng mọi setting (400 UPDATE_SETTING_FAILED), khóa lạ 404 SETTING_NOT_FOUND không tạo dòng, PlannedEnd thiếu -> giờ từ setting.
 # Code và test cùng lượt (Human Owner yêu cầu làm luôn); ca PlannedWindow fail với code cũ (cộng 2 giờ cố định).
+Services/AIInspectionService/UavPms.AIInspectionService.Tests/Features/AIAnalysis/UploadAnalysisSizeLimitTests.cs
+# Rà sau #200 (Human Owner chat 2026-12-13 "bạn fix đi"): POST /ai-analysis/upload áp Media:MaxUploadSizeMb (400 FILE_TOO_LARGE trước khi lưu MinIO).
+# RED với code cũ: lỗi compile (handler chưa nhận ISystemSettingService) và không có kiểm dung lượng ngoài trần Gateway.

@@ -10,6 +10,7 @@ using MediatR;
 using Microsoft.Extensions.Configuration;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
 using UavPms.AIInspectionService.Application.Common.Security;
+using UavPms.AIInspectionService.Application.Common.Utilities;
 using UavPms.AIInspectionService.Domain.Entities;
 using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
@@ -33,8 +34,6 @@ public sealed record CreateFieldReportCommand(
 
 public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFieldReportCommand, FieldReportDto>
 {
-    private const long DefaultMaxBytes = MediaUploadLimits.MaxUploadSizeBytes;
-
     private readonly IAnomalyRepository _anomalyRepo;
     private readonly IGenericRepository<InspectionMedia> _mediaRepo;
     private readonly IGenericRepository<AnomalyMedia> _anomalyMediaRepo;
@@ -110,7 +109,7 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
         var category = await ResolveCategoryAsync(request.CategoryCode, cancellationToken);
         await ValidateSourceTicketAsync(request.SourceTicketId, regionId, cancellationToken);
 
-        var maxBytes = await ResolveMaxFileSizeBytesAsync(cancellationToken);
+        var maxBytes = await MediaUploadSizeLimit.ResolveMaxBytesAsync(_settings, _configuration, cancellationToken);
         var uploadedMedia = await UploadMediaFilesAsync(files, maxBytes, tower?.Id, cancellationToken);
 
         var riskScore = await ResolveRiskScoreAsync(category, severity, cancellationToken);
@@ -273,16 +272,6 @@ public sealed class CreateFieldReportCommandHandler : IRequestHandler<CreateFiel
 
         if (ticketRegionId != assetRegionId)
             throw new NotFoundException(nameof(MaintenanceTicket), sourceTicketId.Value);
-    }
-
-    private async Task<long> ResolveMaxFileSizeBytesAsync(CancellationToken ct)
-    {
-        var serverCap = long.TryParse(_configuration?["InspectionMedia:MaxFileSizeBytes"], out var cap) && cap > 0
-            ? cap
-            : DefaultMaxBytes;
-        var configuredMb = await _settings.GetIntAsync(SettingKeys.MediaMaxUploadSizeMb, MediaUploadLimits.MaxUploadSizeMb, ct);
-        var settingBytes = configuredMb > 0 ? configuredMb * 1024L * 1024L : DefaultMaxBytes;
-        return Math.Min(settingBytes, serverCap);
     }
 
     private async Task<List<InspectionMedia>> UploadMediaFilesAsync(

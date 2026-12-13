@@ -6,10 +6,12 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using UavPms.AIInspectionService.Application.Common.Exceptions;
 using UavPms.AIInspectionService.Application.Common.Security;
+using UavPms.AIInspectionService.Application.Common.Utilities;
 using UavPms.AIInspectionService.Application.Features.AIAnalysis.Queries.GetMissionAiDetections;
 using UavPms.AIInspectionService.Application.Interfaces;
 using UavPms.AIInspectionService.Domain.Entities;
@@ -18,6 +20,7 @@ using UavPms.AIInspectionService.Domain.Interfaces.Repositories;
 using UavPms.AIInspectionService.Domain.Interfaces.Services;
 using UavPms.Shared.Contracts.Constants;
 using UavPms.Shared.Contracts.Events;
+using UavPms.Shared.Contracts.Interfaces;
 using UavPms.Shared.Contracts.Media;
 using UavPms.Shared.Contracts.Settings;
 
@@ -39,6 +42,8 @@ public sealed class UploadStandaloneAnalysisCommandHandler
     private readonly IOriginalMediaWriteGate? _originalMediaWriteGate;
     private readonly ILogger<UploadStandaloneAnalysisCommandHandler> _logger;
     private readonly IMediaUrlSigner _urlSigner;
+    private readonly ISystemSettingService? _settings;
+    private readonly IConfiguration? _configuration;
 
     [ActivatorUtilitiesConstructor]
     public UploadStandaloneAnalysisCommandHandler(
@@ -54,8 +59,12 @@ public sealed class UploadStandaloneAnalysisCommandHandler
         ILogger<UploadStandaloneAnalysisCommandHandler> logger,
         IGenericRepository<OutboxMessage>? outboxRepository = null,
         IOriginalMediaWriteGate? originalMediaWriteGate = null,
-        IMediaUrlSigner? urlSigner = null)
+        IMediaUrlSigner? urlSigner = null,
+        ISystemSettingService? settings = null,
+        IConfiguration? configuration = null)
     {
+        _settings = settings;
+        _configuration = configuration;
         _urlSigner = urlSigner ?? NoOpMediaUrlSigner.Instance;
         _missionRepository = missionRepository;
         _towerRepository = towerRepository;
@@ -116,6 +125,13 @@ public sealed class UploadStandaloneAnalysisCommandHandler
             throw new BusinessRuleException(
                 ConflictErrorCodes.MissionOriginalMediaClosed,
                 "Cannot upload original media after the mission has completed.");
+        }
+
+        // Cùng luật dung lượng với upload qua Operations/field report: Media:MaxUploadSizeMb, không chỉ trần Gateway.
+        var maxBytes = await MediaUploadSizeLimit.ResolveMaxBytesAsync(_settings, _configuration, cancellationToken);
+        if (validFiles.Any(f => f.Length > maxBytes))
+        {
+            throw new BusinessRuleException("FILE_TOO_LARGE", $"Media file exceeds the maximum allowed size ({maxBytes} bytes).");
         }
 
         var parsedAnalysisType = Enum.TryParse<AnalysisType>(request.AnalysisType, true, out var parsed)
