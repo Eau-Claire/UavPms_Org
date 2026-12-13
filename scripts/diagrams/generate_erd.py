@@ -84,7 +84,8 @@ for clr, body in blocks:
         fk = re.search(r'\.HasForeignKey\(([^)]*)\)', tail)
         if not fk:
             continue
-        cols = re.findall(r'"([^"]+)"', fk.group(1))
+        # Quan he 1:1 ghi HasForeignKey("Namespace.Entity", "Cot"): bo tham so ten lop.
+        cols = [c for c in re.findall(r'"([^"]+)"', fk.group(1)) if '.' not in c]
         od = re.search(r'DeleteBehavior\.(\w+)', tail)
         rels.append({'child': clr, 'parent': target, 'cols': cols, 'nav': nav,
                      'required': '.IsRequired()' in tail,
@@ -381,18 +382,20 @@ def build(physical, path, title):
         if (ct, pt, lbl) in seen:
             continue
         seen.add((ct, pt, lbl)); k += 1
-        start = 'ERone' if r['required'] else 'ERzeroToOne'
+        # IE: dau cha = toi da 1 (bat buoc -> 2 vach, FK null -> vong tron); dau con = 0..n, hoac 0..1 neu 1:1.
+        start = 'ERmandOne' if r['required'] else 'ERzeroToOne'
+        end = 'ERzeroToMany' if r['many'] else 'ERzeroToOne'
         if physical:
             es = (f'edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;'
                   f'exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;'
-                  f'startArrow={start};startFill=0;endArrow=ERmany;endFill=0;'
+                  f'startArrow={start};startFill=0;endArrow={end};endFill=0;'
                   f'strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;'
                   + ('dashed=1;' if gof[ct] != gof[pt] else ''))
         else:
             lbl = edge_label(r['nav'], r['cols'])
             es = (f'edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;'
                   f'exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;'
-                  f'startArrow={start};startFill=0;endArrow=ERmany;endFill=0;'
+                  f'startArrow={start};startFill=0;endArrow={end};endFill=0;'
                   f'strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;')
         out.append(f'        <mxCell id="e{k}" value="{esc(lbl)}" style="{es}" edge="1" parent="1" '
                    f'source="{ids[pt]}" target="{ids[ct]}">')
@@ -401,7 +404,7 @@ def build(physical, path, title):
     if not physical:
         for a, b, j in bridged_many_to_many(set(ids)):
             k += 1
-            start, end = NN_CARDINALITY.get(j, ('ERmany', 'ERmany'))
+            start, end = NN_CARDINALITY.get(j, ('ERzeroToMany', 'ERzeroToMany'))
             es = ('edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=12;'
                   'exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;'
                   f'startArrow={start};startFill=0;endArrow={end};endFill=0;'
@@ -447,8 +450,9 @@ def mmd_label(r):
 
 
 def mmd_rel(r):
-    card = '|{' if r['required'] else 'o{'
-    return f'    {tbl[r["parent"]]} ||--{card} {tbl[r["child"]]} : "{mmd_label(r)}"'
+    parent_end = '||' if r['required'] else '|o'
+    child_end = 'o{' if r['many'] else 'o|'
+    return f'    {tbl[r["parent"]]} {parent_end}--{child_end} {tbl[r["child"]]} : "{mmd_label(r)}"'
 
 
 def mmd_columns(t):

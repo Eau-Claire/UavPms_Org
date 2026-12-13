@@ -45,10 +45,10 @@ erDiagram
         audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
     }
 
-    Regions ||--o{ Regions : "Parent"
-    Towers ||--|{ Spans : "FromTower"
-    Towers ||--|{ Spans : "ToTower"
-    TransmissionLines ||--|{ Spans : "TransmissionLine"
-    Regions ||--|{ Towers : "Region"
-    TransmissionLines ||--o{ Towers : "TransmissionLine"
-    Regions ||--|{ TransmissionLines : "Region"
+    Regions |o--o{ Regions : "Parent"
+    Towers ||--o{ Spans : "FromTower"
+    Towers ||--o{ Spans : "ToTower"
+    TransmissionLines ||--o{ Spans : "TransmissionLine"
+    Regions ||--o{ Towers : "Region"
+    TransmissionLines |o--o{ Towers : "TransmissionLine"
+    Regions ||--o{ TransmissionLines : "Region"

@@ -44,5 +44,5 @@ erDiagram
         audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
     }
 
-    MaintenanceTickets ||--|{ MaintenanceProofs : "Ticket"
-    MaintenanceTickets ||--|{ MaintenanceTicketReworks : "Ticket"
+    MaintenanceTickets ||--o{ MaintenanceProofs : "Ticket"
+    MaintenanceTickets ||--o{ MaintenanceTicketReworks : "Ticket"

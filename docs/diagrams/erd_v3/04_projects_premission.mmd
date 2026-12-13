@@ -72,8 +72,8 @@ erDiagram
         audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
     }
 
-    InspectionProjects ||--|{ InspectionProjectLines : "Project"
-    InspectionProjects ||--o{ PreMissionAssessments : "Project"
-    PreMissionAssessments ||--|{ PreMissionAssessmentDrones : "Assessment"
-    PreMissionAssessments ||--|{ PreMissionAssessmentPersonnel : "Assessment"
-    PreMissionAssessments ||--|{ PreMissionAssessmentTowers : "Assessment"
+    InspectionProjects ||--o{ InspectionProjectLines : "Project"
+    InspectionProjects |o--o{ PreMissionAssessments : "Project"
+    PreMissionAssessments ||--o{ PreMissionAssessmentDrones : "Assessment"
+    PreMissionAssessments ||--o{ PreMissionAssessmentPersonnel : "Assessment"
+    PreMissionAssessments ||--o{ PreMissionAssessmentTowers : "Assessment"

@@ -55,9 +55,9 @@ erDiagram
         audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
     }
 
-    Users ||--o{ AuditLogs : "User"
-    Users ||--|{ RefreshTokens : "User"
-    Users ||--|{ TrustedDevices : "User"
-    Users ||--|{ UserGeographicScopes : "User"
-    Roles ||--|{ UserRoles : "Role"
-    Users ||--|{ UserRoles : "User"
+    Users |o--o{ AuditLogs : "User"
+    Users ||--o{ RefreshTokens : "User"
+    Users ||--o{ TrustedDevices : "User"
+    Users ||--o{ UserGeographicScopes : "User"
+    Roles ||--o{ UserRoles : "Role"
+    Users ||--o{ UserRoles : "User"

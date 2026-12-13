@@ -66,7 +66,7 @@ erDiagram
         audit_6cols AUDIT "CreatedAt/By UpdatedAt/By IsDeleted DeletedAt"
     }
 
-    UAVs ||--|{ DroneFlightControllers : "Drone"
-    UAVs ||--|{ DroneTechnicalInspections : "Drone"
-    DroneTechnicalInspections ||--|{ DroneTechnicalMetrics : "Inspection"
-    DroneTechnicalInspections ||--o{ UAVs : "LastTechnicalInspection"
+    UAVs ||--o{ DroneFlightControllers : "Drone"
+    UAVs ||--o{ DroneTechnicalInspections : "Drone"
+    DroneTechnicalInspections ||--o{ DroneTechnicalMetrics : "Inspection"
+    DroneTechnicalInspections |o--o{ UAVs : "LastTechnicalInspection"
