@@ -123,14 +123,6 @@ public sealed class PreMissionAssessmentV2Controller : ControllerBase
         return Ok(assessment.ToDto());
     }
 
-    [HttpPost("{id:guid}/consume")]
-    [Authorize(Roles = UserRoles.AdminAndManager)]
-    public async Task<IActionResult> Consume(Guid id, [FromBody] MarkAssessmentCompletedRequest? request, CancellationToken ct)
-    {
-        var assessment = await _service.MarkCompletedAsync(id, request?.MissionId, ct);
-        return Ok(assessment.ToDto());
-    }
-
     [HttpPost("{id:guid}/cancel")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
     public async Task<IActionResult> Cancel(Guid id, [FromBody] CancelAssessmentRequest? request, CancellationToken ct)

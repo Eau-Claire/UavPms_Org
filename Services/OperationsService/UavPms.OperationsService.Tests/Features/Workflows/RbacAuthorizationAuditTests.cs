@@ -82,7 +82,6 @@ public class RbacAuthorizationAuditTests
     [InlineData(nameof(PreMissionAssessmentV2Controller.ReEvaluate))]
     [InlineData(nameof(PreMissionAssessmentV2Controller.CreateMission))]
     [InlineData(nameof(PreMissionAssessmentV2Controller.MarkCompleted))]
-    [InlineData(nameof(PreMissionAssessmentV2Controller.Consume))]
     [InlineData(nameof(PreMissionAssessmentV2Controller.Cancel))]
     [InlineData(nameof(PreMissionAssessmentV2Controller.Confirm))]
     public void PreMissionAssessmentMutations_ShouldBeRestrictedToAdminAndManager(string actionName)

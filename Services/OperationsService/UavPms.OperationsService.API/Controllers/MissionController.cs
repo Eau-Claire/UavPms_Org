@@ -108,7 +108,6 @@ public class MissionController : ControllerBase
     public async Task<IActionResult> RemoveAssignment(Guid id, Guid assignmentId, CancellationToken ct) { await _lifecycle!.RemoveAssignmentAsync(id, assignmentId, ct); return Ok(new ApiResponse(true, "Mission assignment removed")); }
 
     [HttpPost("{id:guid}/assignments/{assignmentId:guid}/reassign")]
-    [HttpPost("{id:guid}/assignments/reassign")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
     public async Task<IActionResult> Reassign(Guid id, [FromBody] ReassignAssignmentRequest request, [FromRoute] Guid? assignmentId = null, CancellationToken ct = default)
     {
@@ -120,7 +119,6 @@ public class MissionController : ControllerBase
     }
 
     [HttpPut("{id:guid}/drone")]
-    [HttpPost("{id:guid}/drone")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
     public async Task<IActionResult> AssignDrone(Guid id, [FromBody] MissionDroneRequest request, CancellationToken ct) { await _lifecycle!.AssignDroneAsync(id, request.DroneId, ct); return Ok(new ApiResponse(true, "Mission drone assigned")); }
 
@@ -359,6 +357,7 @@ public class MissionController : ControllerBase
         return Ok(new ApiResponse(true, "Mission detections retrieved successfully", detections));
     }
 
+    // FE (missions-api.ts) vẫn gọi POST; giữ alias tới khi FE chuyển sang PUT.
     [HttpPost("{missionId:guid}/detections/{detectionId:guid}/review")]
     [HttpPut("{missionId:guid}/detections/{detectionId:guid}/review")]
     [Authorize(Roles = UserRoles.AdminAnalyst)]
@@ -451,6 +450,7 @@ public class MissionController : ControllerBase
         return Ok(new ApiResponse(true, "Resource conflict check completed", result));
     }
 
+    // FE (missions-api.ts) vẫn gọi PATCH; giữ alias tới khi FE chuyển sang PUT.
     [HttpPatch("{id:guid}/priority")]
     [HttpPut("{id:guid}/priority")]
     [Authorize(Roles = UserRoles.AdminAndManager)]
@@ -487,7 +487,7 @@ public class MissionController : ControllerBase
             return BadRequest(new ApiResponse(false, "Invalid page or page size"));
         }
 
-        if (pageSize > 100)
+        if (pageSize > PagingDefaults.MaxPageSize)
         {
             return BadRequest(new ApiResponse(false, "Invalid page or page size"));
         }

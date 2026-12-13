@@ -1440,29 +1440,6 @@
         }
       }
     },
-    "/api/v1/drone-technical-inspections/drone/{droneId}/latest": {
-      "get": {
-        "tags": [
-          "DroneTechnicalInspection"
-        ],
-        "parameters": [
-          {
-            "name": "droneId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/v1/uavs/{droneId}/inspections/latest": {
       "get": {
         "tags": [
@@ -5288,99 +5265,8 @@
         }
       }
     },
-    "/api/v1/missions/{id}/assignments/reassign": {
-      "post": {
-        "tags": [
-          "Mission"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "assignmentId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/operations_ReassignAssignmentRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/operations_ReassignAssignmentRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/operations_ReassignAssignmentRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/v1/missions/{id}/drone": {
       "put": {
-        "tags": [
-          "Mission"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/operations_MissionDroneRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/operations_MissionDroneRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/operations_MissionDroneRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "post": {
         "tags": [
           "Mission"
         ],
@@ -7965,48 +7851,6 @@
       }
     },
     "/api/v1/pre-mission-assessments/{id}/mark-completed": {
-      "post": {
-        "tags": [
-          "PreMissionAssessmentV"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/operations_MarkAssessmentCompletedRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/operations_MarkAssessmentCompletedRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/operations_MarkAssessmentCompletedRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/v1/pre-mission-assessments/{id}/consume": {
       "post": {
         "tags": [
           "PreMissionAssessmentV"
@@ -16336,36 +16180,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/v1/notifications/history": {
-      "get": {
-        "tags": [
-          "Notification"
-        ],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 50
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
           }
         }
       }

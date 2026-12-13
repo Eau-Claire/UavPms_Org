@@ -27,7 +27,6 @@ public class NotificationController : ControllerBase
     }
 
     [HttpGet]
-    [HttpGet("history")]
     public async Task<IActionResult> GetHistory(
         [FromQuery] string? userId = null,
         [FromQuery] int limit = 50,

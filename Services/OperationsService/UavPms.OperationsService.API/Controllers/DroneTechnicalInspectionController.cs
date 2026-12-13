@@ -30,7 +30,6 @@ public sealed class DroneTechnicalInspectionController : ControllerBase
         return Ok(inspection.ToDto());
     }
 
-    [HttpGet("drone/{droneId:guid}/latest")]
     [HttpGet("/api/v{version:apiVersion}/uavs/{droneId:guid}/inspections/latest")]
     [HttpGet("/api/v{version:apiVersion}/uavs/{droneId:guid}/inspections")]
     [Authorize(Roles = UserRoles.AdminManagerInspectorTechnician)]

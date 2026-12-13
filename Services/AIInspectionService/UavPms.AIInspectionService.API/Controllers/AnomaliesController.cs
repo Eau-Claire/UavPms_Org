@@ -117,14 +117,19 @@ public class AnomaliesController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAnomalies(
+        [FromQuery] int? page = null,
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 12,
         [FromQuery] string? status = null,
         [FromQuery] string? search = null,
         CancellationToken cancellationToken = default)
     {
+        // C-05: `page` 1-based la chuan; `pageIndex` giu lai lam alias cho FE cu (W-11).
+        pageIndex = page ?? pageIndex;
         if (pageIndex < 1) pageIndex = 1;
         if (pageSize < 1) pageSize = 12;
+        if (pageSize > PagingDefaults.MaxPageSize)
+            return BadRequest(new ApiResponse(false, PagingDefaults.MaxPageSizeMessage, ErrorCode: "VALIDATION_ERROR"));
 
         IReadOnlyList<DetectedAnomaly> allAnomalies;
         var visibility = await _accessPolicy.GetVisibilityAsync();
@@ -160,6 +165,7 @@ public class AnomaliesController : ControllerBase
         {
             items = pagedItems,
             totalCount,
+            page = pageIndex,
             pageIndex,
             pageSize,
             totalPages
@@ -177,13 +183,18 @@ public class AnomaliesController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPendingAnomalies(
+        [FromQuery] int? page = null,
         [FromQuery] int pageIndex = 1,
         [FromQuery] int pageSize = 12,
         [FromQuery] string? search = null,
         CancellationToken cancellationToken = default)
     {
+        // C-05: `page` 1-based la chuan; `pageIndex` giu lai lam alias cho FE cu (W-11).
+        pageIndex = page ?? pageIndex;
         if (pageIndex < 1) pageIndex = 1;
         if (pageSize < 1) pageSize = 12;
+        if (pageSize > PagingDefaults.MaxPageSize)
+            return BadRequest(new ApiResponse(false, PagingDefaults.MaxPageSizeMessage, ErrorCode: "VALIDATION_ERROR"));
 
         var anomalies = await _anomalyRepository.GetPendingWithDetailsAsync(await _accessPolicy.GetVisibilityAsync());
         anomalies = FilterBySearch(anomalies, search);
@@ -200,6 +211,7 @@ public class AnomaliesController : ControllerBase
         {
             items = pagedItems,
             totalCount,
+            page = pageIndex,
             pageIndex,
             pageSize,
             totalPages

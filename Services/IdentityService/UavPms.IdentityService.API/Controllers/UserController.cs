@@ -65,9 +65,9 @@ public class UserController : ControllerBase
             return BadRequest(new ApiResponse(false, "Page and PageSize must be positive integers."));
         }
 
-        if (pageSize > 100)
+        if (pageSize > PagingDefaults.MaxPageSize)
         {
-            return BadRequest(new ApiResponse(false, "PageSize must be less than or equal to 100."));
+            return BadRequest(new ApiResponse(false, PagingDefaults.MaxPageSizeMessage));
         }
 
         var result = await _mediator.Send(new GetUsersQuery(page, pageSize, search));

@@ -179,6 +179,9 @@ public class MaintenanceTicketController : ControllerBase
         [FromQuery] string? search = null,
         CancellationToken ct = default)
     {
+        if (pageSize > PagingDefaults.MaxPageSize)
+            return BadRequest(new ApiResponse(false, PagingDefaults.MaxPageSizeMessage, ErrorCode: "VALIDATION_ERROR"));
+
         var effectivePageIndex = page is >= 1 ? page.Value - 1 : pageIndex;
         var result = await _ticketService.GetTicketsAsync(effectivePageIndex, pageSize, status, priority, search, ct);
         return Ok(new ApiResponse(true, "Maintenance tickets retrieved successfully.", result));

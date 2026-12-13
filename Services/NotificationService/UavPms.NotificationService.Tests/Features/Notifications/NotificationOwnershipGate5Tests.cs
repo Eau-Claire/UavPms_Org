@@ -28,7 +28,8 @@ public class NotificationOwnershipGate5Tests
 {
     private const string Root = "/api/v1/notifications";
     private const string KeyHeader = "X-Internal-Key";
-    private static readonly string[] ListRoutes = [Root, Root + "/history", Root + "/unread-count"];
+    // W-04: bo route trung /notifications/history, chuan con lai la GET /notifications.
+    private static readonly string[] ListRoutes = [Root, Root + "/unread-count"];
     private static readonly HttpMethod[] ItemMethods = [HttpMethod.Get, HttpMethod.Put, HttpMethod.Delete];
 
     [Theory]
