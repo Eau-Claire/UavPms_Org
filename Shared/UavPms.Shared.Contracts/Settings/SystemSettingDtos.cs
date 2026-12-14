@@ -30,7 +30,9 @@ public record DroneThresholdSettingsDto(
     double CriticalBatteryThreshold = 30.0,
     double WarningBatteryThreshold = 50.0,
     double MinRfLinkThreshold = 50.0,
-    int InspectionValidityDays = 7
+    int InspectionValidityDays = 7,
+    double MinBatteryVoltage = 21.0,
+    int MinGnssSatellites = 10
 );
 
 public record SystemSettingDto(

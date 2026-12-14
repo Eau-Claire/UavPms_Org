@@ -1,3 +1,4 @@
+using UavPms.Shared.Contracts.Settings;
 using FluentAssertions;
 using Moq;
 using NetTopologySuite.Geometries;
@@ -80,6 +81,42 @@ public class Mf01PolicyTests
             new List<DroneMetricSubmitDto> { new("RF_LINK_TELEMETRY", "Communication", 20, Passed: true) }, 90);
 
         result.Status.Should().Be(DroneTechnicalInspectionStatus.Failed);
+    }
+
+    [Theory]
+    // FE gửi số đo thô kèm Passed sai lệch: BE bỏ qua Passed và tự chốt theo ngưỡng SystemSettings.
+    [InlineData("RF_SIGNAL_QUALITY", 60, true, DroneTechnicalInspectionStatus.Failed)]
+    [InlineData("RF_SIGNAL_QUALITY", 80, false, DroneTechnicalInspectionStatus.Passed)]
+    [InlineData("BATTERY_VOLTAGE", 20.5, true, DroneTechnicalInspectionStatus.Failed)]
+    [InlineData("BATTERY_VOLTAGE", 22.1, false, DroneTechnicalInspectionStatus.Passed)]
+    [InlineData("GPS_SATELLITES", 9, true, DroneTechnicalInspectionStatus.Failed)]
+    [InlineData("GPS_SATELLITES", 14, false, DroneTechnicalInspectionStatus.Passed)]
+    [InlineData("BATTERY_PERCENT", 85, false, DroneTechnicalInspectionStatus.Passed)]
+    [InlineData("BATTERY_PERCENT", 25, true, DroneTechnicalInspectionStatus.Failed)]
+    public void TechnicalHealth_RawReading_IsJudgedAgainstSettingsThreshold_IgnoringClientVerdict(
+        string code, double reading, bool clientPassed, DroneTechnicalInspectionStatus expected)
+    {
+        var settings = new DroneThresholdSettingsDto(MinRfLinkThreshold: 70, MinBatteryVoltage: 21, MinGnssSatellites: 10);
+
+        var result = DroneTechnicalHealthEvaluationPolicy.Evaluate(
+            new List<DroneMetricSubmitDto> { new(code, "S", (decimal)reading, Passed: clientPassed) }, null, settings);
+
+        result.Status.Should().Be(expected);
+        result.Metrics.Single().Passed.Should().Be(expected == DroneTechnicalInspectionStatus.Passed);
+    }
+
+    [Theory]
+    [InlineData("FRAME_INTEGRITY")]
+    [InlineData("PROPELLERS_OK")]
+    [InlineData("MOTORS_OK")]
+    [InlineData("CAMERA_PAYLOAD_OK")]
+    public void TechnicalHealth_BistCheckItemFailing_FailsInspection(string code)
+    {
+        var result = DroneTechnicalHealthEvaluationPolicy.Evaluate(
+            new List<DroneMetricSubmitDto> { new(code, "S", null, BoolValue: false, Passed: false) }, 90);
+
+        result.Status.Should().Be(DroneTechnicalInspectionStatus.Failed);
+        result.Health.Should().Be(TechnicalHealth.Critical);
     }
 
     [Fact]

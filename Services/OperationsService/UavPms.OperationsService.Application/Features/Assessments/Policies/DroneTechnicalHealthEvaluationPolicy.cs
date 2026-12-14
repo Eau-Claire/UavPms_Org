@@ -29,6 +29,8 @@ public record DroneTechnicalEvaluationResult(
 /// BR-22 / BR-23: an inspection is Failed when a critical item fails. Health is Critical when a critical item fails,
 /// Warning when a non-critical item fails or a battery reading is in the warning band, otherwise Healthy.
 /// A critical or required item without any reading (no Passed, BoolValue or NumericValue) fails.
+/// Chỉ số đo (pin %, điện áp, số vệ tinh GNSS, tín hiệu RF): FE gửi số đo thô, BE so với ngưỡng trong SystemSettings
+/// theo mã chỉ số và tự chốt Đạt/Không đạt; Passed/BoolValue client gửi kèm bị bỏ qua khi đã có số đo.
 /// </summary>
 public static class DroneTechnicalHealthEvaluationPolicy
 {
@@ -48,11 +50,22 @@ public static class DroneTechnicalHealthEvaluationPolicy
         "FRAME_BODY",
         "FLIGHT_CONTROLLER",
         "RF_LINK_TELEMETRY",
-        "TELEMETRY"
+        "TELEMETRY",
+        // Mã của form kiểm định BIST trên FE: hỏng một trong các hạng mục này thì UAV không được bay.
+        "BATTERY_PERCENT",
+        "BATTERY_VOLTAGE",
+        "GPS_SATELLITES",
+        "RF_SIGNAL_QUALITY",
+        "FRAME_INTEGRITY",
+        "PROPELLERS_OK",
+        "MOTORS_OK",
+        "CAMERA_PAYLOAD_OK"
     };
 
     private static readonly HashSet<string> BatteryCodes = new(StringComparer.OrdinalIgnoreCase) { "BATTERY_HEALTH", "BATTERY", "BATTERY_PERCENT" };
-    private static readonly HashSet<string> RfLinkCodes = new(StringComparer.OrdinalIgnoreCase) { "RF_LINK_TELEMETRY", "TELEMETRY" };
+    private static readonly HashSet<string> RfLinkCodes = new(StringComparer.OrdinalIgnoreCase) { "RF_LINK_TELEMETRY", "TELEMETRY", "RF_SIGNAL_QUALITY" };
+    private const string BatteryVoltageCode = "BATTERY_VOLTAGE";
+    private const string GnssSatellitesCode = "GPS_SATELLITES";
 
     public static bool IsKnownCritical(string metricCode) => KnownCriticalCodes.Contains(metricCode);
 
@@ -69,7 +82,6 @@ public static class DroneTechnicalHealthEvaluationPolicy
         settings ??= new UavPms.Shared.Contracts.Settings.DroneThresholdSettingsDto();
         var criticalBatteryThreshold = (decimal)settings.CriticalBatteryThreshold;
         var warningBatteryThreshold = (decimal)settings.WarningBatteryThreshold;
-        var minRfLinkThreshold = (decimal)settings.MinRfLinkThreshold;
 
         if (requestedMetrics == null || requestedMetrics.Count == 0)
         {
@@ -137,24 +149,14 @@ public static class DroneTechnicalHealthEvaluationPolicy
                     severity = "Low";
                 }
 
-                if (m.Passed == false || m.BoolValue == false)
-                {
-                    passed = false;
-                    severity = "Critical";
-                }
             }
-            else if (RfLinkCodes.Contains(m.MetricCode))
+            else if (MinimumFor(m.MetricCode, settings) is decimal minimum)
             {
-                if (m.NumericValue.HasValue && m.NumericValue.Value < minRfLinkThreshold)
-                    passed = false;
-                else if (m.Passed.HasValue)
-                    passed = m.Passed.Value;
-                else if (m.BoolValue.HasValue)
-                    passed = m.BoolValue.Value;
-                else if (m.NumericValue.HasValue)
-                    passed = true;
+                // Có số đo thì BE tự chốt theo ngưỡng; chỉ khi không có số đo mới dùng kết luận Đạt/Không đạt client gửi.
+                if (m.NumericValue.HasValue)
+                    passed = m.NumericValue.Value >= minimum;
                 else
-                    passed = !mustHaveReading;
+                    passed = m.Passed ?? m.BoolValue ?? !mustHaveReading;
 
                 severity = passed ? "Low" : (critical ? "Critical" : "Medium");
             }
@@ -211,5 +213,17 @@ public static class DroneTechnicalHealthEvaluationPolicy
             anyCriticalFailed,
             anyWarning
         );
+    }
+
+    /// <summary>Ngưỡng tối thiểu (SystemSettings) của chỉ số đo theo mã; null khi mã không có ngưỡng số.</summary>
+    private static decimal? MinimumFor(string metricCode, UavPms.Shared.Contracts.Settings.DroneThresholdSettingsDto settings)
+    {
+        if (RfLinkCodes.Contains(metricCode))
+            return (decimal)settings.MinRfLinkThreshold;
+        if (string.Equals(metricCode, BatteryVoltageCode, StringComparison.OrdinalIgnoreCase))
+            return (decimal)settings.MinBatteryVoltage;
+        if (string.Equals(metricCode, GnssSatellitesCode, StringComparison.OrdinalIgnoreCase))
+            return settings.MinGnssSatellites;
+        return null;
     }
 }

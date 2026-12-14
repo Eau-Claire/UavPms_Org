@@ -119,8 +119,11 @@ public class SystemSettingService : ISystemSettingService
         var warningBattery = await GetDoubleAsync(SettingKeys.DroneWarningBatteryThreshold, 50.0, ct);
         var minRfLink = await GetDoubleAsync(SettingKeys.DroneMinRfLinkThreshold, 50.0, ct);
         var validityDays = await GetIntAsync(SettingKeys.DroneInspectionValidityDays, 7, ct);
+        var minBatteryVoltage = await GetDoubleAsync(SettingKeys.DroneMinBatteryVoltage, 21.0, ct);
+        var minGnssSatellites = await GetIntAsync(SettingKeys.DroneMinGnssSatellites, 10, ct);
 
-        return new DroneThresholdSettingsDto(criticalBattery, warningBattery, minRfLink, validityDays);
+        return new DroneThresholdSettingsDto(
+            criticalBattery, warningBattery, minRfLink, validityDays, minBatteryVoltage, minGnssSatellites);
     }
 
     // Đã seed nhưng chưa có nơi dùng: ẩn khỏi màn System Settings để Admin không chỉnh một giá trị không có tác dụng.

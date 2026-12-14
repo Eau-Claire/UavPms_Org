@@ -29,6 +29,10 @@ public static class SettingKeys
     public const string DroneCriticalBatteryThreshold = "Drone:CriticalBatteryThreshold";
     public const string DroneWarningBatteryThreshold = "Drone:WarningBatteryThreshold";
     public const string DroneMinRfLinkThreshold = "Drone:MinRfLinkThreshold";
+    /// <summary>Điện áp pin tối thiểu (V) khi kiểm định kỹ thuật UAV; dưới mức này hạng mục BATTERY_VOLTAGE không đạt (mặc định 21).</summary>
+    public const string DroneMinBatteryVoltage = "Drone:MinBatteryVoltage";
+    /// <summary>Số vệ tinh GNSS tối thiểu khi kiểm định kỹ thuật UAV; dưới mức này hạng mục GPS_SATELLITES không đạt (mặc định 10).</summary>
+    public const string DroneMinGnssSatellites = "Drone:MinGnssSatellites";
     public const string DroneInspectionValidityDays = "Drone:InspectionValidityDays";
     /// <summary>Default validity window for a pre-mission assessment after evaluation, in hours (default 168h = 7 days).</summary>
     public const string AssessmentValidityHours = "Assessment:ValidityHours";
