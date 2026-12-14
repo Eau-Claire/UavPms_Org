@@ -17,6 +17,12 @@ public static class FieldReportRules
     public const string AssetTypeTower = "Tower";
     public const string AssetTypeSpan = "Span";
     public const string OtherCategoryCode = "OTHER";
+
+    /// <summary>Lỗi nằm trên dây dẫn (đứt/bung sợi) thuộc khoảng cột, không thuộc cột.</summary>
+    public const string BrokenStrandCategoryCode = "BROKEN_STRAND";
+
+    public static bool IsSpanDefect(string categoryCode)
+        => string.Equals(categoryCode, BrokenStrandCategoryCode, StringComparison.OrdinalIgnoreCase);
     public const string SeverityNormal = "Normal";
     public const string SeverityEmergency = "Emergency";
 

@@ -222,10 +222,16 @@ public class ProcessAiAnalysisResultCommandHandler
                             location = Wgs84Factory.CreatePoint(new Coordinate(frameGps.Longitude, frameGps.Latitude));
                         }
                     }
-                    var towerId = ResolveTowerId(detection.TowerId, media.TowerId)
-                        ?? (media.MissionId.HasValue
-                            ? await NearestMissionTowerAsync(media.MissionId.Value, location, cancellationToken)
-                            : null);
+                    // Lỗi dây dẫn (BROKEN_STRAND) gắn khoảng cột gần nhất; không tìm được khoảng cột thì quay về gắn cột như lỗi khác.
+                    var spanId = FieldReportRules.IsSpanDefect(category.CategoryCode) && media.MissionId.HasValue
+                        ? await NearestMissionSpanAsync(media.MissionId.Value, location, cancellationToken)
+                        : null;
+                    var towerId = spanId.HasValue
+                        ? null
+                        : ResolveTowerId(detection.TowerId, media.TowerId)
+                          ?? (media.MissionId.HasValue
+                              ? await NearestMissionTowerAsync(media.MissionId.Value, location, cancellationToken)
+                              : null);
 
                     var anomaly = new DetectedAnomaly
                     {
@@ -245,6 +251,7 @@ public class ProcessAiAnalysisResultCommandHandler
                             : detection.CropUrl.Trim(),
                         Location = location,
                         TowerId = towerId,
+                        SpanId = spanId,
                         ConfidenceScore = Math.Round(detection.Confidence, 3),
                         ValidationStatus = DetectedAnomaly.StatusInReview,
                         AnalystNotes = string.Empty,
@@ -278,7 +285,7 @@ public class ProcessAiAnalysisResultCommandHandler
                     {
                         prior.SupersededById = anomaly.Id;
                         prior.UpdatedAt = DateTime.UtcNow;
-                        if (!anomaly.TowerId.HasValue && prior.TowerId.HasValue)
+                        if (!anomaly.TowerId.HasValue && !anomaly.SpanId.HasValue && prior.TowerId.HasValue)
                         {
                             anomaly.TowerId = prior.TowerId;
                         }
@@ -453,6 +460,14 @@ public class ProcessAiAnalysisResultCommandHandler
         if (location == null || _towerLocator == null)
             return null;
         return await _towerLocator.NearestTowerAsync(missionId, location.Y, location.X, cancellationToken);
+    }
+
+    /// <summary>Khoảng cột gần nhất mà nhiệm vụ bay qua theo vị trí lỗi; không có vị trí thì để trống.</summary>
+    private async Task<Guid?> NearestMissionSpanAsync(Guid missionId, Point? location, CancellationToken cancellationToken)
+    {
+        if (location == null || _towerLocator == null)
+            return null;
+        return await _towerLocator.NearestSpanAsync(missionId, location.Y, location.X, cancellationToken);
     }
 
     /// <summary>The worker may report a tower id; it must be a Guid, otherwise fall back to the media tower.</summary>

@@ -33,4 +33,55 @@ public sealed class MissionTowerLocator : IMissionTowerLocator
             .Select(t => (Guid?)t.TowerId)
             .FirstOrDefault();
     }
+
+    public async Task<Guid?> NearestSpanAsync(Guid missionId, double latitude, double longitude, CancellationToken cancellationToken)
+    {
+        // Chỉ xét khoảng cột mà nhiệm vụ thực sự bay qua: cả hai cột đầu mút đều là cột mục tiêu.
+        var targetTowerIds = _db.MissionTargets.AsNoTracking()
+            .Where(target => target.MissionId == missionId)
+            .Select(target => target.TowerId);
+        var spans = await _db.Spans.AsNoTracking()
+            .Where(span => span.IsActive && span.Geom != null &&
+                           targetTowerIds.Contains(span.FromTowerId) && targetTowerIds.Contains(span.ToTowerId))
+            .Select(span => new { span.Id, span.SequenceOrder, span.Geom })
+            .ToListAsync(cancellationToken);
+
+        return spans
+            .Select(span => new { span.Id, span.SequenceOrder, Distance = DistanceToLineMeters(latitude, longitude, span.Geom!) })
+            .OrderBy(span => span.Distance)
+            .ThenBy(span => span.SequenceOrder)
+            .Select(span => (Guid?)span.Id)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Khoảng cách điểm tới đường dây (mét): chiếu phẳng quanh điểm lỗi theo kinh độ/vĩ độ, đủ chính xác ở cự ly một khoảng cột (vài trăm mét).
+    /// </summary>
+    private static double DistanceToLineMeters(double latitude, double longitude, LineString line)
+    {
+        const double metersPerDegree = 111_320d;
+        var lngScale = metersPerDegree * Math.Cos(latitude * Math.PI / 180d);
+        var nearest = double.MaxValue;
+        var coords = line.Coordinates;
+        for (var i = 0; i + 1 < coords.Length; i++)
+        {
+            var ax = (coords[i].X - longitude) * lngScale;
+            var ay = (coords[i].Y - latitude) * metersPerDegree;
+            var bx = (coords[i + 1].X - longitude) * lngScale;
+            var by = (coords[i + 1].Y - latitude) * metersPerDegree;
+            nearest = Math.Min(nearest, DistanceFromOriginToSegment(ax, ay, bx, by));
+        }
+        return nearest;
+    }
+
+    private static double DistanceFromOriginToSegment(double ax, double ay, double bx, double by)
+    {
+        var dx = bx - ax;
+        var dy = by - ay;
+        var lengthSquared = dx * dx + dy * dy;
+        var t = lengthSquared == 0 ? 0 : Math.Clamp(-(ax * dx + ay * dy) / lengthSquared, 0, 1);
+        var px = ax + t * dx;
+        var py = ay + t * dy;
+        return Math.Sqrt(px * px + py * py);
+    }
 }
