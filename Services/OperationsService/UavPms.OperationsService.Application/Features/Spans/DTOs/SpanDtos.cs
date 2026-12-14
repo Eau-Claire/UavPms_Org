@@ -1,4 +1,5 @@
 using UavPms.OperationsService.Application.Common.DTOs;
+using UavPms.OperationsService.Application.Features.Towers.DTOs;
 using UavPms.OperationsService.Domain.Entities;
 
 namespace UavPms.OperationsService.Application.Features.Spans.DTOs;
@@ -74,3 +75,17 @@ public record SpanDto(
 public record PaginatedSpansResponse(
     List<SpanDto> Items,
     PaginationMetaData Pagination);
+
+/// <summary>
+/// Trang chi tiết khoảng cột: cùng hình dạng với <see cref="TowerHistoryDto"/> (bất thường, bảo trì, thống kê)
+/// để FE dùng lại component lịch sử của cột.
+/// Riêng Stats.LastInspectedAt của khoảng cột = lần chụp gần nhất CÓ phát hiện lỗi trên khoảng cột
+/// (media không gắn SpanId nên lần bay sạch không được tính; FE nên ghi nhãn "Lần phát hiện lỗi gần nhất").
+/// </summary>
+public record SpanHistoryDto(
+    SpanDto Span,
+    IReadOnlyList<TowerAnomalyDto> Anomalies,
+    IReadOnlyList<TowerMaintenanceDto> MaintenanceHistory,
+    TowerHistoryStatsDto Stats,
+    PaginationMetaData AnomaliesPagination,
+    PaginationMetaData MaintenancePagination);

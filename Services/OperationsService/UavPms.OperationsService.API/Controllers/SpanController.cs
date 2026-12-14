@@ -62,4 +62,26 @@ public class SpanController : ControllerBase
         var result = await _mediator.Send(new GetSpanByIdQuery(id));
         return Ok(new ApiResponse(true, "Lấy thông tin khoảng cột thành công.", result));
     }
+
+    /// <summary>
+    /// Trang chi tiết khoảng cột: bất thường gắn khoảng cột và lịch sử bảo trì, có phân trang,
+    /// lọc theo validationStatus và khoảng thời gian tạo, kèm thống kê (cùng hình dạng với towers/{id}/history).
+    /// </summary>
+    [HttpGet("{id:guid}/history")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetHistory(
+        Guid id,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? validationStatus = null,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null)
+    {
+        var result = await _mediator.Send(new GetSpanHistoryQuery(id, page, pageSize, validationStatus, from, to));
+        return Ok(new ApiResponse(true, "Lấy lịch sử khoảng cột thành công.", result));
+    }
 }

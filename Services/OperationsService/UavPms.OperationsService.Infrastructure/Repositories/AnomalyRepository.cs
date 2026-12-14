@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Interfaces.Repositories;
@@ -49,11 +50,25 @@ public class AnomalyRepository : GenericRepository<DetectedAnomaly>, IAnomalyRep
             .ToListAsync();
     }
 
-    public async Task<(IReadOnlyList<DetectedAnomaly> Items, int TotalCount)> GetByTowerIdPagedAsync(
+    public Task<(IReadOnlyList<DetectedAnomaly> Items, int TotalCount)> GetByTowerIdPagedAsync(
         Guid towerId, string? validationStatus, DateTime? from, DateTime? to, int page, int pageSize, CancellationToken cancellationToken = default)
+        => GetHistoryPagedAsync(a => a.TowerId == towerId, validationStatus, from, to, page, pageSize, cancellationToken);
+
+    public Task<(IReadOnlyList<DetectedAnomaly> Items, int TotalCount)> GetBySpanIdPagedAsync(
+        Guid spanId, string? validationStatus, DateTime? from, DateTime? to, int page, int pageSize, CancellationToken cancellationToken = default)
+        => GetHistoryPagedAsync(a => a.SpanId == spanId, validationStatus, from, to, page, pageSize, cancellationToken);
+
+    public Task<IReadOnlyDictionary<string, int>> CountByTowerGroupedByStatusAsync(Guid towerId, CancellationToken cancellationToken = default)
+        => CountHistoryByStatusAsync(a => a.TowerId == towerId, cancellationToken);
+
+    public Task<IReadOnlyDictionary<string, int>> CountBySpanGroupedByStatusAsync(Guid spanId, CancellationToken cancellationToken = default)
+        => CountHistoryByStatusAsync(a => a.SpanId == spanId, cancellationToken);
+
+    // Cột và khoảng cột dùng chung một truy vấn lịch sử, chỉ khác điều kiện tài sản (TowerId hoặc SpanId).
+    private async Task<(IReadOnlyList<DetectedAnomaly> Items, int TotalCount)> GetHistoryPagedAsync(
+        Expression<Func<DetectedAnomaly, bool>> ofAsset, string? validationStatus, DateTime? from, DateTime? to, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var query = TowerHistoryAnomalies()
-            .Where(a => a.TowerId == towerId && a.SupersededById == null);
+        var query = HistoryAnomalies().Where(ofAsset).Where(a => a.SupersededById == null);
         if (!string.IsNullOrWhiteSpace(validationStatus)) query = query.Where(a => a.ValidationStatus == validationStatus);
         if (from.HasValue) query = query.Where(a => a.CreatedAt >= from.Value);
         if (to.HasValue) query = query.Where(a => a.CreatedAt <= to.Value);
@@ -69,16 +84,17 @@ public class AnomalyRepository : GenericRepository<DetectedAnomaly>, IAnomalyRep
         return (items, total);
     }
 
-    public async Task<IReadOnlyDictionary<string, int>> CountByTowerGroupedByStatusAsync(Guid towerId, CancellationToken cancellationToken = default)
+    private async Task<IReadOnlyDictionary<string, int>> CountHistoryByStatusAsync(
+        Expression<Func<DetectedAnomaly, bool>> ofAsset, CancellationToken cancellationToken)
     {
-        return await TowerHistoryAnomalies()
-            .Where(a => a.TowerId == towerId && a.SupersededById == null)
+        return await HistoryAnomalies()
+            .Where(ofAsset).Where(a => a.SupersededById == null)
             .GroupBy(a => a.ValidationStatus)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Status, x => x.Count, cancellationToken);
     }
 
-    private IQueryable<DetectedAnomaly> TowerHistoryAnomalies()
+    private IQueryable<DetectedAnomaly> HistoryAnomalies()
     {
         var query = _context.DetectedAnomalies.AsNoTracking();
         return _access?.ApplyToAnomalies(query) ?? query;

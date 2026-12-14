@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using UavPms.OperationsService.Domain.Entities;
 using UavPms.OperationsService.Domain.Enums;
@@ -70,10 +71,25 @@ public class MaintenanceTicketRepository : GenericRepository<MaintenanceTicket>,
             .ToListAsync();
     }
 
-    public async Task<(IReadOnlyList<MaintenanceTicket> Items, int TotalCount)> GetByTowerIdPagedAsync(
+    public Task<(IReadOnlyList<MaintenanceTicket> Items, int TotalCount)> GetByTowerIdPagedAsync(
         Guid towerId, DateTime? from, DateTime? to, int page, int pageSize, CancellationToken cancellationToken = default)
+        => GetHistoryPagedAsync(t => t.Anomaly!.TowerId == towerId, from, to, page, pageSize, cancellationToken);
+
+    public Task<(IReadOnlyList<MaintenanceTicket> Items, int TotalCount)> GetBySpanIdPagedAsync(
+        Guid spanId, DateTime? from, DateTime? to, int page, int pageSize, CancellationToken cancellationToken = default)
+        => GetHistoryPagedAsync(t => t.Anomaly!.SpanId == spanId, from, to, page, pageSize, cancellationToken);
+
+    public Task<IReadOnlyDictionary<TicketStatus, int>> CountByTowerGroupedByStatusAsync(Guid towerId, CancellationToken cancellationToken = default)
+        => CountHistoryByStatusAsync(t => t.Anomaly!.TowerId == towerId, cancellationToken);
+
+    public Task<IReadOnlyDictionary<TicketStatus, int>> CountBySpanGroupedByStatusAsync(Guid spanId, CancellationToken cancellationToken = default)
+        => CountHistoryByStatusAsync(t => t.Anomaly!.SpanId == spanId, cancellationToken);
+
+    // Phiếu thuộc cột/khoảng cột qua bất thường gốc; hai trang lịch sử chỉ khác điều kiện tài sản.
+    private async Task<(IReadOnlyList<MaintenanceTicket> Items, int TotalCount)> GetHistoryPagedAsync(
+        Expression<Func<MaintenanceTicket, bool>> ofAsset, DateTime? from, DateTime? to, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var query = TowerHistoryTickets().Where(t => t.Anomaly!.TowerId == towerId);
+        var query = HistoryTickets().Where(ofAsset);
         if (from.HasValue) query = query.Where(t => t.CreatedAt >= from.Value);
         if (to.HasValue) query = query.Where(t => t.CreatedAt <= to.Value);
 
@@ -89,16 +105,17 @@ public class MaintenanceTicketRepository : GenericRepository<MaintenanceTicket>,
         return (items, total);
     }
 
-    public async Task<IReadOnlyDictionary<TicketStatus, int>> CountByTowerGroupedByStatusAsync(Guid towerId, CancellationToken cancellationToken = default)
+    private async Task<IReadOnlyDictionary<TicketStatus, int>> CountHistoryByStatusAsync(
+        Expression<Func<MaintenanceTicket, bool>> ofAsset, CancellationToken cancellationToken)
     {
-        return await TowerHistoryTickets()
-            .Where(t => t.Anomaly!.TowerId == towerId)
+        return await HistoryTickets()
+            .Where(ofAsset)
             .GroupBy(t => t.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Status, x => x.Count, cancellationToken);
     }
 
-    private IQueryable<MaintenanceTicket> TowerHistoryTickets()
+    private IQueryable<MaintenanceTicket> HistoryTickets()
     {
         var query = _context.MaintenanceTickets.AsNoTracking();
         return _access?.ApplyToTickets(query) ?? query;

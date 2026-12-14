@@ -129,13 +129,7 @@ public class GetTowerHistoryQueryHandler : IRequestHandler<GetTowerHistoryQuery,
         var tower = await _towerRepository.GetAccessibleByIdAsync(request.Id, cancellationToken)
             ?? throw new NotFoundException("Tower", request.Id);
 
-        // Stored values are capitalised (Pending, Confirmed, ...); accept any casing from the query string.
-        var validationStatus = string.IsNullOrWhiteSpace(request.ValidationStatus)
-            ? null
-            : GetTowerHistoryQueryValidator.ValidationStatuses.FirstOrDefault(s =>
-                  string.Equals(s, request.ValidationStatus.Trim(), StringComparison.OrdinalIgnoreCase))
-              ?? request.ValidationStatus.Trim();
-
+        var validationStatus = AssetHistory.NormalizeValidationStatus(request.ValidationStatus);
         var (anomalies, anomalyTotal) = await _anomalyRepository.GetByTowerIdPagedAsync(
             tower.Id, validationStatus, request.From, request.To, request.Page, request.PageSize, cancellationToken);
         var (tickets, ticketTotal) = await _ticketRepository.GetByTowerIdPagedAsync(
@@ -145,13 +139,46 @@ public class GetTowerHistoryQueryHandler : IRequestHandler<GetTowerHistoryQuery,
         var ticketCounts = await _ticketRepository.CountByTowerGroupedByStatusAsync(tower.Id, cancellationToken);
         var lastInspectedAt = await _mediaRepository.GetLastCapturedAtByTowerAsync(tower.Id, cancellationToken);
 
+        return new TowerHistoryDto(
+            TowerDto.From(tower),
+            anomalies.Select(a => AssetHistory.ToAnomalyDto(a, _urlSigner)).ToList(),
+            tickets.Select(t => AssetHistory.ToMaintenanceDto(t, _urlSigner)).ToList(),
+            AssetHistory.BuildStats(anomalyCounts, ticketCounts, lastInspectedAt),
+            AssetHistory.Pagination(request.Page, request.PageSize, anomalyTotal),
+            AssetHistory.Pagination(request.Page, request.PageSize, ticketTotal));
+    }
+}
+
+/// <summary>
+/// Ánh xạ dùng chung cho trang lịch sử cột (towers/{id}/history) và khoảng cột (spans/{id}/history)
+/// để hai endpoint trả cùng một hình dạng dữ liệu cho FE.
+/// </summary>
+public static class AssetHistory
+{
+    private const string PendingStatus = "Pending";
+    private const string ConfirmedStatus = "Confirmed";
+
+    /// <summary>Giá trị lưu viết hoa chữ đầu (Pending, Confirmed, ...); query string chấp nhận mọi kiểu chữ.</summary>
+    public static string? NormalizeValidationStatus(string? validationStatus)
+    {
+        if (string.IsNullOrWhiteSpace(validationStatus)) return null;
+        var trimmed = validationStatus.Trim();
+        return GetTowerHistoryQueryValidator.ValidationStatuses.FirstOrDefault(s =>
+            string.Equals(s, trimmed, StringComparison.OrdinalIgnoreCase)) ?? trimmed;
+    }
+
+    public static TowerHistoryStatsDto BuildStats(
+        IReadOnlyDictionary<string, int> anomalyCounts,
+        IReadOnlyDictionary<TicketStatus, int> ticketCounts,
+        DateTime? lastInspectedAt)
+    {
         int AnomalyCount(string status) => anomalyCounts.TryGetValue(status, out var n) ? n : 0;
         int TicketCount(TicketStatus status) => ticketCounts.TryGetValue(status, out var n) ? n : 0;
-        var pending = AnomalyCount("Pending");
-        var confirmed = AnomalyCount("Confirmed");
+        var pending = AnomalyCount(PendingStatus);
+        var confirmed = AnomalyCount(ConfirmedStatus);
         var openTickets = TicketCount(TicketStatus.Open) + TicketCount(TicketStatus.Assigned);
         var inProgressTickets = TicketCount(TicketStatus.InProgress) + TicketCount(TicketStatus.PendingVerification);
-        var stats = new TowerHistoryStatsDto(
+        return new TowerHistoryStatsDto(
             anomalyCounts.Values.Sum(),
             pending,
             confirmed,
@@ -161,45 +188,41 @@ public class GetTowerHistoryQueryHandler : IRequestHandler<GetTowerHistoryQuery,
             inProgressTickets,
             openTickets + inProgressTickets,
             lastInspectedAt);
-
-        return new TowerHistoryDto(
-            TowerDto.From(tower),
-            anomalies.Select(a => new TowerAnomalyDto(
-                a.Id,
-                a.MediaId ?? Guid.Empty,
-                a.Media?.MissionId ?? Guid.Empty,
-                a.Category?.CategoryCode,
-                a.Category?.CategoryName,
-                a.ConfidenceScore,
-                a.ValidationStatus,
-                a.AnalysisRun?.ModelName ?? DetectedAnomaly.ManualSource,
-                _urlSigner.Sign(a.ImageUrl),
-                _urlSigner.Sign(a.CropUrl),
-                a.CreatedAt,
-                a.ValidatedAt)).ToList(),
-            tickets.Select(t => new TowerMaintenanceDto(
-                t.Id,
-                t.TicketCode,
-                t.AnomalyId,
-                t.Status.ToString(),
-                t.Priority.ToString(),
-                t.Description,
-                t.ManagerId,
-                t.TechnicianId,
-                t.CreatedAt,
-                t.DueDate,
-                t.StartedAt,
-                t.ResolvedAt,
-                t.MaintenanceProofs.Where(p => !p.IsDeleted)
-                    .Select(p => new TowerMaintenanceProofDto(p.Id, p.ProofType, _urlSigner.Sign(p.FileUrl) ?? p.FileUrl, p.TechnicianNotes, p.UploadedAt)).ToList()))
-                .ToList(),
-            stats,
-            Pagination(request, anomalyTotal),
-            Pagination(request, ticketTotal));
     }
 
-    private static PaginationMetaData Pagination(GetTowerHistoryQuery request, int total)
-        => new(request.Page, request.PageSize, total, (int)Math.Ceiling((double)total / request.PageSize));
+    public static TowerAnomalyDto ToAnomalyDto(DetectedAnomaly a, IMediaUrlSigner urlSigner) => new(
+        a.Id,
+        a.MediaId ?? Guid.Empty,
+        a.Media?.MissionId ?? Guid.Empty,
+        a.Category?.CategoryCode,
+        a.Category?.CategoryName,
+        a.ConfidenceScore,
+        a.ValidationStatus,
+        a.AnalysisRun?.ModelName ?? DetectedAnomaly.ManualSource,
+        urlSigner.Sign(a.ImageUrl),
+        urlSigner.Sign(a.CropUrl),
+        a.CreatedAt,
+        a.ValidatedAt);
+
+    public static TowerMaintenanceDto ToMaintenanceDto(MaintenanceTicket t, IMediaUrlSigner urlSigner) => new(
+        t.Id,
+        t.TicketCode,
+        t.AnomalyId,
+        t.Status.ToString(),
+        t.Priority.ToString(),
+        t.Description,
+        t.ManagerId,
+        t.TechnicianId,
+        t.CreatedAt,
+        t.DueDate,
+        t.StartedAt,
+        t.ResolvedAt,
+        t.MaintenanceProofs.Where(p => !p.IsDeleted)
+            .Select(p => new TowerMaintenanceProofDto(p.Id, p.ProofType, urlSigner.Sign(p.FileUrl) ?? p.FileUrl, p.TechnicianNotes, p.UploadedAt))
+            .ToList());
+
+    public static PaginationMetaData Pagination(int page, int pageSize, int total)
+        => new(page, pageSize, total, (int)Math.Ceiling((double)total / pageSize));
 }
 
 public class SpatialTowerQueryHandler : IRequestHandler<SpatialTowerQuery, SpatialTowerQueryResponse>

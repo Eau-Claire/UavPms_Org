@@ -13,4 +13,8 @@ public interface IMaintenanceTicketRepository : IGenericRepository<MaintenanceTi
     Task<(IReadOnlyList<MaintenanceTicket> Items, int TotalCount)> GetByTowerIdPagedAsync(
         Guid towerId, DateTime? from, DateTime? to, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<TicketStatus, int>> CountByTowerGroupedByStatusAsync(Guid towerId, CancellationToken cancellationToken = default);
+    /// <summary>Tickets of a span (through their anomaly), newest first, filtered by creation time and paged in SQL.</summary>
+    Task<(IReadOnlyList<MaintenanceTicket> Items, int TotalCount)> GetBySpanIdPagedAsync(
+        Guid spanId, DateTime? from, DateTime? to, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<IReadOnlyDictionary<TicketStatus, int>> CountBySpanGroupedByStatusAsync(Guid spanId, CancellationToken cancellationToken = default);
 }

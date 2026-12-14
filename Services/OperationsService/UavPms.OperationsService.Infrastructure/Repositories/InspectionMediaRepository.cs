@@ -52,9 +52,19 @@ public class InspectionMediaRepository : GenericRepository<InspectionMedia>, IIn
             .ToListAsync();
     }
 
-    public async Task<DateTime?> GetLastCapturedAtByTowerAsync(Guid towerId, CancellationToken cancellationToken = default)
+    public Task<DateTime?> GetLastCapturedAtByTowerAsync(Guid towerId, CancellationToken cancellationToken = default)
+        => GetLastCapturedAtAsync(_context.InspectionMedia.AsNoTracking().Where(m => m.TowerId == towerId), cancellationToken);
+
+    public Task<DateTime?> GetLastCapturedAtBySpanAsync(Guid spanId, CancellationToken cancellationToken = default)
     {
-        var query = _context.InspectionMedia.AsNoTracking().Where(m => m.TowerId == towerId);
+        // Media không có cột SpanId: lần kiểm tra khoảng cột = media đã sinh bất thường gắn vào khoảng cột đó.
+        var media = _context.InspectionMedia.AsNoTracking()
+            .Where(m => _context.DetectedAnomalies.Any(a => a.SpanId == spanId && a.MediaId == m.Id));
+        return GetLastCapturedAtAsync(media, cancellationToken);
+    }
+
+    private async Task<DateTime?> GetLastCapturedAtAsync(IQueryable<InspectionMedia> query, CancellationToken cancellationToken)
+    {
         if (_context.CurrentUser is { IsAuthenticated: true } current && !RegionScope.IsSystemAdmin(current))
         {
             var ids = MissionScope.Operational(_context, current).Select(m => m.Id);

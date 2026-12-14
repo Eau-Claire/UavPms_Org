@@ -12,4 +12,6 @@ public interface IInspectionMediaRepository : IGenericRepository<InspectionMedia
     Task<IReadOnlyList<InspectionMedia>> GetByMissionIdWithDetailsAsync(Guid missionId);
     /// <summary>Capture time of the most recent media of a tower (its last inspection).</summary>
     Task<DateTime?> GetLastCapturedAtByTowerAsync(Guid towerId, CancellationToken cancellationToken = default);
+    /// <summary>Latest capture time among media that produced anomalies on the span (media has no SpanId column).</summary>
+    Task<DateTime?> GetLastCapturedAtBySpanAsync(Guid spanId, CancellationToken cancellationToken = default);
 }
